@@ -162,7 +162,7 @@ namespace Cnc.Rendering
                     ? new Color(0.15f, 0.95f, 0.35f, 0.65f)
                     : new Color(0.95f, 0.20f, 0.20f, 0.65f);
 
-                if (CncInputReader.LeftMouseDown)
+                if (CncInputReader.LeftMouseDown && !CncInputReader.IsMouseOverUi())
                 {
                     var ack = _seat.SubmitCommand(new SeatCommand
                     {
@@ -226,6 +226,7 @@ namespace Cnc.Rendering
         {
             if (CncInputReader.LeftMouseDown)
             {
+                if (CncInputReader.IsMouseOverUi()) return;
                 _isDragging = true;
                 _dragStartScreen = CncInputReader.MousePosition;
                 _dragCurrentScreen = _dragStartScreen;
@@ -292,7 +293,7 @@ namespace Cnc.Rendering
 
         private void HandleOrderInput()
         {
-            if (!CncInputReader.RightMouseDown || _selectedIds.Count == 0) return;
+            if (!CncInputReader.RightMouseDown || _selectedIds.Count == 0 || CncInputReader.IsMouseOverUi()) return;
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
             if (!Physics.Raycast(ray, out var hit, 1200f)) return;

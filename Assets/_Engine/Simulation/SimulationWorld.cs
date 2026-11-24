@@ -166,6 +166,31 @@ namespace Cnc.Simulation
             _dynamicSurfaces.Add(new DynamicSurfaceZone(surfaceTag, centerXZ, radiusMeters, durationSec));
         }
 
+        public SimProjectile SpawnBallisticProjectile(
+            int ownerSeatId,
+            string weaponId,
+            string visualModelId,
+            Float3 startPos,
+            Float3 initialVelocity)
+        {
+            if (!_db.Weapons.TryGetById(weaponId, out var wpn))
+            {
+                return null;
+            }
+
+            var proj = new SimProjectile(
+                _nextProjectileId++,
+                ownerSeatId,
+                sourceEntityId: -1,
+                weapon: wpn,
+                visualModelId: visualModelId,
+                startPos: startPos,
+                initialVelocity: initialVelocity,
+                targetEntityId: -1);
+            _projectiles.Add(proj);
+            return proj;
+        }
+
         public void Step(float fixedDt = DefaultFixedDeltaSec)
         {
             _tickEvents.Clear();

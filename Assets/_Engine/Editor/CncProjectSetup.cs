@@ -19,34 +19,49 @@ namespace Cnc.Editor
         private const string LookDevScenePath = ScenesDir + "/LookDev_Benchmark.unity";
         private const string BattlefieldScenePath = ScenesDir + "/Battlefield.unity";
 
-        [MenuItem("CNC/Play LookDev Benchmark", priority = 1)]
-        public static void PlayLookDevBenchmark()
-        {
-            OpenLookDevBenchmark();
-            EditorApplication.isPlaying = true;
-        }
-
-        [MenuItem("CNC/Play Battlefield", priority = 2)]
+        [MenuItem("CNC/Play Battlefield (All-in-One)", priority = 1)]
         public static void PlayBattlefield()
         {
             OpenBattlefield();
             EditorApplication.isPlaying = true;
         }
 
-        [MenuItem("CNC/Open LookDev Benchmark", priority = 11)]
+        [MenuItem("CNC/Open Battlefield (All-in-One)", priority = 2)]
+        public static void OpenBattlefield()
+        {
+            if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
+            if (!File.Exists(BattlefieldScenePath))
+            {
+                BuildPipelineAndShellScenes();
+            }
+            var scene = EditorSceneManager.OpenScene(BattlefieldScenePath, OpenSceneMode.Single);
+            var boot = Object.FindFirstObjectByType<BattlefieldBootstrap>();
+            if (boot != null)
+            {
+                bool modified = false;
+                if (boot.GetComponent<BattlefieldAgentBinder>() == null)
+                {
+                    boot.gameObject.AddComponent<BattlefieldAgentBinder>();
+                    modified = true;
+                }
+                if (boot.GetComponent<BattlefieldAllInOnePanel>() == null)
+                {
+                    boot.gameObject.AddComponent<BattlefieldAllInOnePanel>();
+                    modified = true;
+                }
+                if (modified)
+                {
+                    EditorSceneManager.SaveScene(scene, BattlefieldScenePath);
+                }
+            }
+        }
+
+        [MenuItem("CNC/Open LookDev Benchmark", priority = 20)]
         public static void OpenLookDevBenchmark()
         {
             if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
             if (!File.Exists(LookDevScenePath)) BuildPipelineAndShellScenes();
             EditorSceneManager.OpenScene(LookDevScenePath, OpenSceneMode.Single);
-        }
-
-        [MenuItem("CNC/Open Battlefield", priority = 12)]
-        public static void OpenBattlefield()
-        {
-            if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
-            if (!File.Exists(BattlefieldScenePath)) BuildPipelineAndShellScenes();
-            EditorSceneManager.OpenScene(BattlefieldScenePath, OpenSceneMode.Single);
         }
 
         [MenuItem("CNC/Setup URP Pipeline and Shell Scenes", priority = 50)]
@@ -88,11 +103,12 @@ namespace Cnc.Editor
             lookDevGo.AddComponent<LookDevBenchmarkBootstrap>();
             EditorSceneManager.SaveScene(lookDevScene, LookDevScenePath);
 
-            // 3. Clean <30KB Battlefield.unity shell scene
+            // 3. Clean <30KB Battlefield.unity unified all-in-one scene
             var battleScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var battleGo = new GameObject("BattlefieldBootstrap");
             battleGo.AddComponent<BattlefieldBootstrap>();
             battleGo.AddComponent<BattlefieldAgentBinder>();
+            battleGo.AddComponent<BattlefieldAllInOnePanel>();
             EditorSceneManager.SaveScene(battleScene, BattlefieldScenePath);
 
             EditorBuildSettings.scenes = new[]

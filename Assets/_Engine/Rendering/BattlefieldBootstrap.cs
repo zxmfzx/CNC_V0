@@ -41,10 +41,56 @@ namespace Cnc.Rendering
         private bool _isReady;
 
         public string DefaultMapId => defaultMapId;
+        public ContentDatabase Database => _db;
+        public PackFileSystem FileSystem => _packFs;
+        public StyleDirector StyleDirector => _styleDirector;
+        public MaterialPool MaterialPool => _materials;
         public SimulationWorld World => _world;
         public IPlayerSeat HumanSeat => _humanSeat;
         public IPlayerSeat AiSeat => _aiSeat;
+        public HumanInputSeat HumanInput => _humanInput;
+        public RtsCameraController CameraController => _cameraController;
         public AssembledMapView MapView { get; private set; }
+        public int HotReloadCount { get; private set; }
+
+        public bool EnforceLocalFogOfWar
+        {
+            get => enforceLocalFogOfWar;
+            set
+            {
+                enforceLocalFogOfWar = value;
+                if (enforceLocalFogOfWar)
+                {
+                    if (_fogOverlay == null && _humanSeat != null && _map != null && _matchScope != null)
+                    {
+                        _fogOverlay = new FogOfWarOverlay(_humanSeat.FogState, _map.Terrain, _matchScope);
+                    }
+                    _fogOverlay?.SyncIfDirty(force: true);
+                }
+                else
+                {
+                    FogOfWarOverlay.DisableGlobalFogOfWar();
+                }
+                RefreshCachedVisibilityFilter();
+            }
+        }
+
+        public async Task ApplyStyleByIdAsync(string styleId)
+        {
+            if (_db == null || _styleDirector == null) return;
+            if (_db.Styles.TryGetById(styleId, out var style))
+            {
+                await _styleDirector.ApplyStyleAsync(style);
+            }
+        }
+
+        public void ForceHotReload()
+        {
+            if (_packFs != null)
+            {
+                ApplyHotReloadIncremental();
+            }
+        }
 
         public event Action<SimulationWorld, IPlayerSeat> OnMatchBooted;
         public event Action OnAfterSimTick;
@@ -246,6 +292,7 @@ namespace Cnc.Rendering
                 _materials.RefreshScalarsInPlace(_db.Materials[i]);
             }
             _cameraController?.UpdateRules(_db.GlobalRules.CameraControls);
+            HotReloadCount++;
         }
 
         private void OnDestroy()

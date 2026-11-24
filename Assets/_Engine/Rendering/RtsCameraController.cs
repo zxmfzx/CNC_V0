@@ -52,6 +52,12 @@ namespace Cnc.Rendering
             }
         }
 
+        public void FocusOn(Vector3 worldXZ)
+        {
+            _focusXZ = new Vector3(worldXZ.x, 0f, worldXZ.z);
+            ApplyTransform();
+        }
+
         private void Update()
         {
             if (_camera == null) return;
@@ -71,7 +77,7 @@ namespace Cnc.Rendering
             if (CncInputReader.IsKeyHeld(Key.Q)) _yawDeg -= 60f * dt;
             if (CncInputReader.IsKeyHeld(Key.E)) _yawDeg += 60f * dt;
 
-            float scroll = CncInputReader.ScrollY;
+            float scroll = CncInputReader.IsMouseOverUi() ? 0f : CncInputReader.ScrollY;
             if (Mathf.Abs(scroll) > 0.001f)
             {
                 _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed, _rules.MinHeightMeters, _rules.MaxHeightMeters);
