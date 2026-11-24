@@ -67,6 +67,7 @@ namespace Cnc.Editor
         public static void BuildAndRunBorderlessFullscreen()
         {
             OpenBattlefield();
+            EnsureAlwaysIncludedShaders();
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultIsNativeResolution = true;
             PlayerSettings.resizableWindow = true;
@@ -84,6 +85,61 @@ namespace Cnc.Editor
             };
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"[CNC-BUILD] Borderless Fullscreen build finished: {report.summary.result} ({exePath})");
+        }
+
+        public static void EnsureAlwaysIncludedShaders()
+        {
+            string[] requiredShaders =
+            {
+                CncShaderIds.ShaderUnitBuilding,
+                CncShaderIds.ShaderTerrain,
+                CncShaderIds.ShaderWater,
+                CncShaderIds.ShaderPropInstanced,
+                CncShaderIds.ShaderDecal,
+                CncShaderIds.ShaderFallbackError,
+                "Universal Render Pipeline/Unlit",
+                "Universal Render Pipeline/Lit",
+                "Universal Render Pipeline/Particles/Unlit",
+                "Sprites/Default"
+            };
+
+            var graphicsSettings = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
+            if (graphicsSettings == null) return;
+
+            var so = new SerializedObject(graphicsSettings);
+            var prop = so.FindProperty("m_AlwaysIncludedShaders");
+            if (prop == null || !prop.isArray) return;
+
+            int added = 0;
+            for (int i = 0; i < requiredShaders.Length; i++)
+            {
+                var shader = Shader.Find(requiredShaders[i]);
+                if (shader == null) continue;
+
+                bool exists = false;
+                for (int j = 0; j < prop.arraySize; j++)
+                {
+                    if (prop.GetArrayElementAtIndex(j).objectReferenceValue == shader)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists)
+                {
+                    int idx = prop.arraySize;
+                    prop.InsertArrayElementAtIndex(idx);
+                    prop.GetArrayElementAtIndex(idx).objectReferenceValue = shader;
+                    added++;
+                }
+            }
+
+            if (added > 0)
+            {
+                so.ApplyModifiedProperties();
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[CNC-SETUP] Registered {added} runtime shader(s) into GraphicsSettings -> Always Included Shaders.");
+            }
         }
 
         [MenuItem("CNC/Open Battlefield (All-in-One)", priority = 2)]
@@ -162,6 +218,7 @@ namespace Cnc.Editor
 
             GraphicsSettings.defaultRenderPipeline = pipelineAsset;
             QualitySettings.renderPipeline = pipelineAsset;
+            EnsureAlwaysIncludedShaders();
 
             // 2. Clean <30KB LookDev_Benchmark.unity shell scene
             var lookDevScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
