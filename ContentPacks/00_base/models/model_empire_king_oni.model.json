@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/units/empire_king_oni.glb",
   "transform": {
-    "uniformScale": 0.12,
+    "uniformScale": 1.25,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [0.0, 0.0, 0.0]
   },

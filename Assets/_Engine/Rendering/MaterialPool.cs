@@ -262,8 +262,23 @@ namespace Cnc.Rendering
         private void ApplyScalarProperties(Material mat, MaterialSpec spec, int houseColorSlot)
         {
             var pbr = spec.Pbr ?? new MaterialPbrSpec();
+            Color baseColor = CncShaderIds.ParseHex(pbr.AlbedoTintHex, Color.white);
+            if (mat.HasProperty(CncShaderIds.HouseColorPrimary))
+            {
+                ResolveHouseColors(houseColorSlot, out var primary, out var accent);
+                mat.SetColor(CncShaderIds.HouseColorPrimary, primary);
+                mat.SetColor(CncShaderIds.HouseColorAccent, accent);
+
+                // When an untextured graybox material has no houseMask texture yet,
+                // blend a subtle faction tint into BaseColor so Allied/Soviet/Empire units read unmistakably.
+                bool hasHouseMask = spec.Textures?.HouseMask != null && !string.IsNullOrWhiteSpace(spec.Textures.HouseMask.Uri);
+                if (!hasHouseMask && houseColorSlot > 0)
+                {
+                    baseColor = Color.Lerp(baseColor, primary, 0.48f);
+                }
+            }
             if (mat.HasProperty(CncShaderIds.BaseColor))
-                mat.SetColor(CncShaderIds.BaseColor, CncShaderIds.ParseHex(pbr.AlbedoTintHex, Color.white));
+                mat.SetColor(CncShaderIds.BaseColor, baseColor);
             if (mat.HasProperty(CncShaderIds.BumpScale))
                 mat.SetFloat(CncShaderIds.BumpScale, pbr.NormalScale);
             if (mat.HasProperty(CncShaderIds.AoStrength))
@@ -281,13 +296,6 @@ namespace Cnc.Rendering
                 mat.SetFloat(CncShaderIds.AlphaCutoff, pbr.AlphaCutoff);
                 if (pbr.AlphaCutoff > 0.001f) mat.EnableKeyword("_ALPHATEST_ON");
                 else mat.DisableKeyword("_ALPHATEST_ON");
-            }
-
-            if (mat.HasProperty(CncShaderIds.HouseColorPrimary))
-            {
-                ResolveHouseColors(houseColorSlot, out var primary, out var accent);
-                mat.SetColor(CncShaderIds.HouseColorPrimary, primary);
-                mat.SetColor(CncShaderIds.HouseColorAccent, accent);
             }
         }
 

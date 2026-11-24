@@ -70,20 +70,34 @@ namespace Cnc.LookDev
             AddFeed($"Match booted: {world.Map.Spec.DisplayName} | Entities={world.Entities.Count}");
         }
 
+        private static float GetUiScale()
+        {
+            return Mathf.Clamp(Screen.height / 1080f, 1.0f, 2.2f);
+        }
+
+        private Rect GetDockRectLogical(float scale)
+        {
+            float vw = Screen.width / scale;
+            float vh = Screen.height / scale;
+            return _panelVisible
+                ? new Rect(vw - 374f, 14f, 360f, vh - 28f)
+                : new Rect(vw - 170f, 14f, 156f, 28f);
+        }
+
+        private Rect GetDockRectPhysical()
+        {
+            float s = GetUiScale();
+            var r = GetDockRectLogical(s);
+            return new Rect(r.x * s, r.y * s, r.width * s, r.height * s);
+        }
+
         private void Update()
         {
             if (CncInputReader.WasKeyPressed(Key.F1))
             {
                 _panelVisible = !_panelVisible;
             }
-            CncInputReader.RegisterUiBlockingRect("BattlefieldAllInOnePanel", GetDockRect());
-        }
-
-        private Rect GetDockRect()
-        {
-            return _panelVisible
-                ? new Rect(Screen.width - 374, 14, 360, Screen.height - 28)
-                : new Rect(Screen.width - 170, 14, 156, 28);
+            CncInputReader.RegisterUiBlockingRect("BattlefieldAllInOnePanel", GetDockRectPhysical());
         }
 
         private void SyncSlidersFromActiveStyle()
@@ -107,8 +121,12 @@ namespace Cnc.LookDev
         {
             if (_boot == null || _boot.World == null) return;
 
-            Rect dockRect = GetDockRect();
-            CncInputReader.RegisterUiBlockingRect("BattlefieldAllInOnePanel", dockRect);
+            float uiScale = GetUiScale();
+            var prevMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(uiScale, uiScale, 1f));
+
+            Rect dockRect = GetDockRectLogical(uiScale);
+            CncInputReader.RegisterUiBlockingRect("BattlefieldAllInOnePanel", GetDockRectPhysical());
 
             if (!_panelVisible)
             {
@@ -116,6 +134,7 @@ namespace Cnc.LookDev
                 {
                     _panelVisible = true;
                 }
+                GUI.matrix = prevMatrix;
                 return;
             }
 
@@ -157,6 +176,7 @@ namespace Cnc.LookDev
 
             GUILayout.Label(_status, GUI.skin.box);
             GUILayout.EndArea();
+            GUI.matrix = prevMatrix;
         }
 
         private void DrawMechanicsTab()

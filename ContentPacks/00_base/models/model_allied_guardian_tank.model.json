@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/units/allied_guardian_tank.glb",
   "transform": {
-    "uniformScale": 0.12,
+    "uniformScale": 1.0,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [0.0, 0.0, 0.0]
   },

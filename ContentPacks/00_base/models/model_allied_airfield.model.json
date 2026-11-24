@@ -4,7 +4,7 @@
   "category": "Structure",
   "meshUri": "pack://models/structures/allied_airfield.glb",
   "transform": {
-    "uniformScale": 0.10,
+    "uniformScale": 0.9,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [0.0, 0.0, 0.0]
   },

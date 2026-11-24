@@ -532,11 +532,15 @@ namespace Cnc.Rendering
                 GUI.Box(new Rect(x, y, w, h), string.Empty);
             }
 
-            // 3. Compact tactical HUD bar
-            GUILayout.BeginArea(new Rect(14, 14, 660, 76), GUI.skin.box);
+            // 3. Compact tactical HUD bar (HiDPI scaled cleanly for 1080p/2K/4K monitors)
+            float uiScale = Mathf.Clamp(Screen.height / 1080f, 1.0f, 2.2f);
+            var prevMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(uiScale, uiScale, 1f));
+            GUILayout.BeginArea(new Rect(14, 14, 760, 72), GUI.skin.box);
             GUILayout.Label($"Seat {_seat.SeatId} ({_seat.FactionId}) | Funds: {obs.Economy.Funds} | Power: {obs.Economy.PowerProduced}/{obs.Economy.PowerConsumed} | Harvesters: {obs.Economy.HarvesterCount} | Tick: {_world.WorldTick} | Selected: {_selectedIds.Count}");
             GUILayout.Label(_lastAckStatus);
             GUILayout.EndArea();
+            GUI.matrix = prevMatrix;
         }
 
         private void DrawRect(Rect rect, Color color)

@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/units/soviet_apocalypse_tank.glb",
   "transform": {
-    "uniformScale": 0.12,
+    "uniformScale": 1.15,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [0.0, 0.0, 0.0]
   },
