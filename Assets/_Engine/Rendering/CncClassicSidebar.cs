@@ -32,11 +32,12 @@ namespace Cnc.Rendering
     {
         public const float SidebarWidth = 280f;
         public const float ReferenceHeight = 1080f;
-        private const float M1Height = 356f;
-        private const float M3Height = 260f;
+        private const float M1Height = 364f;
+        private const float M3Height = 244f;
         private const float M4Width = 460f;
-        private const float M4Height = 38f;
+        private const float M4Height = 36f;
         private const int RadarResolution = 96;
+        private const int MaxGridSlots = 15;
 
         private static readonly string[] TabNames = { "已选部队", "建筑 (Q)", "防御 (W)", "步兵 (E)", "重工 (R)" };
         private static readonly string[] TabShortTags = { "★", "Q", "W", "E", "R" };
@@ -357,17 +358,18 @@ namespace Cnc.Rendering
             {
                 RefreshSelectionScratch();
                 if (_selectedEntitiesScratch.Count == 0) return 0f;
-                bool isGrouped = _selectionGroupsScratch.Count > 1 || _selectedEntitiesScratch.Count > 12;
-                int cards = isGrouped ? _selectionGroupsScratch.Count : _selectedEntitiesScratch.Count;
-                int rows = Mathf.Clamp((cards + 2) / 3, 1, 4);
-                return 8f + rows * 88f + 4f;
+                bool isGrouped = _selectionGroupsScratch.Count > 1 || _selectedEntitiesScratch.Count > MaxGridSlots;
+                int cards = Mathf.Min(MaxGridSlots, isGrouped ? _selectionGroupsScratch.Count : _selectedEntitiesScratch.Count);
+                int rows = Mathf.Clamp((cards + 2) / 3, 1, 5);
+                return 4f + rows * 88f + 2f;
             }
             else
             {
                 var list = _prodTabEntities[(int)_activeTab - 1];
                 if (list == null || list.Count == 0) return 0f;
-                int rows = Mathf.Clamp((list.Count + 2) / 3, 1, 4);
-                return 6f + rows * 88f + 4f;
+                int cards = Mathf.Min(MaxGridSlots, list.Count);
+                int rows = Mathf.Clamp((cards + 2) / 3, 1, 5);
+                return 4f + rows * 88f + 2f;
             }
         }
 
@@ -596,8 +598,8 @@ namespace Cnc.Rendering
             if (GUI.Button(menuBtn, GUIContent.none, GUIStyle.none)) _escMenuOpen = !_escMenuOpen;
             RegisterHover(menuBtn, "系统菜单 (Esc)", "打开暂停 / 重开 / 退出游戏菜单。", false);
 
-            // 2. Left Slim Vertical Power Gauge (14 x 258)
-            Rect pwr = new Rect(r.x + 8f, r.y + 42f, 14f, 258f);
+            // 2. Left Slim Vertical Power Gauge (14 x 244, strictly flush with Radar bottom!)
+            Rect pwr = new Rect(r.x + 8f, r.y + 40f, 14f, 244f);
             DrawSolid(pwr, _colInstrumentBg);
             DrawBorder(pwr, _colBorder);
             var econ = obs.Economy;
@@ -605,31 +607,39 @@ namespace Cnc.Rendering
             float supH = (pwr.height - 4f) * Mathf.Clamp01(econ.PowerProduced / maxPwr);
             float demY = pwr.yMax - 2f - (pwr.height - 4f) * Mathf.Clamp01(econ.PowerConsumed / maxPwr);
             DrawSolid(new Rect(pwr.x + 2f, pwr.yMax - 2f - supH, pwr.width - 4f, supH), econ.IsLowPower ? _colPowerDemand : _colPowerSupply);
+            // Subtle horizontal tick lines for Kane's Wrath segmented power bar look
+            for (float ty = pwr.y + 8f; ty < pwr.yMax - 4f; ty += 8f)
+            {
+                DrawSolid(new Rect(pwr.x + 2f, ty, pwr.width - 4f, 1f), new Color(0f, 0f, 0f, 0.55f));
+            }
             DrawSolid(new Rect(pwr.x + 1f, demY - 1f, pwr.width - 2f, 2f), Color.white);
             RegisterHover(pwr, "电力仪 (Power)", $"发电: {econ.PowerProduced} | 耗电: {econ.PowerConsumed}\n状态: {(econ.IsLowPower ? "低电警告！" : "供电正常")}", false);
 
-            // 3. Square Live Radar (244 x 244)
-            Rect radarRect = new Rect(r.x + 28f, r.y + 42f, 244f, 244f);
+            // 3. Square Live Radar (244 x 244, bottom flush at y = 284)
+            Rect radarRect = new Rect(r.x + 28f, r.y + 40f, 244f, 244f);
             DrawSolid(radarRect, _colInstrumentBg);
             if (_radarTex != null) GUI.DrawTexture(radarRect, _radarTex, ScaleMode.StretchToFill);
             DrawBorder(radarRect, _colBorder);
             HandleRadarInteraction(radarRect);
 
-            // 4. Centered Funds Readout directly below Radar (244 x 24)
-            Rect fundsRect = new Rect(r.x + 28f, r.y + 288f, 244f, 24f);
+            // 4. Thin Centered Funds Readout spanning full width below Radar + Power Bar (264 x 20, no commas)
+            Rect fundsRect = new Rect(r.x + 8f, r.y + 286f, 264f, 20f);
             DrawSolid(fundsRect, _colInstrumentBg);
             DrawBorder(fundsRect, _colBorder);
-            GUI.Label(fundsRect, econ.Funds.ToString("N0", CultureInfo.InvariantCulture), _fundsStyle);
+            int prevFundsSize = _fundsStyle.fontSize;
+            _fundsStyle.fontSize = 14;
+            GUI.Label(fundsRect, econ.Funds.ToString(CultureInfo.InvariantCulture), _fundsStyle);
+            _fundsStyle.fontSize = prevFundsSize;
             RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: ${econ.Funds:N0}\n矿车自动采矿返航持续增加。", false);
 
-            // 5. Bottom 5-Tab Strip: Tab 0 (★ Selected Group) + 4 Single-Queue Tabs (Q 建筑, W 防御, E 步兵, R 重工)
-            float tabW = 51f;
-            float tabGap = 2f;
+            // 5. Bottom 5 Perfect 1:1 Square Tabs (50 x 50): ★ Selection + Q / W / E / R
+            float tabSize = 50f;
+            float tabStep = 53.5f;
             float startX = r.x + 8f;
-            float tabY = r.y + 318f;
+            float tabY = r.y + 310f;
             for (int i = 0; i < 5; i++)
             {
-                Rect tr = new Rect(startX + i * (tabW + tabGap), tabY, tabW, 34f);
+                Rect tr = new Rect(startX + i * tabStep, tabY, tabSize, tabSize);
                 var tabEnum = (CncSidebarTab)i;
                 bool active = _m2Expanded && _activeTab == tabEnum;
                 bool isSelTab = i == 0;
@@ -659,7 +669,7 @@ namespace Cnc.Rendering
 
                 if (icon != null)
                 {
-                    GUI.DrawTexture(new Rect(tr.x + 6f, tr.y + 3f, tr.width - 12f, tr.height - 6f), icon, ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(tr.x + 5f, tr.y + 5f, tr.width - 10f, tr.height - 10f), icon, ScaleMode.ScaleToFit);
                 }
                 else
                 {
@@ -668,13 +678,11 @@ namespace Cnc.Rendering
                     _smallStyle.normal.textColor = _colText;
                 }
 
-                // Crisp Q / W / E / R corner hotkey badge on production tabs
+                // Subtle Q / W / E / R corner hotkey text (no heavy opaque block)
                 if (!isSelTab)
                 {
-                    Rect hk = new Rect(tr.x + 2f, tr.y + 2f, 14f, 13f);
-                    DrawSolid(hk, _colHotkeyBg);
-                    _smallStyle.normal.textColor = _colHotkeyText;
-                    GUI.Label(hk, TabShortTags[i], _smallStyle);
+                    _smallStyle.normal.textColor = active ? Color.white : _colHotkeyText;
+                    GUI.Label(new Rect(tr.x + 2f, tr.y + 1f, 14f, 14f), TabShortTags[i], _smallStyle);
                     _smallStyle.normal.textColor = _colText;
                 }
 
@@ -698,7 +706,7 @@ namespace Cnc.Rendering
 
             if (_activeTab == CncSidebarTab.Selection)
             {
-                bool isGrouped = _selectionGroupsScratch.Count > 1 || _selectedEntitiesScratch.Count > 12;
+                bool isGrouped = _selectionGroupsScratch.Count > 1 || _selectedEntitiesScratch.Count > MaxGridSlots;
                 if (isGrouped)
                     DrawM2MixedSelectionGroups(r);
                 else
@@ -716,13 +724,14 @@ namespace Cnc.Rendering
             if (list == null || list.Count == 0) return;
 
             var selFrameTex = TryGetUiTexture(_activeTheme.Textures?.CardSelectedFrameUri);
-            int maxCards = Mathf.Min(12, list.Count);
+            int maxCards = Mathf.Min(MaxGridSlots, list.Count);
             for (int i = 0; i < maxCards; i++)
             {
                 var spec = list[i];
                 int col = i % 3;
                 int row = i / 3;
-                Rect card = new Rect(r.x + 10f + col * 88f, r.y + 6f + row * 88f, 84f, 84f);
+                // 3x5 tight Kane's Wrath grid: 86x86 cards, 2px gap
+                Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                 bool isActivePlace = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
@@ -734,20 +743,21 @@ namespace Cnc.Rendering
                 var cameo = TryGetUiTexture(spec.IconUri);
                 if (cameo != null)
                 {
-                    GUI.DrawTexture(new Rect(card.x + 2f, card.y + 2f, card.width - 4f, card.height - 4f), cameo, ScaleMode.ScaleAndCrop);
+                    Color prevCol = GUI.color;
+                    if (!canAfford) GUI.color = new Color(0.55f, 0.55f, 0.55f, 0.72f);
+                    GUI.DrawTexture(new Rect(card.x + 1f, card.y + 1f, card.width - 2f, card.height - 2f), cameo, ScaleMode.ScaleAndCrop);
+                    GUI.color = prevCol;
                 }
                 else
                 {
                     GUI.Label(card, spec.DisplayName, _centerBoldStyle);
                 }
 
-                if (!canAfford) DrawSolid(card, new Color(0f, 0f, 0f, 0.52f));
-
                 if (progress > 0.001f)
                 {
-                    float remH = (card.height - 4f) * (1f - progress);
-                    DrawSolid(new Rect(card.x + 2f, card.y + 2f, card.width - 4f, remH), new Color(0f, 0f, 0f, 0.50f));
-                    DrawSolid(new Rect(card.x + 2f, card.yMax - 4f, (card.width - 4f) * progress, 3f), _colPowerSupply);
+                    float remH = (card.height - 2f) * (1f - progress);
+                    DrawSolid(new Rect(card.x + 1f, card.y + 1f, card.width - 2f, remH), new Color(0f, 0f, 0f, 0.50f));
+                    DrawSolid(new Rect(card.x + 1f, card.yMax - 4f, (card.width - 2f) * progress, 3f), _colPowerSupply);
                 }
 
                 if ((hovered || isActivePlace) && selFrameTex != null)
@@ -755,17 +765,10 @@ namespace Cnc.Rendering
                 else
                     DrawBorder(card, isActivePlace ? _colFunds : (hovered ? _factionAccent : _colBorder));
 
-                // Minimalist cost / queue number badge (never obscures Cameo art!)
+                // Pure Kane's Wrath card: NO price bar clutter; show white count ONLY when queued!
                 if (qCount > 0)
                 {
                     GUI.Label(new Rect(card.x, card.y, card.width, card.height - 4f), qCount.ToString(), _bigCountStyle);
-                }
-                else
-                {
-                    Rect costPill = new Rect(card.xMax - 40f, card.yMax - 15f, 38f, 13f);
-                    DrawSolid(costPill, new Color(0.02f, 0.02f, 0.03f, 0.78f));
-                    _cardCostStyle.normal.textColor = canAfford ? _colFunds : _colError;
-                    GUI.Label(new Rect(costPill.x, costPill.y - 1f, costPill.width - 2f, costPill.height + 2f), $"${spec.Cost}", _cardCostStyle);
                 }
 
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none))
@@ -784,16 +787,16 @@ namespace Cnc.Rendering
             }
         }
 
-        // State B: Same-type multi-selection (individual cards with gold border + HP bar)
+        // State B: Same-type multi-selection (up to 15 individual cards with gold border + HP bar)
         private void DrawM2SingleTypeIndividualCards(Rect r)
         {
-            int count = Mathf.Min(12, _selectedEntitiesScratch.Count);
+            int count = Mathf.Min(MaxGridSlots, _selectedEntitiesScratch.Count);
             for (int i = 0; i < count; i++)
             {
                 var ent = _selectedEntitiesScratch[i];
                 int col = i % 3;
                 int row = i / 3;
-                Rect card = new Rect(r.x + 10f + col * 88f, r.y + 8f + row * 88f, 84f, 84f);
+                Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
 
                 DrawSolid(card, _colCardBg);
                 var cameo = TryGetUiTexture(ent.Spec.IconUri);
@@ -835,16 +838,16 @@ namespace Cnc.Rendering
             }
         }
 
-        // State C: Mixed-type multi-selection (grouped by unit type with large count)
+        // State C: Mixed-type multi-selection (up to 15 grouped cards with large count)
         private void DrawM2MixedSelectionGroups(Rect r)
         {
-            int count = Mathf.Min(12, _selectionGroupsScratch.Count);
+            int count = Mathf.Min(MaxGridSlots, _selectionGroupsScratch.Count);
             for (int i = 0; i < count; i++)
             {
                 var grp = _selectionGroupsScratch[i];
                 int col = i % 3;
                 int row = i / 3;
-                Rect card = new Rect(r.x + 10f + col * 88f, r.y + 8f + row * 88f, 84f, 84f);
+                Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
 
                 DrawSolid(card, _colCardBg);
                 var cameo = TryGetUiTexture(grp.Spec.IconUri);
@@ -910,51 +913,32 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 1. Top Title & Aggregate HP Bar (264 x 22)
-            Rect titleBar = new Rect(r.x + 8f, r.y + 6f, 264f, 22f);
+            // 1. Top Merged Title + Full-Bar HP Gauge (Kane's Wrath style: name centered directly over HP bar!)
+            Rect titleBar = new Rect(r.x + 8f, r.y + 6f, 264f, 20f);
             DrawSolid(titleBar, _colInstrumentBg);
+            float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
+            Color hpCol = Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio);
+            DrawSolid(new Rect(titleBar.x + 1f, titleBar.y + 1f, (titleBar.width - 2f) * hpRatio, titleBar.height - 2f),
+                new Color(hpCol.r * 0.65f, hpCol.g * 0.65f, hpCol.b * 0.65f, 0.92f));
             DrawBorder(titleBar, _colBorder);
-            if (hasSel)
-            {
-                string titleText = isMixed ? $"混合编队 ({_selectedEntitiesScratch.Count})" : primary.Spec.DisplayName;
-                GUI.Label(new Rect(titleBar.x, titleBar.y, titleBar.width, titleBar.height - 4f), titleText, _headerStyle);
-                float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
-                DrawSolid(new Rect(titleBar.x + 2f, titleBar.yMax - 4f, (titleBar.width - 4f) * hpRatio, 3f),
-                    Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio));
-            }
-            else
-            {
-                _smallStyle.normal.textColor = _colMutedText;
-                GUI.Label(titleBar, _factionDisplayName.ToUpperInvariant(), _smallStyle);
-                _smallStyle.normal.textColor = _colText;
-            }
+            string titleText = isMixed ? $"混合编队 ({_selectedEntitiesScratch.Count})" : primary.Spec.DisplayName;
+            GUI.Label(titleBar, titleText, _headerStyle);
 
-            // 2. Upper-Left Count / Status Slot (84 x 68)
-            Rect countSlot = new Rect(r.x + 8f, r.y + 34f, 84f, 68f);
+            // 2. Upper-Left Count Slot (84 x 66): clean dark glass on single-select, bold xN on multi-select!
+            Rect countSlot = new Rect(r.x + 8f, r.y + 32f, 84f, 66f);
             DrawSolid(countSlot, _colInstrumentBg);
             DrawBorder(countSlot, _colBorder);
-            if (hasSel && !isMixed)
+            if (!isMixed && _selectedEntitiesScratch.Count > 1)
             {
-                if (_selectedEntitiesScratch.Count > 1)
-                {
-                    _bigCountStyle.alignment = TextAnchor.MiddleCenter;
-                    GUI.Label(countSlot, $"×{_selectedEntitiesScratch.Count}", _bigCountStyle);
-                    _bigCountStyle.alignment = TextAnchor.LowerCenter;
-                }
-                else
-                {
-                    _smallStyle.normal.textColor = _colMutedText;
-                    GUI.Label(new Rect(countSlot.x, countSlot.y + 10f, countSlot.width, 20f), primary.Spec.ArmorType, _smallStyle);
-                    _smallStyle.normal.textColor = _colText;
-                    GUI.Label(new Rect(countSlot.x, countSlot.y + 34f, countSlot.width, 20f), $"{totalHp:F0}/{totalMaxHp:F0}", _smallStyle);
-                }
+                _bigCountStyle.alignment = TextAnchor.LowerRight;
+                GUI.Label(new Rect(countSlot.x, countSlot.y, countSlot.width - 6f, countSlot.height - 4f), $"x{_selectedEntitiesScratch.Count}", _bigCountStyle);
+                _bigCountStyle.alignment = TextAnchor.LowerCenter;
             }
 
-            // 3. Lower-Left Big Active Ability Slot (84 x 76, strictly bound to F!)
-            Rect abilSlot = new Rect(r.x + 8f, r.y + 106f, 84f, 76f);
+            // 3. Lower-Left Big Active Ability Slot (84 x 76, full-bleed icon + subtle light F corner text)
+            Rect abilSlot = new Rect(r.x + 8f, r.y + 102f, 84f, 76f);
             DrawSolid(abilSlot, hasDeployOrPack ? Color.Lerp(_colCardBg, _factionAccent, 0.35f) : _colCardDisabledBg);
             DrawBorder(abilSlot, hasDeployOrPack ? _factionAccent : _colBorder);
-            if (hasSel)
             {
                 string key = hasDeployOrPack ? (deployTargetIsStruct ? "Deploy" : "Pack") : "Ability";
                 string uri = null;
@@ -962,15 +946,12 @@ namespace Cnc.Rendering
                 var abilTex = TryGetUiTexture(uri);
                 if (abilTex != null)
                 {
-                    GUI.DrawTexture(new Rect(abilSlot.x + 4f, abilSlot.y + 4f, abilSlot.width - 8f, abilSlot.height - 8f), abilTex, ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(abilSlot.x + 2f, abilSlot.y + 2f, abilSlot.width - 4f, abilSlot.height - 4f), abilTex, ScaleMode.ScaleToFit);
                 }
                 if (!hasDeployOrPack) DrawSolid(abilSlot, new Color(0f, 0f, 0f, 0.52f));
 
-                Rect fBadge = new Rect(abilSlot.x + 3f, abilSlot.y + 3f, 18f, 16f);
-                DrawSolid(fBadge, _colHotkeyBg);
-                DrawBorder(fBadge, _factionAccent);
                 _smallStyle.normal.textColor = _colHotkeyText;
-                GUI.Label(fBadge, "F", _smallStyle);
+                GUI.Label(new Rect(abilSlot.x + 3f, abilSlot.y + 2f, 14f, 14f), "F", _smallStyle);
                 _smallStyle.normal.textColor = _colText;
 
                 if (hasDeployOrPack && GUI.Button(abilSlot, GUIContent.none, GUIStyle.none))
@@ -981,15 +962,15 @@ namespace Cnc.Rendering
                     hasDeployOrPack ? ">> 按 F 或点击立即部署 / 收纳变形。" : "当前对象无额外主动技能。", false);
             }
 
-            // 4. Right Big Portrait / Faction Emblem Frame (174 x 148)
-            Rect portraitBox = new Rect(r.x + 98f, r.y + 34f, 174f, 148f);
+            // 4. Right Big Portrait / Faction Emblem Frame (174 x 146)
+            Rect portraitBox = new Rect(r.x + 98f, r.y + 32f, 174f, 146f);
             DrawSolid(portraitBox, _colInstrumentBg);
-            if (hasSel && !isMixed)
+            if (!isMixed)
             {
                 string pUri = !string.IsNullOrEmpty(primary.Spec.PortraitUri) ? primary.Spec.PortraitUri : primary.Spec.IconUri;
                 var pTex = TryGetUiTexture(pUri);
                 if (pTex != null)
-                    GUI.DrawTexture(new Rect(portraitBox.x + 3f, portraitBox.y + 3f, portraitBox.width - 6f, portraitBox.height - 6f), pTex, ScaleMode.ScaleAndCrop);
+                    GUI.DrawTexture(new Rect(portraitBox.x + 2f, portraitBox.y + 2f, portraitBox.width - 4f, portraitBox.height - 4f), pTex, ScaleMode.ScaleAndCrop);
             }
             else
             {
@@ -999,10 +980,10 @@ namespace Cnc.Rendering
             }
             DrawBorder(portraitBox, _colBorder);
 
-            // 5. Bottom 3 Extension Slots (84 x 64 each, reserved for upgrades / rally / extra skills)
+            // 5. Bottom 3 Compact Extension Slots (84 x 48 each, reserved for upgrades / rally / extra skills)
             for (int i = 0; i < 3; i++)
             {
-                Rect ext = new Rect(r.x + 8f + i * 90f, r.y + 188f, 84f, 64f);
+                Rect ext = new Rect(r.x + 8f + i * 90f, r.y + 186f, 84f, 48f);
                 DrawSolid(ext, _colCardDisabledBg);
                 DrawBorder(ext, _colBorder * 0.75f);
             }
