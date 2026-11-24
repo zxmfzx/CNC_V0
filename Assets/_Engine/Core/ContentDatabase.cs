@@ -13,6 +13,7 @@ namespace Cnc.Core
         public GlobalRulesSpec GlobalRules { get; }
         public HouseColorPaletteSpec HouseColors { get; }
         public FrozenRegistry<FactionSpec> Factions { get; }
+        public FrozenRegistry<UiThemeSpec> UiThemes { get; }
         public FrozenRegistry<StyleSpec> Styles { get; }
         public FrozenRegistry<MaterialSpec> Materials { get; }
         public FrozenRegistry<ModelSpec> Models { get; }
@@ -27,6 +28,7 @@ namespace Cnc.Core
             GlobalRulesSpec globalRules,
             HouseColorPaletteSpec houseColors,
             FrozenRegistry<FactionSpec> factions,
+            FrozenRegistry<UiThemeSpec> uiThemes,
             FrozenRegistry<StyleSpec> styles,
             FrozenRegistry<MaterialSpec> materials,
             FrozenRegistry<ModelSpec> models,
@@ -40,6 +42,7 @@ namespace Cnc.Core
             GlobalRules = globalRules ?? new GlobalRulesSpec();
             HouseColors = houseColors ?? new HouseColorPaletteSpec();
             Factions = factions ?? FrozenRegistry<FactionSpec>.Empty;
+            UiThemes = uiThemes ?? FrozenRegistry<UiThemeSpec>.Empty;
             Styles = styles ?? FrozenRegistry<StyleSpec>.Empty;
             Materials = materials ?? FrozenRegistry<MaterialSpec>.Empty;
             Models = models ?? FrozenRegistry<ModelSpec>.Empty;
@@ -63,6 +66,7 @@ namespace Cnc.Core
             var globalRulesReg = LoadRegistry<GlobalRulesSpec>(fileSystem, "configs", "global_rules*.json", diagnostics, migrator);
             var houseColorReg = LoadRegistry<HouseColorPaletteSpec>(fileSystem, "palettes", "house_colors*.json", diagnostics, migrator);
             var factions = LoadRegistry<FactionSpec>(fileSystem, "factions", "*.faction.json", diagnostics, migrator);
+            var uiThemes = LoadRegistry<UiThemeSpec>(fileSystem, "ui", "*.uitheme.json", diagnostics, migrator);
             var styles = LoadRegistry<StyleSpec>(fileSystem, "styles", "*.style.json", diagnostics, migrator);
             var materials = LoadRegistry<MaterialSpec>(fileSystem, "materials", "*.mat.json", diagnostics, migrator);
             var models = LoadRegistry<ModelSpec>(fileSystem, "models", "*.model.json", diagnostics, migrator);
@@ -77,7 +81,7 @@ namespace Cnc.Core
 
             var db = new ContentDatabase(
                 fileSystem, globalRules, houseColors,
-                factions, styles, materials, models, fx, audio, biomes, weapons, entities);
+                factions, uiThemes, styles, materials, models, fx, audio, biomes, weapons, entities);
 
             db.ValidateCrossReferences(diagnostics);
             return db;

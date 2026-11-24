@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "ui_empire_lacquer",
+  "displayName": "Empire Obsidian & Gold Lacquer",
+  "colors": {
+    "panelBgHex": "#141012",
+    "panelBgAlpha": 0.94,
+    "instrumentBgHex": "#0A0708",
+    "cardBgHex": "#24191B",
+    "cardDisabledBgHex": "#161213",
+    "borderHex": "#6B4C2B",
+    "accentHex": "#E6A82E",
+    "fundsTextHex": "#FFD859",
+    "textHex": "#F5EFE6",
+    "mutedTextHex": "#A89886",
+    "powerSupplyHex": "#33CC52",
+    "powerDemandHex": "#E6362E",
+    "hotkeyBadgeBgHex": "#120B0C",
+    "hotkeyTextHex": "#FFD859",
+    "errorHex": "#FF5C54",
+    "successHex": "#9EE0AE"
+  },
+  "layout": {
+    "sliceBorderPx": 14,
+    "moduleGapPx": 6.0,
+    "showCardFooterOverlay": true
+  },
+  "textures": {
+    "windowFrameUri": null,
+    "cardFrameUri": null,
+    "cardSelectedFrameUri": null,
+    "instrumentBgUri": null,
+    "factionEmblemUri": null,
+    "categoryIconUris": {},
+    "skillIconUris": {}
+  }
+}

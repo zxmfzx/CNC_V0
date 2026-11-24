@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "ui_soviet_industrial",
+  "displayName": "Soviet Heavy Industrial Iron",
+  "colors": {
+    "panelBgHex": "#1A1616",
+    "panelBgAlpha": 0.95,
+    "instrumentBgHex": "#0D0B0B",
+    "cardBgHex": "#2B2222",
+    "cardDisabledBgHex": "#181414",
+    "borderHex": "#6E3B38",
+    "accentHex": "#D9362B",
+    "fundsTextHex": "#FFCC3D",
+    "textHex": "#F2EAE8",
+    "mutedTextHex": "#A69390",
+    "powerSupplyHex": "#30B842",
+    "powerDemandHex": "#EB342B",
+    "hotkeyBadgeBgHex": "#120A0A",
+    "hotkeyTextHex": "#FFCC3D",
+    "errorHex": "#FF5952",
+    "successHex": "#9ED9AA"
+  },
+  "layout": {
+    "sliceBorderPx": 14,
+    "moduleGapPx": 6.0,
+    "showCardFooterOverlay": true
+  },
+  "textures": {
+    "windowFrameUri": null,
+    "cardFrameUri": null,
+    "cardSelectedFrameUri": null,
+    "instrumentBgUri": null,
+    "factionEmblemUri": null,
+    "categoryIconUris": {},
+    "skillIconUris": {}
+  }
+}

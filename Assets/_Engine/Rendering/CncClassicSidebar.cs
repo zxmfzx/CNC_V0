@@ -36,6 +36,7 @@ namespace Cnc.Rendering
 
         private static readonly string[] TabLabels = { "建筑", "防御", "步兵", "战车", "飞机", "海军" };
         private static readonly string[] TabShortTags = { "BLD", "DEF", "INF", "VEH", "AIR", "NAV" };
+        private static readonly string[] TabIconKeys = { "Buildings", "Defenses", "Infantry", "Vehicles", "Aircraft", "Naval" };
 
         private BattlefieldBootstrap _boot;
         private SimulationWorld _world;
@@ -51,6 +52,35 @@ namespace Cnc.Rendering
         private readonly Dictionary<string, Texture2D> _uiTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _uiTexturesPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Vector2 _catalogScroll;
+
+        // Data-driven UI Theme (baked from ContentDatabase.UiThemes; hot-reloadable!)
+        private UiThemeSpec _activeTheme = new UiThemeSpec();
+        private Color _colPanelBg = new Color(0.08f, 0.10f, 0.13f, 0.95f);
+        private Color _colInstrumentBg = new Color(0.03f, 0.04f, 0.06f, 1f);
+        private Color _colCardBg = new Color(0.13f, 0.16f, 0.22f, 0.98f);
+        private Color _colCardDisabledBg = new Color(0.10f, 0.10f, 0.12f, 0.88f);
+        private Color _colBorder = new Color(0.28f, 0.34f, 0.42f, 0.95f);
+        private Color _colFunds = new Color(1f, 0.86f, 0.30f, 1f);
+        private Color _colText = new Color(0.92f, 0.95f, 1f, 1f);
+        private Color _colMutedText = new Color(0.60f, 0.66f, 0.72f, 1f);
+        private Color _colPowerSupply = new Color(0.18f, 0.78f, 0.28f, 1f);
+        private Color _colPowerDemand = new Color(0.88f, 0.20f, 0.18f, 1f);
+        private Color _colHotkeyBg = new Color(0.05f, 0.06f, 0.09f, 0.95f);
+        private Color _colHotkeyText = new Color(1f, 0.86f, 0.30f, 1f);
+        private Color _colError = new Color(1f, 0.42f, 0.38f, 1f);
+        private Color _colSuccess = new Color(0.68f, 0.88f, 0.74f, 1f);
+        private int _sliceBorderPx = 14;
+        private float _moduleGapPx = 6f;
+        private bool _showCardFooterOverlay = true;
+        private string _overrideThemeId;
+
+        public UiThemeSpec ActiveTheme => _activeTheme;
+
+        public void SetThemeOverride(string uiThemeId)
+        {
+            _overrideThemeId = uiThemeId;
+            ResolveActiveTheme();
+        }
 
         // Reusable textures & styles (0 per-frame allocations)
         private Texture2D _pixel;
@@ -144,6 +174,8 @@ namespace Cnc.Rendering
                 }
             }
 
+            ResolveActiveTheme();
+
             var entities = _world.Database.Entities;
             for (int i = 0; i < entities.Count; i++)
             {
@@ -167,6 +199,57 @@ namespace Cnc.Rendering
                     }
                 }
             }
+        }
+
+        private void ResolveActiveTheme()
+        {
+            UiThemeSpec resolved = null;
+            var db = _world?.Database;
+            if (db != null && db.UiThemes != null)
+            {
+                if (!string.IsNullOrWhiteSpace(_overrideThemeId))
+                {
+                    db.UiThemes.TryGetById(_overrideThemeId, out resolved);
+                }
+                if (resolved == null && _seat != null && db.Factions.TryGetById(_seat.FactionId, out var fac) &&
+                    !string.IsNullOrWhiteSpace(fac.UiThemeId))
+                {
+                    db.UiThemes.TryGetById(fac.UiThemeId, out resolved);
+                }
+                if (resolved == null && db.UiThemes.Count > 0)
+                {
+                    resolved = db.UiThemes[0];
+                }
+            }
+
+            _activeTheme = resolved ?? new UiThemeSpec();
+            var c = _activeTheme.Colors ?? new UiThemeColorsSpec();
+            var l = _activeTheme.Layout ?? new UiThemeLayoutSpec();
+
+            _colPanelBg = CncShaderIds.ParseHex(c.PanelBgHex, new Color(0.08f, 0.10f, 0.13f, 1f));
+            _colPanelBg.a = Mathf.Clamp01(c.PanelBgAlpha);
+            _colInstrumentBg = CncShaderIds.ParseHex(c.InstrumentBgHex, new Color(0.03f, 0.04f, 0.06f, 1f));
+            _colCardBg = CncShaderIds.ParseHex(c.CardBgHex, new Color(0.13f, 0.16f, 0.22f, 1f));
+            _colCardDisabledBg = CncShaderIds.ParseHex(c.CardDisabledBgHex, new Color(0.10f, 0.10f, 0.12f, 1f));
+            _colBorder = CncShaderIds.ParseHex(c.BorderHex, new Color(0.28f, 0.34f, 0.42f, 1f));
+            if (!string.IsNullOrWhiteSpace(c.AccentHex))
+            {
+                _factionAccent = CncShaderIds.ParseHex(c.AccentHex, _factionAccent);
+            }
+            _colFunds = CncShaderIds.ParseHex(c.FundsTextHex, new Color(1f, 0.86f, 0.30f, 1f));
+            _colText = CncShaderIds.ParseHex(c.TextHex, new Color(0.92f, 0.95f, 1f, 1f));
+            _colMutedText = CncShaderIds.ParseHex(c.MutedTextHex, new Color(0.60f, 0.66f, 0.72f, 1f));
+            _colPowerSupply = CncShaderIds.ParseHex(c.PowerSupplyHex, new Color(0.18f, 0.78f, 0.28f, 1f));
+            _colPowerDemand = CncShaderIds.ParseHex(c.PowerDemandHex, new Color(0.88f, 0.20f, 0.18f, 1f));
+            _colHotkeyBg = CncShaderIds.ParseHex(c.HotkeyBadgeBgHex, new Color(0.05f, 0.06f, 0.09f, 1f));
+            _colHotkeyText = CncShaderIds.ParseHex(c.HotkeyTextHex, new Color(1f, 0.86f, 0.30f, 1f));
+            _colError = CncShaderIds.ParseHex(c.ErrorHex, new Color(1f, 0.42f, 0.38f, 1f));
+            _colSuccess = CncShaderIds.ParseHex(c.SuccessHex, new Color(0.68f, 0.88f, 0.74f, 1f));
+
+            _sliceBorderPx = Mathf.Clamp(l.SliceBorderPx, 2, 48);
+            _moduleGapPx = Mathf.Clamp(l.ModuleGapPx, 0f, 16f);
+            _showCardFooterOverlay = l.ShowCardFooterOverlay;
+            _stylesBuilt = false; // refresh cached style text colors cleanly
         }
 
         private static CncSidebarTab ClassifyTab(EntitySpec spec)
@@ -278,7 +361,7 @@ namespace Cnc.Rendering
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
-            _headerStyle.normal.textColor = new Color(0.92f, 0.95f, 1f, 1f);
+            _headerStyle.normal.textColor = _colText;
 
             _fundsStyle = new GUIStyle(GUI.skin.label)
             {
@@ -286,14 +369,14 @@ namespace Cnc.Rendering
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
-            _fundsStyle.normal.textColor = new Color(1f, 0.86f, 0.30f, 1f);
+            _fundsStyle.normal.textColor = _colFunds;
 
             _smallStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 11,
                 alignment = TextAnchor.MiddleCenter
             };
-            _smallStyle.normal.textColor = new Color(0.84f, 0.88f, 0.92f, 1f);
+            _smallStyle.normal.textColor = _colText;
 
             _centerBoldStyle = new GUIStyle(GUI.skin.label)
             {
@@ -352,7 +435,7 @@ namespace Cnc.Rendering
             // =========================================================
             // MODULE 1: TOP RADAR & POWER HOUSING (380 x 360)
             // =========================================================
-            Rect radarModule = R(panelX, 0f, 0f, ReferenceWidth, 360f);
+            Rect radarModule = R(panelX, 0f, 0f, ReferenceWidth, 360f - _moduleGapPx * 0.5f);
             DrawModuleFrame(radarModule);
             DrawHeaderBar(panelX, obs);
             DrawDualTrackPowerGauge(panelX, obs.Economy);
@@ -362,7 +445,8 @@ namespace Cnc.Rendering
             // MODULE 2: MIDDLE 6-TAB + 3x3 CATALOG HOUSING (380 x 440)
             // =========================================================
             bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
-            Rect catalogModule = R(panelX, 0f, 360f, ReferenceWidth, catalogOpen ? 440f : 76f);
+            float mod2Top = 360f + _moduleGapPx * 0.5f;
+            Rect catalogModule = R(panelX, 0f, mod2Top, ReferenceWidth, (catalogOpen ? 440f : 76f) - _moduleGapPx);
             DrawModuleFrame(catalogModule);
             DrawSixCategoryTabs(panelX);
             if (catalogOpen)
@@ -378,7 +462,7 @@ namespace Cnc.Rendering
             // =========================================================
             if (_humanInput.SelectedEntityIds.Count > 0)
             {
-                Rect selModule = new Rect(panelX, vh - 280f, ReferenceWidth, 280f);
+                Rect selModule = new Rect(panelX, vh - 280f + _moduleGapPx * 0.5f, ReferenceWidth, 280f - _moduleGapPx * 0.5f);
                 DrawSelectionModule(selModule);
             }
 
@@ -398,17 +482,24 @@ namespace Cnc.Rendering
 
         private void DrawHeaderBar(float panelX, SeatObservationSnapshot obs)
         {
-            // Faction Badge (16, 16, 44, 32)
+            // Faction Badge / Emblem (16, 16, 44, 32)
             Rect badge = R(panelX, 16f, 16f, 44f, 32f);
-            DrawSolid(badge, Color.Lerp(new Color(0.10f, 0.14f, 0.20f, 1f), _factionAccent, 0.55f));
-            DrawBorder(badge, _factionAccent);
-            string tag = _factionDisplayName.Length >= 3 ? _factionDisplayName.Substring(0, 3).ToUpperInvariant() : _factionDisplayName.ToUpperInvariant();
-            GUI.Label(badge, tag, _centerBoldStyle);
+            var emblemTex = TryGetUiTexture(_activeTheme.Textures?.FactionEmblemUri);
+            if (emblemTex != null)
+            {
+                GUI.DrawTexture(badge, emblemTex, ScaleMode.ScaleToFit);
+            }
+            else
+            {
+                DrawSolid(badge, Color.Lerp(_colInstrumentBg, _factionAccent, 0.55f));
+                DrawBorder(badge, _factionAccent);
+                string tag = _factionDisplayName.Length >= 3 ? _factionDisplayName.Substring(0, 3).ToUpperInvariant() : _factionDisplayName.ToUpperInvariant();
+                GUI.Label(badge, tag, _centerBoldStyle);
+            }
 
-            // Funds Instrument (64, 16, 200, 32)
+            // Funds Instrument (64, 16, 198, 32)
             Rect fundsRect = R(panelX, 64f, 16f, 198f, 32f);
-            DrawSolid(fundsRect, new Color(0.03f, 0.04f, 0.06f, 1f));
-            DrawBorder(fundsRect, new Color(0.28f, 0.34f, 0.42f, 1f));
+            DrawInstrumentSurface(fundsRect);
             string fundsStr = obs.Economy.Funds.ToString("N0", CultureInfo.InvariantCulture);
             GUI.Label(new Rect(fundsRect.x + 10f, fundsRect.y, fundsRect.width - 14f, fundsRect.height), "$ " + fundsStr, _fundsStyle);
             RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: $ {fundsStr}\n矿车自动采矿返航持续增加。");
@@ -416,15 +507,14 @@ namespace Cnc.Rendering
             // Living Units Population (266, 16, 60, 32)
             int livingUnits = CountLivingOwnedUnits();
             Rect popRect = R(panelX, 266f, 16f, 60f, 32f);
-            DrawSolid(popRect, new Color(0.03f, 0.04f, 0.06f, 1f));
-            DrawBorder(popRect, new Color(0.28f, 0.34f, 0.42f, 1f));
-            _smallStyle.normal.textColor = new Color(0.86f, 0.92f, 0.98f, 1f);
+            DrawInstrumentSurface(popRect);
+            _smallStyle.normal.textColor = _colText;
             GUI.Label(popRect, $"U:{livingUnits}", _smallStyle);
             RegisterHover(popRect, "部队数量", $"当前在场存活我方单位: {livingUnits}");
 
             // System Menu Button ≡ (332, 16, 32, 32)
             Rect menuRect = R(panelX, 332f, 16f, 32f, 32f);
-            DrawSolid(menuRect, _escMenuOpen ? _factionAccent : new Color(0.16f, 0.20f, 0.26f, 1f));
+            DrawSolid(menuRect, _escMenuOpen ? _factionAccent : _colCardBg);
             DrawBorder(menuRect, _factionAccent);
             if (GUI.Button(menuRect, GUIContent.none, GUIStyle.none))
             {
@@ -451,8 +541,8 @@ namespace Cnc.Rendering
             float supH = trackH * supRatio;
             float demH = trackH * demRatio;
 
-            DrawSolid(new Rect(outer.x + 3f, trackTop + trackH - supH, 10f, supH), new Color(0.18f, 0.78f, 0.28f, 1f));
-            DrawSolid(new Rect(outer.x + 15f, trackTop + trackH - demH, 10f, demH), new Color(0.88f, 0.20f, 0.18f, 1f));
+            DrawSolid(new Rect(outer.x + 3f, trackTop + trackH - supH, 10f, supH), _colPowerSupply);
+            DrawSolid(new Rect(outer.x + 15f, trackTop + trackH - demH, 10f, demH), _colPowerDemand);
 
             // Horizontal segment ticks every 16px
             for (float ty = trackTop + 16f; ty < trackTop + trackH; ty += 16f)
@@ -496,12 +586,7 @@ namespace Cnc.Rendering
                 bool selected = _catalogExpanded && (int)_activeTab == i;
                 int count = _tabEntities[i]?.Count ?? 0;
 
-                Color bg = selected
-                    ? Color.Lerp(new Color(0.18f, 0.24f, 0.32f, 1f), _factionAccent, 0.52f)
-                    : (count > 0 ? new Color(0.13f, 0.16f, 0.21f, 1f) : new Color(0.08f, 0.09f, 0.12f, 0.9f));
-                DrawSolid(tr, bg);
-                DrawSolid(new Rect(tr.x, tr.y, tr.width, 3f), selected ? _factionAccent : new Color(0.28f, 0.32f, 0.38f, 1f));
-                DrawBorder(tr, selected ? _factionAccent : new Color(0.26f, 0.31f, 0.38f, 1f));
+                DrawCardSurface(tr, selected: selected, disabled: count == 0);
 
                 if (GUI.Button(tr, GUIContent.none, GUIStyle.none))
                 {
@@ -516,10 +601,24 @@ namespace Cnc.Rendering
                     }
                 }
 
-                _centerBoldStyle.normal.textColor = selected ? Color.white : (count > 0 ? new Color(0.84f, 0.88f, 0.92f, 1f) : new Color(0.42f, 0.45f, 0.50f, 1f));
-                GUI.Label(new Rect(tr.x, tr.y + 4f, tr.width, 24f), TabShortTags[i], _centerBoldStyle);
-                _smallStyle.normal.textColor = selected ? new Color(1f, 0.92f, 0.68f, 1f) : new Color(0.62f, 0.68f, 0.74f, 1f);
-                GUI.Label(new Rect(tr.x, tr.y + 26f, tr.width, 18f), TabLabels[i], _smallStyle);
+                Texture2D catIcon = null;
+                if (_activeTheme.Textures?.CategoryIconUris != null &&
+                    _activeTheme.Textures.CategoryIconUris.TryGetValue(TabIconKeys[i], out var catUri))
+                {
+                    catIcon = TryGetUiTexture(catUri);
+                }
+
+                if (catIcon != null)
+                {
+                    GUI.DrawTexture(new Rect(tr.x + 6f, tr.y + 6f, tr.width - 12f, tr.height - 12f), catIcon, ScaleMode.ScaleToFit);
+                }
+                else
+                {
+                    _centerBoldStyle.normal.textColor = selected ? _colText : (count > 0 ? _colText : _colMutedText);
+                    GUI.Label(new Rect(tr.x, tr.y + 4f, tr.width, 24f), TabShortTags[i], _centerBoldStyle);
+                    _smallStyle.normal.textColor = selected ? _colFunds : _colMutedText;
+                    GUI.Label(new Rect(tr.x, tr.y + 26f, tr.width, 18f), TabLabels[i], _smallStyle);
+                }
 
                 RegisterHover(tr, $"{TabLabels[i]} ({TabShortTags[i]})", $"可用项: {count}\n点击切换分类；再次点击当前分类可折叠/展开建造栏。");
             }
@@ -557,12 +656,7 @@ namespace Cnc.Rendering
                 bool canAfford = funds >= spec.Cost;
                 GetQueueInfo(spec.Id, out int queuedCount, out float activeProgress);
 
-                Color bg = isActivePlacement
-                    ? Color.Lerp(new Color(0.14f, 0.28f, 0.20f, 1f), _factionAccent, 0.4f)
-                    : (canAfford ? new Color(0.13f, 0.16f, 0.22f, 0.98f) : new Color(0.10f, 0.10f, 0.12f, 0.88f));
-                DrawSolid(card, bg);
-                DrawSolid(new Rect(card.x, card.y, card.width, 4f), isActivePlacement ? new Color(0.25f, 0.95f, 0.45f, 1f) : _factionAccent * 0.85f);
-                DrawBorder(card, isActivePlacement ? new Color(0.25f, 0.95f, 0.45f, 1f) : new Color(0.30f, 0.36f, 0.44f, 1f));
+                DrawCardSurface(card, selected: isActivePlacement, disabled: !canAfford);
 
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none))
                 {
@@ -580,8 +674,10 @@ namespace Cnc.Rendering
                     {
                         DrawSolid(imgRect, new Color(0f, 0f, 0f, 0.48f));
                     }
-                    // Compact dark footer strip so title & cost remain 100% legible over HD art
-                    DrawSolid(new Rect(card.x + 2f, card.yMax - 36f, card.width - 4f, 34f), new Color(0.03f, 0.04f, 0.06f, 0.80f));
+                    if (_showCardFooterOverlay)
+                    {
+                        DrawSolid(new Rect(card.x + 2f, card.yMax - 36f, card.width - 4f, 34f), new Color(0.03f, 0.04f, 0.06f, 0.80f));
+                    }
                 }
 
                 string title = string.IsNullOrWhiteSpace(spec.DisplayName) ? spec.Id : spec.DisplayName;
@@ -778,21 +874,34 @@ namespace Cnc.Rendering
 
         private bool DrawBigSkillSlot(Rect rect, string hotkey, string title, bool active, bool available)
         {
-            Color bg = active
-                ? Color.Lerp(new Color(0.18f, 0.26f, 0.34f, 1f), _factionAccent, 0.50f)
-                : (available ? new Color(0.14f, 0.18f, 0.24f, 0.98f) : new Color(0.08f, 0.09f, 0.11f, 0.85f));
-            DrawSolid(rect, bg);
-            DrawBorder(rect, active ? _factionAccent : new Color(0.30f, 0.36f, 0.44f, 1f));
+            DrawCardSurface(rect, selected: active, disabled: !available);
 
-            // Hotkey badge in top-left corner
-            Rect hk = new Rect(rect.x + 4f, rect.y + 4f, 20f, 18f);
-            DrawSolid(hk, active ? _factionAccent : new Color(0.05f, 0.06f, 0.09f, 0.9f));
-            _smallStyle.normal.textColor = new Color(1f, 0.86f, 0.30f, 1f);
+            // Optional skill icon from UiThemeSpec.Textures.SkillIconUris
+            string skillKey = hotkey == "F" ? "Ability" : (hotkey == "A" ? "AttackMove" : "Stop");
+            Texture2D skillTex = null;
+            if (_activeTheme.Textures?.SkillIconUris != null &&
+                _activeTheme.Textures.SkillIconUris.TryGetValue(skillKey, out var skillUri))
+            {
+                skillTex = TryGetUiTexture(skillUri);
+            }
+            if (skillTex != null)
+            {
+                GUI.DrawTexture(new Rect(rect.x + 24f, rect.y + 14f, 60f, 52f), skillTex, ScaleMode.ScaleToFit);
+            }
+
+            // High-contrast dark hotkey badge in top-left corner (always legible on any faction accent!)
+            Rect hk = new Rect(rect.x + 5f, rect.y + 5f, 22f, 20f);
+            DrawSolid(hk, _colHotkeyBg);
+            DrawBorder(hk, _factionAccent);
+            _smallStyle.normal.textColor = _colHotkeyText;
             GUI.Label(hk, hotkey, _smallStyle);
 
-            _centerBoldStyle.normal.textColor = available ? Color.white : new Color(0.45f, 0.48f, 0.52f, 1f);
-            GUI.Label(new Rect(rect.x + 6f, rect.y + 24f, rect.width - 12f, rect.height - 30f), title, _centerBoldStyle);
-            _centerBoldStyle.normal.textColor = Color.white;
+            _centerBoldStyle.normal.textColor = available ? _colText : _colMutedText;
+            Rect lblRect = skillTex != null
+                ? new Rect(rect.x + 4f, rect.yMax - 30f, rect.width - 8f, 26f)
+                : new Rect(rect.x + 6f, rect.y + 28f, rect.width - 12f, rect.height - 34f);
+            GUI.Label(lblRect, title, _centerBoldStyle);
+            _centerBoldStyle.normal.textColor = _colText;
 
             if (!available) return false;
             return GUI.Button(rect, GUIContent.none, GUIStyle.none);
@@ -878,9 +987,55 @@ namespace Cnc.Rendering
 
         private void DrawModuleFrame(Rect rect)
         {
-            DrawSolid(rect, new Color(0.08f, 0.10f, 0.13f, 0.95f));
+            var frameTex = TryGetUiTexture(_activeTheme.Textures?.WindowFrameUri);
+            if (frameTex != null)
+            {
+                DrawNineSlice(rect, frameTex, _sliceBorderPx);
+                return;
+            }
+            DrawSolid(rect, _colPanelBg);
             DrawSolid(new Rect(rect.x, rect.y, 3f, rect.height), _factionAccent);
-            DrawBorder(rect, new Color(0.28f, 0.34f, 0.42f, 0.95f));
+            DrawBorder(rect, _colBorder);
+        }
+
+        private void DrawInstrumentSurface(Rect rect)
+        {
+            var bgTex = TryGetUiTexture(_activeTheme.Textures?.InstrumentBgUri);
+            if (bgTex != null)
+            {
+                DrawNineSlice(rect, bgTex, Mathf.Min(8, _sliceBorderPx));
+                return;
+            }
+            DrawSolid(rect, _colInstrumentBg);
+            DrawBorder(rect, _colBorder);
+        }
+
+        private void DrawCardSurface(Rect rect, bool selected, bool disabled)
+        {
+            string uri = selected && !string.IsNullOrWhiteSpace(_activeTheme.Textures?.CardSelectedFrameUri)
+                ? _activeTheme.Textures.CardSelectedFrameUri
+                : _activeTheme.Textures?.CardFrameUri;
+            var frameTex = TryGetUiTexture(uri);
+            if (frameTex != null)
+            {
+                DrawNineSlice(rect, frameTex, Mathf.Min(10, _sliceBorderPx));
+                if (disabled) DrawSolid(rect, new Color(0f, 0f, 0f, 0.35f));
+                return;
+            }
+
+            Color bg = selected
+                ? Color.Lerp(_colCardBg, _factionAccent, 0.38f)
+                : (disabled ? _colCardDisabledBg : _colCardBg);
+            DrawSolid(rect, bg);
+            DrawSolid(new Rect(rect.x, rect.y, rect.width, 3f), selected ? _factionAccent : _colBorder);
+            DrawBorder(rect, selected ? _factionAccent : _colBorder);
+        }
+
+        private static void DrawNineSlice(Rect rect, Texture2D tex, int border)
+        {
+            if (Event.current != null && Event.current.type != EventType.Repaint) return;
+            int b = Mathf.Clamp(border, 1, Mathf.Min(tex.width / 3, tex.height / 3));
+            Graphics.DrawTexture(rect, tex, b, b, b, b);
         }
 
         private int CountLivingOwnedUnits()

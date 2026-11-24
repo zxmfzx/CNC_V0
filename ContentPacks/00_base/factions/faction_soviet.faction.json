@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "faction_soviet",
   "displayName": "Soviet Union",
+  "uiThemeId": "ui_soviet_industrial",
   "startingEntityId": "unit_soviet_hammer_tank",
   "defaultColorSlot": 2
 }

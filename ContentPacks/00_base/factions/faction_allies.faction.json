@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "faction_allies",
   "displayName": "Allied Forces",
+  "uiThemeId": "ui_allied_tactical",
   "startingEntityId": "unit_allied_guardian_tank",
   "defaultColorSlot": 1
 }

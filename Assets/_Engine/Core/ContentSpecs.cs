@@ -319,8 +319,58 @@ namespace Cnc.Core
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("displayName")] public string DisplayName { get; init; } = string.Empty;
         [JsonProperty("emblemUri")] public string EmblemUri { get; init; }
+        [JsonProperty("uiThemeId")] public string UiThemeId { get; init; }
         [JsonProperty("startingEntityId")] public string StartingEntityId { get; init; } = string.Empty;
         [JsonProperty("defaultColorSlot")] public int DefaultColorSlot { get; init; }
+    }
+
+    public sealed class UiThemeColorsSpec
+    {
+        [JsonProperty("panelBgHex")] public string PanelBgHex { get; init; } = "#141921";
+        [JsonProperty("panelBgAlpha")] public float PanelBgAlpha { get; init; } = 0.95f;
+        [JsonProperty("instrumentBgHex")] public string InstrumentBgHex { get; init; } = "#080A0F";
+        [JsonProperty("cardBgHex")] public string CardBgHex { get; init; } = "#212938";
+        [JsonProperty("cardDisabledBgHex")] public string CardDisabledBgHex { get; init; } = "#19191E";
+        [JsonProperty("borderHex")] public string BorderHex { get; init; } = "#47576B";
+        [JsonProperty("accentHex")] public string AccentHex { get; init; } = "#388FF5";
+        [JsonProperty("fundsTextHex")] public string FundsTextHex { get; init; } = "#FFDB4D";
+        [JsonProperty("textHex")] public string TextHex { get; init; } = "#EBF2FF";
+        [JsonProperty("mutedTextHex")] public string MutedTextHex { get; init; } = "#9AA8B8";
+        [JsonProperty("powerSupplyHex")] public string PowerSupplyHex { get; init; } = "#2EC747";
+        [JsonProperty("powerDemandHex")] public string PowerDemandHex { get; init; } = "#E0332E";
+        [JsonProperty("hotkeyBadgeBgHex")] public string HotkeyBadgeBgHex { get; init; } = "#0D1017";
+        [JsonProperty("hotkeyTextHex")] public string HotkeyTextHex { get; init; } = "#FFDB4D";
+        [JsonProperty("errorHex")] public string ErrorHex { get; init; } = "#FF6B61";
+        [JsonProperty("successHex")] public string SuccessHex { get; init; } = "#ADE0BC";
+    }
+
+    public sealed class UiThemeLayoutSpec
+    {
+        [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 14;
+        [JsonProperty("moduleGapPx")] public float ModuleGapPx { get; init; } = 6f;
+        [JsonProperty("showCardFooterOverlay")] public bool ShowCardFooterOverlay { get; init; } = true;
+    }
+
+    public sealed class UiThemeTexturesSpec
+    {
+        [JsonProperty("windowFrameUri")] public string WindowFrameUri { get; init; }
+        [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
+        [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
+        [JsonProperty("instrumentBgUri")] public string InstrumentBgUri { get; init; }
+        [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
+        [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        [JsonProperty("skillIconUris")] public Dictionary<string, string> SkillIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public sealed class UiThemeSpec : IIdentifiableSpec
+    {
+        [JsonProperty("schemaVersion")] public int SchemaVersion { get; init; } = 1;
+        [JsonProperty("id")] public string Id { get; init; } = string.Empty;
+        [JsonProperty("extends")] public string Extends { get; init; }
+        [JsonProperty("displayName")] public string DisplayName { get; init; } = string.Empty;
+        [JsonProperty("colors")] public UiThemeColorsSpec Colors { get; init; } = new UiThemeColorsSpec();
+        [JsonProperty("layout")] public UiThemeLayoutSpec Layout { get; init; } = new UiThemeLayoutSpec();
+        [JsonProperty("textures")] public UiThemeTexturesSpec Textures { get; init; } = new UiThemeTexturesSpec();
     }
 
     public sealed class SurfaceRuleSpec

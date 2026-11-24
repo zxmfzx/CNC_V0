@@ -284,6 +284,23 @@ namespace Cnc.LookDev
             }
             GUILayout.EndHorizontal();
 
+            if (db.UiThemes != null && db.UiThemes.Count > 0 && _boot.Sidebar != null)
+            {
+                GUILayout.Space(4);
+                GUILayout.Label($"UI Skin Theme: {_boot.Sidebar.ActiveTheme?.Id ?? "Default"}", GUI.skin.box);
+                GUILayout.BeginHorizontal();
+                for (int i = 0; i < db.UiThemes.Count; i++)
+                {
+                    var ut = db.UiThemes[i];
+                    if (GUILayout.Button(ut.Id))
+                    {
+                        _boot.Sidebar.SetThemeOverride(ut.Id);
+                        _status = $"Switched UI Skin -> {ut.Id}";
+                    }
+                }
+                GUILayout.EndHorizontal();
+            }
+
             bool dirty = false;
             dirty |= DrawSlider("Sun Elevation", ref _sunElev, 10f, 85f);
             dirty |= DrawSlider("Sun Azimuth", ref _sunAzim, 0f, 360f);

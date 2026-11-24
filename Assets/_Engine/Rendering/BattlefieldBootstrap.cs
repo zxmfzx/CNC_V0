@@ -50,6 +50,7 @@ namespace Cnc.Rendering
         public IPlayerSeat HumanSeat => _humanSeat;
         public IPlayerSeat AiSeat => _aiSeat;
         public HumanInputSeat HumanInput => _humanInput;
+        public CncClassicSidebar Sidebar => _sidebar;
         public RtsCameraController CameraController => _cameraController;
         public AssembledMapView MapView { get; private set; }
         public int HotReloadCount { get; private set; }

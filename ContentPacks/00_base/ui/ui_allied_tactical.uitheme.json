@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "ui_allied_tactical",
+  "displayName": "Allied Tactical Steel",
+  "colors": {
+    "panelBgHex": "#111824",
+    "panelBgAlpha": 0.94,
+    "instrumentBgHex": "#070B12",
+    "cardBgHex": "#1B273A",
+    "cardDisabledBgHex": "#12161E",
+    "borderHex": "#3C567A",
+    "accentHex": "#3894FF",
+    "fundsTextHex": "#FFDB4D",
+    "textHex": "#EBF4FF",
+    "mutedTextHex": "#8FA6C2",
+    "powerSupplyHex": "#2EC747",
+    "powerDemandHex": "#E0332E",
+    "hotkeyBadgeBgHex": "#080D16",
+    "hotkeyTextHex": "#FFDB4D",
+    "errorHex": "#FF6B61",
+    "successHex": "#ADE0BC"
+  },
+  "layout": {
+    "sliceBorderPx": 14,
+    "moduleGapPx": 6.0,
+    "showCardFooterOverlay": true
+  },
+  "textures": {
+    "windowFrameUri": null,
+    "cardFrameUri": null,
+    "cardSelectedFrameUri": null,
+    "instrumentBgUri": null,
+    "factionEmblemUri": null,
+    "categoryIconUris": {},
+    "skillIconUris": {}
+  }
+}
