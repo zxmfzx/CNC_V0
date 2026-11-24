@@ -349,6 +349,10 @@ namespace Cnc.Core
         [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 14;
         [JsonProperty("moduleGapPx")] public float ModuleGapPx { get; init; } = 6f;
         [JsonProperty("showCardFooterOverlay")] public bool ShowCardFooterOverlay { get; init; } = true;
+        [JsonProperty("radarToGridOverlapPx")] public float RadarToGridOverlapPx { get; init; } = 4f;
+        [JsonProperty("connectorHeightPx")] public float ConnectorHeightPx { get; init; } = 26f;
+        [JsonProperty("auxBarWidthPx")] public float AuxBarWidthPx { get; init; } = 352f;
+        [JsonProperty("auxBarHeightPx")] public float AuxBarHeightPx { get; init; } = 54f;
     }
 
     public sealed class UiThemeTexturesSpec
@@ -357,6 +361,10 @@ namespace Cnc.Core
         [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
         [JsonProperty("buildGridFrameUri")] public string BuildGridFrameUri { get; init; }
         [JsonProperty("selectionFrameUri")] public string SelectionFrameUri { get; init; }
+        [JsonProperty("tabConnectorUris")] public List<string> TabConnectorUris { get; init; } = new List<string>();
+        [JsonProperty("auxBarFrameUri")] public string AuxBarFrameUri { get; init; }
+        [JsonProperty("auxToggleOpenUri")] public string AuxToggleOpenUri { get; init; }
+        [JsonProperty("auxToggleCloseUri")] public string AuxToggleCloseUri { get; init; }
         [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
         [JsonProperty("instrumentBgUri")] public string InstrumentBgUri { get; init; }
@@ -367,6 +375,7 @@ namespace Cnc.Core
         [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("skillIconUris")] public Dictionary<string, string> SkillIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        [JsonProperty("auxButtonUris")] public Dictionary<string, string> AuxButtonUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
     public sealed class UiThemeSpec : IIdentifiableSpec

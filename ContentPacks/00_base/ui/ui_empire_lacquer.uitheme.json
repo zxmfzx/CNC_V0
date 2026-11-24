@@ -23,7 +23,11 @@
   "layout": {
     "sliceBorderPx": 14,
     "moduleGapPx": 6.0,
-    "showCardFooterOverlay": false
+    "showCardFooterOverlay": false,
+    "radarToGridOverlapPx": 4.0,
+    "connectorHeightPx": 26.0,
+    "auxBarWidthPx": 352.0,
+    "auxBarHeightPx": 54.0
   },
   "textures": {
     "windowFrameUri": null,
@@ -59,12 +63,34 @@
       "Deploy": "pack://ui/ra3_hud/ability_japan_unpack.png",
       "Pack": "pack://ui/ra3_hud/ability_japan_pack.png",
       "Ability": "pack://ui/ra3_hud/ability_japan_unpack.png",
-      "AttackMove": "pack://ui/ra3_hud/cmd_attackmove.png",
+      "AttackMove": "pack://ui/ra3_hud/sel_btn_attack.png",
       "AttackMoveOn": "pack://ui/ra3_hud/cmd_attackmove_on.png",
-      "Stop": "pack://ui/ra3_hud/cmd_stop.png",
-      "Guard": "pack://ui/ra3_hud/cmd_guard.png"
+      "Stop": "pack://ui/ra3_hud/sel_btn_stop.png",
+      "Guard": "pack://ui/ra3_hud/sel_btn_guard.png",
+      "Help": "pack://ui/ra3_hud/sel_btn_help.png"
     },
     "factionEmblemUri": "pack://ui/ra3_hud/empire_logo.png",
-    "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_ready_gold.png"
+    "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_ready_gold.png",
+    "tabConnectorUris": [
+      "pack://ui/ra3_hud/tab_conn_0.png",
+      "pack://ui/ra3_hud/tab_conn_1.png",
+      "pack://ui/ra3_hud/tab_conn_2.png",
+      "pack://ui/ra3_hud/tab_conn_3.png",
+      "pack://ui/ra3_hud/tab_conn_4.png",
+      "pack://ui/ra3_hud/tab_conn_5.png"
+    ],
+    "auxBarFrameUri": "pack://ui/ra3_hud/hud_squad_bar.png",
+    "auxToggleOpenUri": "pack://ui/ra3_hud/bq_arrow_left_on.png",
+    "auxToggleCloseUri": "pack://ui/ra3_hud/bq_arrow_right_on.png",
+    "auxButtonUris": {
+      "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
+      "Guard": "pack://ui/ra3_hud/adv_guard.png",
+      "HoldGround": "pack://ui/ra3_hud/adv_holdground.png",
+      "HoldFire": "pack://ui/ra3_hud/adv_holdfire.png",
+      "Stop": "pack://ui/ra3_hud/adv_stop.png",
+      "Waypoint": "pack://ui/ra3_hud/adv_waypoint.png",
+      "Planning": "pack://ui/ra3_hud/adv_planning.png",
+      "Formation": "pack://ui/ra3_hud/adv_formation.png"
+    }
   }
 }
