@@ -320,12 +320,36 @@ namespace Cnc.Rendering
             }
         }
 
+        private bool IsTexturedRa3Mode =>
+            _activeTheme?.Textures != null &&
+            !string.IsNullOrWhiteSpace(_activeTheme.Textures.RadarFrameUri) &&
+            !string.IsNullOrWhiteSpace(_activeTheme.Textures.BuildGridFrameUri) &&
+            !string.IsNullOrWhiteSpace(_activeTheme.Textures.SelectionFrameUri);
+
         private void UpdateInputBlockingRects()
         {
             float s = UiScale;
             float vw = Screen.width / s;
-            float panelX = vw - ReferenceWidth;
+            float vh = Screen.height / s;
 
+            if (IsTexturedRa3Mode)
+            {
+                CncInputReader.RegisterUiBlockingRect("CncSidebarMain", new Rect((vw - 340f) * s, 0f, 340f * s, 380f * s));
+                bool gridOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
+                if (gridOpen)
+                {
+                    CncInputReader.RegisterUiBlockingRect("CncSidebarGrid", new Rect((vw - 268f) * s, 382f * s, 268f * s, 434f * s));
+                }
+                else
+                {
+                    CncInputReader.UnregisterUiBlockingRect("CncSidebarGrid");
+                }
+                CncInputReader.RegisterUiBlockingRect("CncSidebarSelection", new Rect((vw - 300f) * s, (vh - 238f) * s, 300f * s, 238f * s));
+                return;
+            }
+
+            CncInputReader.UnregisterUiBlockingRect("CncSidebarGrid");
+            float panelX = vw - ReferenceWidth;
             bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
             float mainH = catalogOpen ? 800f : 436f;
             CncInputReader.RegisterUiBlockingRect("CncSidebarMain", new Rect(panelX * s, 0f, ReferenceWidth * s, mainH * s));
@@ -333,7 +357,7 @@ namespace Cnc.Rendering
             bool hasSelection = _humanInput != null && _humanInput.SelectedEntityIds.Count > 0;
             if (hasSelection)
             {
-                float selY = (Screen.height / s) - 280f;
+                float selY = vh - 280f;
                 CncInputReader.RegisterUiBlockingRect("CncSidebarSelection", new Rect(panelX * s, selY * s, ReferenceWidth * s, 280f * s));
             }
             else
@@ -345,6 +369,7 @@ namespace Cnc.Rendering
         private void OnDisable()
         {
             CncInputReader.UnregisterUiBlockingRect("CncSidebarMain");
+            CncInputReader.UnregisterUiBlockingRect("CncSidebarGrid");
             CncInputReader.UnregisterUiBlockingRect("CncSidebarSelection");
             CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
             _escMenuOpen = false;
@@ -432,44 +457,44 @@ namespace Cnc.Rendering
             _hoverTitle = null;
             _hoverBody = null;
 
-            // =========================================================
-            // MODULE 1: TOP RADAR & POWER HOUSING (380 x 360)
-            // =========================================================
-            Rect radarModule = R(panelX, 0f, 0f, ReferenceWidth, 360f - _moduleGapPx * 0.5f);
-            DrawModuleFrame(radarModule);
-            DrawHeaderBar(panelX, obs);
-            DrawDualTrackPowerGauge(panelX, obs.Economy);
-            DrawSquareRadar(panelX);
-
-            // =========================================================
-            // MODULE 2: MIDDLE 6-TAB + 3x3 CATALOG HOUSING (380 x 440)
-            // =========================================================
-            bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
-            float mod2Top = 360f + _moduleGapPx * 0.5f;
-            Rect catalogModule = R(panelX, 0f, mod2Top, ReferenceWidth, (catalogOpen ? 440f : 76f) - _moduleGapPx);
-            DrawModuleFrame(catalogModule);
-            DrawSixCategoryTabs(panelX);
-            if (catalogOpen)
+            if (IsTexturedRa3Mode)
             {
-                DrawThreeByThreeCatalog(panelX, obs.Economy.Funds);
+                DrawAuthenticRa3Hud(vw, vh, obs);
             }
-
-            // Compact feedback pill docked cleanly at bottom of Module 2
-            DrawFeedbackStrip(panelX, catalogModule.yMax - 22f);
-
-            // =========================================================
-            // MODULE 3: BOTTOM SELECTION MODULE (380 x 280, HIDDEN WHEN EMPTY!)
-            // =========================================================
-            if (_humanInput.SelectedEntityIds.Count > 0)
+            else
             {
-                Rect selModule = new Rect(panelX, vh - 280f + _moduleGapPx * 0.5f, ReferenceWidth, 280f - _moduleGapPx * 0.5f);
-                DrawSelectionModule(selModule);
+                // =========================================================
+                // FALLBACK PROCEDURAL 3-MODULE SIDEBAR (when no frame textures are set)
+                // =========================================================
+                Rect radarModule = R(panelX, 0f, 0f, ReferenceWidth, 360f - _moduleGapPx * 0.5f);
+                DrawModuleFrame(radarModule);
+                DrawHeaderBar(panelX, obs);
+                DrawDualTrackPowerGauge(panelX, obs.Economy);
+                DrawSquareRadar(panelX);
+
+                bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
+                float mod2Top = 360f + _moduleGapPx * 0.5f;
+                Rect catalogModule = R(panelX, 0f, mod2Top, ReferenceWidth, (catalogOpen ? 440f : 76f) - _moduleGapPx);
+                DrawModuleFrame(catalogModule);
+                DrawSixCategoryTabs(panelX);
+                if (catalogOpen)
+                {
+                    DrawThreeByThreeCatalog(panelX, obs.Economy.Funds);
+                }
+
+                DrawFeedbackStrip(panelX, catalogModule.yMax - 22f);
+
+                if (_humanInput.SelectedEntityIds.Count > 0)
+                {
+                    Rect selModule = new Rect(panelX, vh - 280f + _moduleGapPx * 0.5f, ReferenceWidth, 280f - _moduleGapPx * 0.5f);
+                    DrawSelectionModule(selModule);
+                }
             }
 
             // Passive hover tooltip floating to the left of the sidebar
             if (!string.IsNullOrEmpty(_hoverTitle) && !_escMenuOpen)
             {
-                DrawHoverTooltip(panelX, vh);
+                DrawHoverTooltip(IsTexturedRa3Mode ? vw - 344f : panelX, vh);
             }
 
             if (_escMenuOpen)
@@ -478,6 +503,320 @@ namespace Cnc.Rendering
             }
 
             GUI.matrix = prevMatrix;
+        }
+
+        private static Rect SubRect(Rect parent, float nx, float ny, float nw, float nh) =>
+            new Rect(parent.x + parent.width * nx, parent.y + parent.height * ny, parent.width * nw, parent.height * nh);
+
+        private void DrawAuthenticRa3Hud(float vw, float vh, SeatObservationSnapshot obs)
+        {
+            var texSpec = _activeTheme.Textures;
+            var radarFrame = TryGetUiTexture(texSpec.RadarFrameUri);
+            var gridFrame = TryGetUiTexture(texSpec.BuildGridFrameUri);
+            var selFrame = TryGetUiTexture(texSpec.SelectionFrameUri);
+
+            // =================================================================
+            // 1. TOP-RIGHT RADAR CHASSIS (340 x 380, exact 1040:1160 RA3 ratio)
+            // =================================================================
+            Rect rad = new Rect(vw - 340f, 0f, 340f, 380f);
+            Rect radarHole = SubRect(rad, 0.180f, 0.038f, 0.780f, 0.702f);
+            DrawSolid(radarHole, new Color(0.02f, 0.03f, 0.05f, 1f));
+            if (_radarTex != null)
+            {
+                GUI.DrawTexture(radarHole, _radarTex, ScaleMode.StretchToFill);
+            }
+            HandleRadarInteraction(radarHole);
+
+            if (radarFrame != null)
+            {
+                GUI.DrawTexture(rad, radarFrame, ScaleMode.StretchToFill);
+            }
+
+            // Left vertical power bar inside chassis channel (0.082..0.120, 0.048..0.710)
+            Rect pwrCh = SubRect(rad, 0.082f, 0.048f, 0.038f, 0.662f);
+            var econ = obs.Economy;
+            float maxPwr = Mathf.Max(50f, econ.PowerProduced, econ.PowerConsumed);
+            float supH = pwrCh.height * Mathf.Clamp01(econ.PowerProduced / maxPwr);
+            float demY = pwrCh.yMax - pwrCh.height * Mathf.Clamp01(econ.PowerConsumed / maxPwr);
+            Color pwrCol = econ.IsLowPower ? _colPowerDemand : _colPowerSupply;
+            DrawSolid(new Rect(pwrCh.x, pwrCh.yMax - supH, pwrCh.width, supH), pwrCol);
+            DrawSolid(new Rect(pwrCh.x - 1f, demY - 1f, pwrCh.width + 2f, 2f), Color.white);
+            RegisterHover(pwrCh, "电力仪表 (Power)", $"发电: {econ.PowerProduced} | 耗电: {econ.PowerConsumed}\n状态: {(econ.IsLowPower ? "低电警告！" : "正常")}");
+
+            // Row 1 Tool Buttons: Repair / Sell / Power
+            DrawRa3ToolButton(SubRect(rad, 0.145f, 0.782f, 0.140f, 0.068f), "Repair", "修理模式", "建筑修理工具（后续接入修理逻辑）。");
+            DrawRa3ToolButton(SubRect(rad, 0.295f, 0.782f, 0.142f, 0.068f), "Sell", "变卖建筑", "建筑变卖工具（后续接入变卖逻辑）。");
+            DrawRa3ToolButton(SubRect(rad, 0.448f, 0.782f, 0.142f, 0.068f), "Power", "电力开关", "开关建筑供电（后续接入断电逻辑）。");
+
+            // Row 1 Funds LCD
+            Rect fundsLcd = SubRect(rad, 0.658f, 0.784f, 0.292f, 0.064f);
+            var prevFundsAlign = _fundsStyle.alignment;
+            int prevFundsSize = _fundsStyle.fontSize;
+            _fundsStyle.alignment = TextAnchor.MiddleRight;
+            _fundsStyle.fontSize = 18;
+            GUI.Label(new Rect(fundsLcd.x, fundsLcd.y, fundsLcd.width - 8f, fundsLcd.height), econ.Funds.ToString("N0", CultureInfo.InvariantCulture), _fundsStyle);
+            _fundsStyle.alignment = prevFundsAlign;
+            _fundsStyle.fontSize = prevFundsSize;
+            RegisterHover(fundsLcd, "资金 (Funds)", $"当前可用资金: ${econ.Funds:N0}");
+
+            // Row 2 Collapse Button + 6 RA3 Category Tabs
+            Rect colBtn = SubRect(rad, 0.146f, 0.878f, 0.108f, 0.092f);
+            var colTex = TryGetUiTexture(_catalogExpanded ? texSpec.CollapseIconOnUri : texSpec.CollapseIconUri);
+            if (colTex != null) GUI.DrawTexture(colBtn, colTex, ScaleMode.ScaleToFit);
+            if (GUI.Button(colBtn, GUIContent.none, GUIStyle.none)) _catalogExpanded = !_catalogExpanded;
+            RegisterHover(colBtn, "折叠/展开建造栏", "点击收起或展开下方 3×5 建造面板。");
+
+            for (int i = 0; i < TabIconKeys.Length; i++)
+            {
+                Rect tr = SubRect(rad, 0.288f + i * 0.1125f, 0.878f, 0.106f, 0.092f);
+                bool active = _catalogExpanded && (int)_activeTab == i;
+                string uri = null;
+                if (active && texSpec.CategoryIconOnUris != null) texSpec.CategoryIconOnUris.TryGetValue(TabIconKeys[i], out uri);
+                if (string.IsNullOrEmpty(uri) && texSpec.CategoryIconUris != null) texSpec.CategoryIconUris.TryGetValue(TabIconKeys[i], out uri);
+                var tTex = TryGetUiTexture(uri);
+                if (tTex != null)
+                {
+                    GUI.DrawTexture(tr, tTex, ScaleMode.ScaleToFit);
+                }
+                else
+                {
+                    GUI.Label(tr, TabShortTags[i], _smallStyle);
+                }
+                if (GUI.Button(tr, GUIContent.none, GUIStyle.none))
+                {
+                    if ((int)_activeTab == i) _catalogExpanded = !_catalogExpanded;
+                    else { _activeTab = (CncSidebarTab)i; _catalogExpanded = true; }
+                }
+                int cnt = _tabEntities[i]?.Count ?? 0;
+                RegisterHover(tr, $"{TabLabels[i]} ({TabShortTags[i]})", $"可用项: {cnt}\n点击切换分类；再次点击折叠建造栏。");
+            }
+
+            // =================================================================
+            // 2. MIDDLE-RIGHT 3x5 BUILD GRID CHASSIS (268 x 434)
+            // =================================================================
+            var activeList = _tabEntities[(int)_activeTab];
+            if (_catalogExpanded && activeList != null && activeList.Count > 0)
+            {
+                Rect grid = new Rect(vw - 268f, 382f, 268f, 434f);
+                if (gridFrame != null)
+                {
+                    GUI.DrawTexture(grid, gridFrame, ScaleMode.StretchToFill);
+                }
+
+                // Queue Header text inside top strip
+                Rect qHdr = SubRect(grid, 0.14f, 0.014f, 0.72f, 0.052f);
+                _smallStyle.normal.textColor = _colFunds;
+                GUI.Label(qHdr, $"{TabLabels[(int)_activeTab]}  ({activeList.Count})", _smallStyle);
+
+                var hoverFrameTex = TryGetUiTexture(texSpec.CardSelectedFrameUri);
+                int maxSlots = Mathf.Min(15, activeList.Count);
+                for (int i = 0; i < maxSlots; i++)
+                {
+                    var spec = activeList[i];
+                    int col = i % 3;
+                    int row = i / 3;
+                    Rect cell = SubRect(grid, 0.084f + col * 0.292f, 0.098f + row * 0.173f, 0.258f, 0.153f);
+
+                    bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                    bool isActivePlacement = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
+                    bool canAfford = econ.Funds >= spec.Cost;
+                    bool isHovered = Event.current != null && cell.Contains(Event.current.mousePosition);
+                    GetQueueInfo(spec.Id, out int queuedCount, out float activeProgress);
+
+                    var cameoTex = TryGetUiTexture(spec.IconUri);
+                    if (cameoTex != null)
+                    {
+                        GUI.DrawTexture(cell, cameoTex, ScaleMode.ScaleAndCrop);
+                    }
+                    else
+                    {
+                        DrawSolid(cell, _colCardBg);
+                        GUI.Label(cell, spec.DisplayName, _cardTitleStyle);
+                    }
+
+                    if (!canAfford)
+                    {
+                        DrawSolid(cell, new Color(0f, 0f, 0f, 0.48f));
+                    }
+
+                    if (activeProgress > 0.001f)
+                    {
+                        float remH = cell.height * (1f - activeProgress);
+                        DrawSolid(new Rect(cell.x, cell.y, cell.width, remH), new Color(0f, 0f, 0f, 0.50f));
+                        DrawSolid(new Rect(cell.x, cell.yMax - 3f, cell.width * activeProgress, 3f), new Color(0.25f, 0.95f, 0.48f, 1f));
+                    }
+
+                    if ((isHovered || isActivePlacement) && hoverFrameTex != null)
+                    {
+                        GUI.DrawTexture(new Rect(cell.x - 3f, cell.y - 3f, cell.width + 6f, cell.height + 6f), hoverFrameTex, ScaleMode.StretchToFill);
+                    }
+
+                    // Compact clean cost pill in bottom-right corner (never covers full Cameo art!)
+                    Rect costPill = new Rect(cell.xMax - 40f, cell.yMax - 15f, 39f, 14f);
+                    DrawSolid(costPill, new Color(0.02f, 0.03f, 0.05f, 0.82f));
+                    _cardCostStyle.fontSize = 10;
+                    _cardCostStyle.normal.textColor = canAfford ? _colFunds : _colError;
+                    GUI.Label(new Rect(costPill.x, costPill.y - 1f, costPill.width - 2f, costPill.height + 2f), $"${spec.Cost}", _cardCostStyle);
+                    _cardCostStyle.fontSize = 11;
+
+                    if (queuedCount > 0)
+                    {
+                        Rect qBadge = new Rect(cell.xMax - 20f, cell.y + 2f, 18f, 16f);
+                        DrawSolid(qBadge, _factionAccent);
+                        _smallStyle.normal.textColor = Color.white;
+                        GUI.Label(qBadge, queuedCount.ToString(), _smallStyle);
+                    }
+
+                    if (GUI.Button(cell, GUIContent.none, GUIStyle.none))
+                    {
+                        if (isStruct) _humanInput.BeginBuildPlacement(spec.Id);
+                        else _humanInput.SubmitProduce(spec.Id);
+                    }
+
+                    if (isHovered)
+                    {
+                        _hoverTitle = string.IsNullOrWhiteSpace(spec.DisplayName) ? spec.Id : spec.DisplayName;
+                        _hoverBody = $"费用: ${spec.Cost} | 耗时: {spec.BuildTimeSec:F0}s\n生命: {spec.MaxHp:F0} | 护甲: {spec.ArmorType}" +
+                                     (spec.PowerDelta != 0 ? $"\n电力: {spec.PowerDelta:+0;-0;0}" : string.Empty) +
+                                     (!string.IsNullOrEmpty(spec.DeployIntoEntityId) ? "\n主动技能 (F): 可部署 / 收纳变形" : string.Empty);
+                        _hoverY = cell.y;
+                    }
+                }
+            }
+
+            // =================================================================
+            // 3. BOTTOM-RIGHT SELECTION CHASSIS (300 x 238, exact 780:620 RA3 ratio)
+            // =================================================================
+            Rect sel = new Rect(vw - 300f, vh - 238f, 300f, 238f);
+            if (selFrame != null)
+            {
+                GUI.DrawTexture(sel, selFrame, ScaleMode.StretchToFill);
+            }
+
+            // Query current selection
+            var selIds = _humanInput.SelectedEntityIds;
+            SimEntity primary = null;
+            float totalHp = 0f, totalMaxHp = 0f;
+            bool hasDeployOrPack = false, deployTargetIsStruct = false;
+            if (selIds.Count > 0)
+            {
+                var ents = _world.Entities;
+                for (int i = 0; i < ents.Count; i++)
+                {
+                    var e = ents[i];
+                    if (!e.IsAlive) continue;
+                    bool matched = false;
+                    for (int j = 0; j < selIds.Count; j++) { if (selIds[j] == e.EntityId) { matched = true; break; } }
+                    if (!matched) continue;
+                    primary ??= e;
+                    totalHp += e.Hp;
+                    totalMaxHp += e.MaxHp;
+                    if (!string.IsNullOrEmpty(e.Spec.DeployIntoEntityId))
+                    {
+                        hasDeployOrPack = true;
+                        if (_world.Database.Entities.TryGetById(e.Spec.DeployIntoEntityId, out var tDef))
+                            deployTargetIsStruct = string.Equals(tDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+
+            // Top LCD Bar: Selected name + HP bar (or Faction + status feedback when idle)
+            Rect topLcd = SubRect(sel, 0.115f, 0.068f, 0.785f, 0.122f);
+            if (primary != null)
+            {
+                string selTitle = selIds.Count > 1 ? $"{primary.Spec.DisplayName} ×{selIds.Count}" : primary.Spec.DisplayName;
+                _smallStyle.alignment = TextAnchor.MiddleLeft;
+                _smallStyle.normal.textColor = _colText;
+                GUI.Label(new Rect(topLcd.x + 6f, topLcd.y, topLcd.width - 76f, topLcd.height - 6f), selTitle, _smallStyle);
+                _smallStyle.alignment = TextAnchor.MiddleRight;
+                GUI.Label(new Rect(topLcd.x, topLcd.y, topLcd.width - 6f, topLcd.height - 6f), $"{totalHp:F0}/{totalMaxHp:F0}", _smallStyle);
+                _smallStyle.alignment = TextAnchor.MiddleCenter;
+
+                float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
+                DrawSolid(new Rect(topLcd.x + 4f, topLcd.yMax - 5f, (topLcd.width - 8f) * hpRatio, 4f),
+                    Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio));
+            }
+            else
+            {
+                _smallStyle.alignment = TextAnchor.MiddleLeft;
+                _smallStyle.normal.textColor = _humanInput.LastAckIsError ? _colError : _colSuccess;
+                GUI.Label(new Rect(topLcd.x + 6f, topLcd.y, topLcd.width - 12f, topLcd.height), _humanInput.LastAckStatus ?? _factionDisplayName, _smallStyle);
+                _smallStyle.alignment = TextAnchor.MiddleCenter;
+            }
+
+            // Right Big Screen: Selected Unit Cameo OR Active Faction Emblem (just like RA3!)
+            Rect bigScreen = SubRect(sel, 0.402f, 0.222f, 0.506f, 0.474f);
+            DrawSolid(bigScreen, new Color(0.04f, 0.05f, 0.07f, 1f));
+            if (primary != null)
+            {
+                string pUri = !string.IsNullOrEmpty(primary.Spec.PortraitUri) ? primary.Spec.PortraitUri : primary.Spec.IconUri;
+                var pTex = TryGetUiTexture(pUri);
+                if (pTex != null) GUI.DrawTexture(bigScreen, pTex, ScaleMode.ScaleAndCrop);
+            }
+            else
+            {
+                var emblemTex = TryGetUiTexture(texSpec.FactionEmblemUri);
+                if (emblemTex != null) GUI.DrawTexture(bigScreen, emblemTex, ScaleMode.ScaleToFit);
+            }
+
+            // Left Big Square Honeycomb Socket: Active Ability (F)
+            Rect abilRect = SubRect(sel, 0.122f, 0.232f, 0.226f, 0.296f);
+            if (primary != null)
+            {
+                string abilKey = hasDeployOrPack ? (deployTargetIsStruct ? "Deploy" : "Pack") : "Ability";
+                string abilUri = null;
+                texSpec.SkillIconUris?.TryGetValue(abilKey, out abilUri);
+                var abilTex = TryGetUiTexture(abilUri);
+                if (abilTex != null) GUI.DrawTexture(abilRect, abilTex, ScaleMode.ScaleAndCrop);
+                if (!hasDeployOrPack) DrawSolid(abilRect, new Color(0f, 0f, 0f, 0.55f));
+
+                Rect fBadge = new Rect(abilRect.x + 2f, abilRect.y + 2f, 18f, 16f);
+                DrawSolid(fBadge, _colHotkeyBg);
+                DrawBorder(fBadge, _factionAccent);
+                _smallStyle.normal.textColor = _colHotkeyText;
+                GUI.Label(fBadge, "F", _smallStyle);
+
+                if (hasDeployOrPack && GUI.Button(abilRect, GUIContent.none, GUIStyle.none))
+                {
+                    _humanInput.TriggerActiveAbility();
+                }
+                RegisterHover(abilRect, hasDeployOrPack ? (deployTargetIsStruct ? "部署建造厂 (F)" : "收纳回 MCV (F)") : "主动技能 (F)",
+                    hasDeployOrPack ? "按 F 或点击立即执行部署/收纳。" : "当前选中单位无额外主动技能。");
+            }
+
+            // Bottom 4 Command Sockets: Attack-Move (A), Stop (S), Force-Attack (Ctrl+LMB), System Menu (Esc)
+            DrawRa3BottomCommand(SubRect(sel, 0.312f, 0.762f, 0.138f, 0.176f), _humanInput.IsAttackMoveArmed ? "AttackMoveOn" : "AttackMove", "攻击移动 (A+左键)", "按 A 或点击后左键地面攻击移动。", () => _humanInput.ArmAttackMove());
+            DrawRa3BottomCommand(SubRect(sel, 0.462f, 0.762f, 0.138f, 0.176f), "Stop", "停止 (S)", "立即停止当前移动与攻击。", () => _humanInput.IssueStop());
+            DrawRa3BottomCommand(SubRect(sel, 0.612f, 0.762f, 0.138f, 0.176f), "Guard", "强制攻击 (Ctrl+左键)", "按住 Ctrl + 左键可强打地面或敌我任意单位。", null);
+
+            Rect sysBtn = SubRect(sel, 0.762f, 0.762f, 0.138f, 0.176f);
+            DrawSolid(sysBtn, _escMenuOpen ? _factionAccent : new Color(0.08f, 0.10f, 0.14f, 0.85f));
+            DrawBorder(sysBtn, _colBorder);
+            GUI.Label(sysBtn, "≡", _centerBoldStyle);
+            if (GUI.Button(sysBtn, GUIContent.none, GUIStyle.none)) _escMenuOpen = !_escMenuOpen;
+            RegisterHover(sysBtn, "系统菜单 (Esc)", "打开暂停 / 重开 / 退出游戏菜单。");
+        }
+
+        private void DrawRa3ToolButton(Rect rect, string toolKey, string title, string desc)
+        {
+            string uri = null;
+            _activeTheme.Textures?.ToolIconUris?.TryGetValue(toolKey, out uri);
+            var tex = TryGetUiTexture(uri);
+            if (tex != null) GUI.DrawTexture(rect, tex, ScaleMode.ScaleToFit);
+            RegisterHover(rect, title, desc);
+        }
+
+        private void DrawRa3BottomCommand(Rect rect, string skillKey, string title, string desc, Action onClick)
+        {
+            string uri = null;
+            _activeTheme.Textures?.SkillIconUris?.TryGetValue(skillKey, out uri);
+            var tex = TryGetUiTexture(uri);
+            if (tex != null) GUI.DrawTexture(rect, tex, ScaleMode.ScaleToFit);
+            if (onClick != null && GUI.Button(rect, GUIContent.none, GUIStyle.none))
+            {
+                onClick();
+            }
+            RegisterHover(rect, title, desc);
         }
 
         private void DrawHeaderBar(float panelX, SeatObservationSnapshot obs)

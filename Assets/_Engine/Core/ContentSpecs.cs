@@ -354,11 +354,18 @@ namespace Cnc.Core
     public sealed class UiThemeTexturesSpec
     {
         [JsonProperty("windowFrameUri")] public string WindowFrameUri { get; init; }
+        [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
+        [JsonProperty("buildGridFrameUri")] public string BuildGridFrameUri { get; init; }
+        [JsonProperty("selectionFrameUri")] public string SelectionFrameUri { get; init; }
         [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
         [JsonProperty("instrumentBgUri")] public string InstrumentBgUri { get; init; }
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
+        [JsonProperty("collapseIconUri")] public string CollapseIconUri { get; init; }
+        [JsonProperty("collapseIconOnUri")] public string CollapseIconOnUri { get; init; }
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("skillIconUris")] public Dictionary<string, string> SkillIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 

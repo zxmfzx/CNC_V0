@@ -23,15 +23,48 @@
   "layout": {
     "sliceBorderPx": 14,
     "moduleGapPx": 6.0,
-    "showCardFooterOverlay": true
+    "showCardFooterOverlay": false
   },
   "textures": {
     "windowFrameUri": null,
+    "radarFrameUri": "pack://ui/ra3_hud/hud_radar_frame.png",
+    "buildGridFrameUri": "pack://ui/ra3_hud/hud_build_grid_3x5.png",
+    "selectionFrameUri": "pack://ui/ra3_hud/hud_selection_frame.png",
     "cardFrameUri": null,
-    "cardSelectedFrameUri": null,
     "instrumentBgUri": null,
-    "factionEmblemUri": null,
-    "categoryIconUris": {},
-    "skillIconUris": {}
+    "collapseIconUri": "pack://ui/ra3_hud/tab_collapse.png",
+    "collapseIconOnUri": "pack://ui/ra3_hud/tab_collapse_on.png",
+    "categoryIconUris": {
+      "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
+      "Defenses": "pack://ui/ra3_hud/tab_w_defenses.png",
+      "Infantry": "pack://ui/ra3_hud/tab_e_infantry.png",
+      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles.png",
+      "Aircraft": "pack://ui/ra3_hud/tab_air.png",
+      "Naval": "pack://ui/ra3_hud/tab_naval.png"
+    },
+    "categoryIconOnUris": {
+      "Buildings": "pack://ui/ra3_hud/tab_q_structures_on.png",
+      "Defenses": "pack://ui/ra3_hud/tab_w_defenses_on.png",
+      "Infantry": "pack://ui/ra3_hud/tab_e_infantry_on.png",
+      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles_on.png",
+      "Aircraft": "pack://ui/ra3_hud/tab_air_on.png",
+      "Naval": "pack://ui/ra3_hud/tab_naval_on.png"
+    },
+    "toolIconUris": {
+      "Repair": "pack://ui/ra3_hud/btn_repair.png",
+      "Sell": "pack://ui/ra3_hud/btn_sell.png",
+      "Power": "pack://ui/ra3_hud/btn_power.png"
+    },
+    "skillIconUris": {
+      "Deploy": "pack://ui/ra3_hud/ability_japan_unpack.png",
+      "Pack": "pack://ui/ra3_hud/ability_japan_pack.png",
+      "Ability": "pack://ui/ra3_hud/ability_japan_unpack.png",
+      "AttackMove": "pack://ui/ra3_hud/cmd_attackmove.png",
+      "AttackMoveOn": "pack://ui/ra3_hud/cmd_attackmove_on.png",
+      "Stop": "pack://ui/ra3_hud/cmd_stop.png",
+      "Guard": "pack://ui/ra3_hud/cmd_guard.png"
+    },
+    "factionEmblemUri": "pack://ui/ra3_hud/empire_logo.png",
+    "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_ready_gold.png"
   }
 }
