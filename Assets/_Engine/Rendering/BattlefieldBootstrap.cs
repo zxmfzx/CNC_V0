@@ -98,9 +98,9 @@ namespace Cnc.Rendering
 
         private void Awake()
         {
-            // Prevent uncapped 300-1000+ FPS GPU spin in standalone DX12 fullscreen builds.
-            QualitySettings.vSyncCount = 1;
-            Application.targetFrameRate = 60;
+            // Cap frame rate cleanly at 120 FPS (vSyncCount=0 so Application.targetFrameRate is respected).
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 120;
         }
 
         private async void Start()
