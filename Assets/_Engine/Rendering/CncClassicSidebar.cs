@@ -343,22 +343,30 @@ namespace Cnc.Rendering
 
             if (IsTexturedRa3Mode)
             {
-                CncInputReader.RegisterUiBlockingRect("CncSidebarMain", new Rect((vw - 340f) * s, 0f, 340f * s, 380f * s));
+                float radX = vw - 340f;
+                CncInputReader.RegisterUiBlockingRect("CncSidebarMain", new Rect(radX * s, 0f, 340f * s, 380f * s));
                 bool gridOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
                 if (gridOpen)
                 {
+                    float gridX = radX + 340f * 0.285f;
+                    float gridW = vw - gridX;
+                    float gridH = gridW / 0.6176f;
                     float gridY = 380f - _radarToGridOverlapPx;
-                    CncInputReader.RegisterUiBlockingRect("CncSidebarGrid", new Rect((vw - 268f) * s, gridY * s, 268f * s, 434f * s));
+                    CncInputReader.RegisterUiBlockingRect("CncSidebarGrid", new Rect(gridX * s, gridY * s, gridW * s, gridH * s));
                 }
                 else
                 {
                     CncInputReader.UnregisterUiBlockingRect("CncSidebarGrid");
                 }
-                CncInputReader.RegisterUiBlockingRect("CncSidebarSelection", new Rect((vw - 300f) * s, (vh - 238f) * s, 300f * s, 238f * s));
+
+                float selX = vw - 300f;
+                float selY = vh - 238f;
+                CncInputReader.RegisterUiBlockingRect("CncSidebarSelection", new Rect(selX * s, selY * s, 300f * s, 238f * s));
 
                 if (_auxBarOpen)
                 {
-                    float auxX = (vw - 300f) + 300f * 0.28f - _auxBarWidthPx;
+                    float toggleLeft = selX + 300f * 0.165f;
+                    float auxX = toggleLeft - _auxBarWidthPx - 2f;
                     float auxY = vh - _auxBarHeightPx - 6f;
                     CncInputReader.RegisterUiBlockingRect("CncSidebarAuxBar", new Rect(auxX * s, auxY * s, _auxBarWidthPx * s, _auxBarHeightPx * s));
                 }
@@ -366,11 +374,21 @@ namespace Cnc.Rendering
                 {
                     CncInputReader.UnregisterUiBlockingRect("CncSidebarAuxBar");
                 }
+
+                if (!string.IsNullOrWhiteSpace(_activeTheme.Textures?.ExpPanelUri))
+                {
+                    CncInputReader.RegisterUiBlockingRect("CncSidebarExpPanel", new Rect(0f, (vh - 86f) * s, 235f * s, 86f * s));
+                }
+                else
+                {
+                    CncInputReader.UnregisterUiBlockingRect("CncSidebarExpPanel");
+                }
                 return;
             }
 
             CncInputReader.UnregisterUiBlockingRect("CncSidebarGrid");
             CncInputReader.UnregisterUiBlockingRect("CncSidebarAuxBar");
+            CncInputReader.UnregisterUiBlockingRect("CncSidebarExpPanel");
             float panelX = vw - ReferenceWidth;
             bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
             float mainH = catalogOpen ? 800f : 436f;
@@ -394,6 +412,7 @@ namespace Cnc.Rendering
             CncInputReader.UnregisterUiBlockingRect("CncSidebarGrid");
             CncInputReader.UnregisterUiBlockingRect("CncSidebarAuxBar");
             CncInputReader.UnregisterUiBlockingRect("CncSidebarSelection");
+            CncInputReader.UnregisterUiBlockingRect("CncSidebarExpPanel");
             CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
             _escMenuOpen = false;
             _auxBarOpen = false;
@@ -616,26 +635,37 @@ namespace Cnc.Rendering
             }
 
             // =================================================================
-            // 2. SEAMLESS 3x5 BUILD GRID CHASSIS + GOLDEN TAB CONNECTOR OVERLAY
+            // 2. SEAMLESS 3x5 BUILD GRID CHASSIS (ALIGNED TO TAB 0 LEFT EDGE!)
             // =================================================================
             var activeList = _tabEntities[(int)_activeTab];
             if (_catalogExpanded && activeList != null && activeList.Count > 0)
             {
+                float gridX = rad.x + rad.width * 0.285f;
+                float gridW = vw - gridX;
+                float gridH = gridW / 0.6176f;
                 float gridY = rad.yMax - _radarToGridOverlapPx;
-                Rect grid = new Rect(vw - 268f, gridY, 268f, 434f);
+                Rect grid = new Rect(gridX, gridY, gridW, gridH);
                 if (gridFrame != null)
                 {
                     GUI.DrawTexture(grid, gridFrame, ScaleMode.StretchToFill);
                 }
 
-                // Golden tab connector wraps directly over the 6-tab row and seals into the Build Grid top edge!
+                // Subtle golden outer border on left/bottom/right of Build Grid to continue tab_conn seamlessly
+                Color goldEdge = new Color(0.95f, 0.76f, 0.16f, 0.92f);
+                DrawSolid(new Rect(grid.x, grid.y, 1.5f, grid.height), goldEdge);
+                DrawSolid(new Rect(grid.xMax - 1.5f, grid.y, 1.5f, grid.height), goldEdge);
+                DrawSolid(new Rect(grid.x, grid.yMax - 1.5f, grid.width, 1.5f), goldEdge);
+
+                // Golden tab connector aligned pixel-perfectly to Tab 0..5 width & sitting directly on gridY
                 int tabIdx = (int)_activeTab;
                 Texture2D connTex = (texSpec.TabConnectorUris != null && tabIdx >= 0 && tabIdx < texSpec.TabConnectorUris.Count)
                     ? TryGetUiTexture(texSpec.TabConnectorUris[tabIdx])
                     : null;
                 if (connTex != null)
                 {
-                    Rect connOverlay = SubRect(rad, 0.280f, 0.868f, 0.692f, 0.132f);
+                    float connW = rad.width * 0.683f;
+                    float connH = rad.height * 0.125f;
+                    Rect connOverlay = new Rect(gridX, rad.y + rad.height * 0.870f, connW, connH);
                     GUI.DrawTexture(connOverlay, connTex, ScaleMode.StretchToFill);
                 }
 
@@ -820,36 +850,54 @@ namespace Cnc.Rendering
                     hasDeployOrPack ? "按 F 或点击立即执行部署/收纳。" : "当前选中单位无额外主动技能。");
             }
 
-            // Bottom 4 Command Sockets (100% parameterized via UiThemeSpec):
-            //   Slot 0: 《 / 》 Auxiliary Micro Bar Expand/Collapse Toggle
-            //   Slot 1: Attack-Move (sel_btn_attack.png)
-            //   Slot 2: Stop (sel_btn_stop.png)
-            //   Slot 3: System Menu / Help (sel_btn_help.png)
-            Rect auxToggleRect = SubRect(sel, 0.312f, 0.762f, 0.138f, 0.176f);
-            string auxToggleUri = _auxBarOpen ? texSpec.AuxToggleCloseUri : texSpec.AuxToggleOpenUri;
-            var auxToggleTex = TryGetUiTexture(auxToggleUri);
-            if (auxToggleTex != null)
-            {
-                GUI.DrawTexture(auxToggleRect, auxToggleTex, ScaleMode.ScaleToFit);
-            }
-            else
-            {
-                GUI.Label(auxToggleRect, _auxBarOpen ? "》" : "《", _centerBoldStyle);
-            }
+            // Standalone vertical 《 / 》 Auxiliary Bar Toggle in the exact left notch of hud_selection_frame
+            Rect auxToggleRect = SubRect(sel, 0.165f, 0.755f, 0.128f, 0.190f);
+            DrawSolid(auxToggleRect, _auxBarOpen ? Color.Lerp(_colCardBg, _factionAccent, 0.45f) : _colCardBg);
+            DrawBorder(auxToggleRect, _auxBarOpen ? _factionAccent : _colBorder);
+            _centerBoldStyle.normal.textColor = _colFunds;
+            GUI.Label(auxToggleRect, _auxBarOpen ? "»" : "«", _centerBoldStyle);
+            _centerBoldStyle.normal.textColor = _colText;
             if (GUI.Button(auxToggleRect, GUIContent.none, GUIStyle.none))
             {
                 _auxBarOpen = !_auxBarOpen;
             }
-            RegisterHover(auxToggleRect, _auxBarOpen ? "收起辅助指令栏 (》)" : "展开辅助指令栏 (《)", "展开或收起左下侧 RA3 高级姿态/微操辅助栏。");
+            RegisterHover(auxToggleRect, _auxBarOpen ? "收起辅助指令栏 (»)" : "展开辅助指令栏 («)", "展开或收起左侧 RA3 高级姿态/微操辅助栏。");
 
-            DrawRa3BottomCommand(SubRect(sel, 0.462f, 0.762f, 0.138f, 0.176f), _humanInput.IsAttackMoveArmed ? "AttackMoveOn" : "AttackMove", "攻击移动 (A+左键)", "按 A 或点击后左键地面攻击移动。", () => _humanInput.ArmAttackMove());
-            DrawRa3BottomCommand(SubRect(sel, 0.612f, 0.762f, 0.138f, 0.176f), "Stop", "停止 (S)", "立即停止当前移动与攻击。", () => _humanInput.IssueStop());
-            DrawRa3BottomCommand(SubRect(sel, 0.762f, 0.762f, 0.138f, 0.176f), "Help", "系统菜单 (Esc)", "打开暂停 / 重开 / 退出游戏菜单。", () => _escMenuOpen = !_escMenuOpen);
+            // Authentic RA3 Bottom 4 Sockets: Attack-Move / Stop / Guard(Force-Atk) / Help(Menu)
+            bool hasSel = primary != null;
+            DrawRa3BottomCommand(SubRect(sel, 0.312f, 0.762f, 0.138f, 0.176f), _humanInput.IsAttackMoveArmed ? "AttackMoveOn" : "AttackMove", "攻击移动 (A+左键)", "按 A 或点击后左键地面攻击移动。", hasSel, () => _humanInput.ArmAttackMove());
+            DrawRa3BottomCommand(SubRect(sel, 0.462f, 0.762f, 0.138f, 0.176f), "Stop", "停止 (S)", "立即停止当前移动与攻击。", hasSel, () => _humanInput.IssueStop());
+            DrawRa3BottomCommand(SubRect(sel, 0.612f, 0.762f, 0.138f, 0.176f), "Guard", "警戒 / 强制攻击 (Ctrl+左键)", "点击设为警戒姿态；按住 Ctrl + 左键强打地面或敌我目标。", hasSel, () =>
+            {
+                if (_humanInput.SelectedEntityIds.Count > 0)
+                {
+                    _seat.SubmitCommand(new SeatCommand
+                    {
+                        CommandId = "cmd_guard",
+                        SeatId = _seat.SeatId,
+                        Kind = SeatCommandKind.SetReflexStance,
+                        EntityIds = new List<int>(_humanInput.SelectedEntityIds),
+                        StanceTag = "Default"
+                    });
+                }
+            });
+            DrawRa3BottomCommand(SubRect(sel, 0.762f, 0.762f, 0.138f, 0.176f), "Help", "系统菜单 (Esc)", "打开暂停 / 重开 / 退出游戏菜单。", true, () => _escMenuOpen = !_escMenuOpen);
 
-            // Expandable Auxiliary Command Bar flush to the left of the Selection Panel bottom row
+            // Expandable Auxiliary Command Bar flush to the left of the « toggle button
             if (_auxBarOpen)
             {
-                DrawRa3AuxiliaryBar(sel, vh, texSpec);
+                DrawRa3AuxiliaryBar(auxToggleRect.x, vh, texSpec);
+            }
+
+            // =================================================================
+            // 4. BOTTOM-LEFT PROTOCOL / EXPERIENCE PANEL (hud_exp_panel.png)
+            // =================================================================
+            var expTex = TryGetUiTexture(texSpec.ExpPanelUri);
+            if (expTex != null)
+            {
+                Rect expRect = new Rect(0f, vh - 86f, 235f, 86f);
+                GUI.DrawTexture(expRect, expTex, ScaleMode.StretchToFill);
+                RegisterHover(expRect, "机密协议 / 指挥官等级", "RA3 科技协议与指挥官经验槽位（后续接入超级武器/支援协议）。");
             }
         }
 
@@ -865,9 +913,9 @@ namespace Cnc.Rendering
             ("Formation",  "阵型展开", "利用空间网格自动保持队列间距。", null),
         };
 
-        private void DrawRa3AuxiliaryBar(Rect sel, float vh, UiThemeTexturesSpec texSpec)
+        private void DrawRa3AuxiliaryBar(float anchorRightX, float vh, UiThemeTexturesSpec texSpec)
         {
-            float auxX = sel.x + sel.width * 0.28f - _auxBarWidthPx;
+            float auxX = anchorRightX - _auxBarWidthPx - 2f;
             float auxY = vh - _auxBarHeightPx - 6f;
             Rect bar = new Rect(auxX, auxY, _auxBarWidthPx, _auxBarHeightPx);
 
@@ -939,17 +987,21 @@ namespace Cnc.Rendering
             RegisterHover(rect, title, desc);
         }
 
-        private void DrawRa3BottomCommand(Rect rect, string skillKey, string title, string desc, Action onClick)
+        private void DrawRa3BottomCommand(Rect rect, string skillKey, string title, string desc, bool enabled, Action onClick)
         {
             string uri = null;
             _activeTheme.Textures?.SkillIconUris?.TryGetValue(skillKey, out uri);
             var tex = TryGetUiTexture(uri);
             if (tex != null) GUI.DrawTexture(rect, tex, ScaleMode.ScaleToFit);
-            if (onClick != null && GUI.Button(rect, GUIContent.none, GUIStyle.none))
+            if (!enabled)
+            {
+                DrawSolid(rect, new Color(0f, 0f, 0f, 0.55f));
+            }
+            if (enabled && onClick != null && GUI.Button(rect, GUIContent.none, GUIStyle.none))
             {
                 onClick();
             }
-            RegisterHover(rect, title, desc);
+            RegisterHover(rect, title, enabled ? desc : desc + "\n（请先选中我方单位）");
         }
 
         private void DrawHeaderBar(float panelX, SeatObservationSnapshot obs)

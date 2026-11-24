@@ -24,7 +24,7 @@
     "sliceBorderPx": 14,
     "moduleGapPx": 6.0,
     "showCardFooterOverlay": false,
-    "radarToGridOverlapPx": 6.0,
+    "radarToGridOverlapPx": 5.0,
     "connectorHeightPx": 26.0,
     "auxBarWidthPx": 352.0,
     "auxBarHeightPx": 54.0
@@ -91,6 +91,7 @@
       "Waypoint": "pack://ui/ra3_hud/adv_waypoint.png",
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
       "Formation": "pack://ui/ra3_hud/adv_formation.png"
-    }
+    },
+    "expPanelUri": "pack://ui/ra3_hud/hud_exp_panel.png"
   }
 }

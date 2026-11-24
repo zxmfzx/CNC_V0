@@ -361,6 +361,7 @@ namespace Cnc.Core
         [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
         [JsonProperty("buildGridFrameUri")] public string BuildGridFrameUri { get; init; }
         [JsonProperty("selectionFrameUri")] public string SelectionFrameUri { get; init; }
+        [JsonProperty("expPanelUri")] public string ExpPanelUri { get; init; }
         [JsonProperty("tabConnectorUris")] public List<string> TabConnectorUris { get; init; } = new List<string>();
         [JsonProperty("auxBarFrameUri")] public string AuxBarFrameUri { get; init; }
         [JsonProperty("auxToggleOpenUri")] public string AuxToggleOpenUri { get; init; }
