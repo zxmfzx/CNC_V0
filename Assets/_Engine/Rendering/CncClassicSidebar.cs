@@ -15,9 +15,7 @@ namespace Cnc.Rendering
         Buildings = 1,
         Defenses = 2,
         Infantry = 3,
-        Vehicles = 4,
-        Aircraft = 5,
-        Naval = 6
+        Heavy = 4
     }
 
     /// <summary>
@@ -40,9 +38,9 @@ namespace Cnc.Rendering
         private const float M4Height = 38f;
         private const int RadarResolution = 96;
 
-        private static readonly string[] TabNames = { "已选部队", "建筑", "防御", "步兵", "载具", "空军", "海军" };
-        private static readonly string[] TabShortTags = { "SEL", "BLD", "DEF", "INF", "VEH", "AIR", "NAV" };
-        private static readonly string[] ProdIconKeys = { "Buildings", "Defenses", "Infantry", "Vehicles", "Aircraft", "Naval" };
+        private static readonly string[] TabNames = { "已选部队", "建筑 (Q)", "防御 (W)", "步兵 (E)", "重工 (R)" };
+        private static readonly string[] TabShortTags = { "★", "Q", "W", "E", "R" };
+        private static readonly string[] ProdIconKeys = { "Buildings", "Defenses", "Infantry", "Vehicles" };
 
         private BattlefieldBootstrap _boot;
         private SimulationWorld _world;
@@ -55,7 +53,7 @@ namespace Cnc.Rendering
         private CncSidebarTab _activeTab = CncSidebarTab.Buildings;
         private bool _m2Expanded = true;
         private int _lastObservedSelectionRev = -1;
-        private readonly List<EntitySpec>[] _prodTabEntities = new List<EntitySpec>[6];
+        private readonly List<EntitySpec>[] _prodTabEntities = new List<EntitySpec>[4];
         private readonly Dictionary<string, Texture2D> _uiTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _uiTexturesPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -268,7 +266,6 @@ namespace Cnc.Rendering
         private static int ClassifyProdTabIndex(EntitySpec spec)
         {
             string cat = spec.Category ?? string.Empty;
-            string domain = spec.Locomotor?.Domain ?? string.Empty;
             if (string.Equals(cat, "Structure", StringComparison.OrdinalIgnoreCase))
             {
                 if (spec.Tags != null)
@@ -277,22 +274,36 @@ namespace Cnc.Rendering
                     {
                         if (string.Equals(spec.Tags[i], "Defense", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(spec.Tags[i], "Turret", StringComparison.OrdinalIgnoreCase))
-                            return 1; // Defenses
+                            return 1; // Defenses (W)
                     }
                 }
-                return 0; // Buildings
+                return 0; // Buildings (Q)
             }
-            if (string.Equals(cat, "Infantry", StringComparison.OrdinalIgnoreCase)) return 2;
-            if (string.Equals(cat, "Aircraft", StringComparison.OrdinalIgnoreCase) || string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase)) return 4;
-            if (string.Equals(cat, "Naval", StringComparison.OrdinalIgnoreCase) || string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase)) return 5;
-            return 3; // Vehicles
+            if (string.Equals(cat, "Infantry", StringComparison.OrdinalIgnoreCase)) return 2; // Infantry (E)
+            // Heavy (R): Vehicles, Aircraft, and Naval all share the single Heavy queue (gated by prerequisites).
+            return 3;
         }
 
         private static float UiScale => Mathf.Max(0.6f, Screen.height / ReferenceHeight);
 
+        private void ToggleOrSelectTab(CncSidebarTab tab)
+        {
+            if (_activeTab == tab) _m2Expanded = !_m2Expanded;
+            else { _activeTab = tab; _m2Expanded = true; }
+        }
+
         private void Update()
         {
             if (_world == null || _seat == null || _humanInput == null) return;
+
+            // Q / W / E / R production tab hotkeys (when Esc menu is closed)
+            if (!_escMenuOpen)
+            {
+                if (CncInputReader.WasKeyPressed(Key.Q)) ToggleOrSelectTab(CncSidebarTab.Buildings);
+                else if (CncInputReader.WasKeyPressed(Key.W)) ToggleOrSelectTab(CncSidebarTab.Defenses);
+                else if (CncInputReader.WasKeyPressed(Key.E)) ToggleOrSelectTab(CncSidebarTab.Infantry);
+                else if (CncInputReader.WasKeyPressed(Key.R)) ToggleOrSelectTab(CncSidebarTab.Heavy);
+            }
 
             // Kane's Wrath smart auto-switch: selecting 2+ units opens Tab 0 (Selected Group);
             // deselecting everything while on Tab 0 returns cleanly to Buildings tab.
@@ -356,7 +367,7 @@ namespace Cnc.Rendering
                 var list = _prodTabEntities[(int)_activeTab - 1];
                 if (list == null || list.Count == 0) return 0f;
                 int rows = Mathf.Clamp((list.Count + 2) / 3, 1, 4);
-                return 30f + rows * 88f + 6f;
+                return 6f + rows * 88f + 4f;
             }
         }
 
@@ -377,8 +388,11 @@ namespace Cnc.Rendering
             else
                 CncInputReader.UnregisterUiBlockingRect("KwM2Dynamic");
 
-            // M3 (bottom-right selection panel)
-            CncInputReader.RegisterUiBlockingRect("KwM3Selection", new Rect(rx * s, (vh - M3Height) * s, SidebarWidth * s, M3Height * s));
+            // M3 (bottom-right selection panel) - ONLY visible & input-blocking when 1+ entities are selected!
+            if (_humanInput != null && _humanInput.SelectedEntityIds.Count > 0)
+                CncInputReader.RegisterUiBlockingRect("KwM3Selection", new Rect(rx * s, (vh - M3Height) * s, SidebarWidth * s, M3Height * s));
+            else
+                CncInputReader.UnregisterUiBlockingRect("KwM3Selection");
 
             // M4 (bottom-left permanent thin command & stance bar)
             CncInputReader.RegisterUiBlockingRect("KwM4BottomBar", new Rect(0f, (vh - M4Height) * s, M4Width * s, M4Height * s));
@@ -540,8 +554,11 @@ namespace Cnc.Rendering
                 DrawM2DynamicPanel(new Rect(rx, M1Height, SidebarWidth, m2H), obs.Economy.Funds);
             }
 
-            // M3: Bottom-Right Selection Detail & Active Ability Panel (280 x 260)
-            DrawM3SelectionPanel(new Rect(rx, vh - M3Height, SidebarWidth, M3Height));
+            // M3: Bottom-Right Selection Detail Panel (280 x 260) - ONLY shown when 1+ entity is selected!
+            if (_selectedEntitiesScratch.Count > 0)
+            {
+                DrawM3SelectionPanel(new Rect(rx, vh - M3Height, SidebarWidth, M3Height));
+            }
 
             // M4: Bottom-Left Permanent Ultra-Thin Command & Stance Bar (460 x 38)
             DrawM4BottomCommandBar(new Rect(0f, vh - M4Height, M4Width, M4Height));
@@ -605,12 +622,12 @@ namespace Cnc.Rendering
             GUI.Label(fundsRect, econ.Funds.ToString("N0", CultureInfo.InvariantCulture), _fundsStyle);
             RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: ${econ.Funds:N0}\n矿车自动采矿返航持续增加。", false);
 
-            // 5. Bottom 7-Tab Strip: Tab 0 (Selected Group) + Tabs 1..6 (Production)
-            float tabW = 36f;
+            // 5. Bottom 5-Tab Strip: Tab 0 (★ Selected Group) + 4 Single-Queue Tabs (Q 建筑, W 防御, E 步兵, R 重工)
+            float tabW = 51f;
             float tabGap = 2f;
             float startX = r.x + 8f;
             float tabY = r.y + 318f;
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 5; i++)
             {
                 Rect tr = new Rect(startX + i * (tabW + tabGap), tabY, tabW, 34f);
                 var tabEnum = (CncSidebarTab)i;
@@ -642,24 +659,33 @@ namespace Cnc.Rendering
 
                 if (icon != null)
                 {
-                    GUI.DrawTexture(new Rect(tr.x + 3f, tr.y + 3f, tr.width - 6f, tr.height - 6f), icon, ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(tr.x + 6f, tr.y + 3f, tr.width - 12f, tr.height - 6f), icon, ScaleMode.ScaleToFit);
                 }
                 else
                 {
                     _smallStyle.normal.textColor = active ? Color.black : (itemCount > 0 ? _colText : _colMutedText);
-                    GUI.Label(tr, isSelTab ? "★" : TabShortTags[i], _smallStyle);
+                    GUI.Label(tr, TabShortTags[i], _smallStyle);
+                    _smallStyle.normal.textColor = _colText;
+                }
+
+                // Crisp Q / W / E / R corner hotkey badge on production tabs
+                if (!isSelTab)
+                {
+                    Rect hk = new Rect(tr.x + 2f, tr.y + 2f, 14f, 13f);
+                    DrawSolid(hk, _colHotkeyBg);
+                    _smallStyle.normal.textColor = _colHotkeyText;
+                    GUI.Label(hk, TabShortTags[i], _smallStyle);
                     _smallStyle.normal.textColor = _colText;
                 }
 
                 if (GUI.Button(tr, GUIContent.none, GUIStyle.none))
                 {
-                    if (_activeTab == tabEnum) _m2Expanded = !_m2Expanded;
-                    else { _activeTab = tabEnum; _m2Expanded = true; }
+                    ToggleOrSelectTab(tabEnum);
                 }
 
                 RegisterHover(tr, TabNames[i], isSelTab
                     ? $"当前选中单位: {itemCount}\n查看多选列表或按兵种分组筛选。"
-                    : $"可用项: {itemCount}\n点击切换分类；再次点击折叠建造栏。", false);
+                    : $"单建造序列 | 可用项: {itemCount}\n快捷键 [{TabShortTags[i]}] 切换或折叠；多座同类工厂自动加速生产。", false);
             }
         }
 
@@ -689,19 +715,6 @@ namespace Cnc.Rendering
             var list = _prodTabEntities[(int)_activeTab - 1];
             if (list == null || list.Count == 0) return;
 
-            // Queue Header Strip (264 x 24)
-            Rect qBar = new Rect(r.x + 8f, r.y + 4f, 264f, 22f);
-            DrawSolid(qBar, _colInstrumentBg);
-            DrawBorder(qBar, _colBorder);
-            _smallStyle.alignment = TextAnchor.MiddleLeft;
-            _smallStyle.normal.textColor = _colFunds;
-            GUI.Label(new Rect(qBar.x + 8f, qBar.y, 120f, qBar.height), $"{TabNames[(int)_activeTab]}  [队列 1]", _smallStyle);
-            _smallStyle.alignment = TextAnchor.MiddleRight;
-            _smallStyle.normal.textColor = _humanInput.LastAckIsError ? _colError : _colSuccess;
-            GUI.Label(new Rect(qBar.x + 120f, qBar.y, qBar.width - 128f, qBar.height), _humanInput.LastAckStatus ?? string.Empty, _smallStyle);
-            _smallStyle.alignment = TextAnchor.MiddleCenter;
-            _smallStyle.normal.textColor = _colText;
-
             var selFrameTex = TryGetUiTexture(_activeTheme.Textures?.CardSelectedFrameUri);
             int maxCards = Mathf.Min(12, list.Count);
             for (int i = 0; i < maxCards; i++)
@@ -709,7 +722,7 @@ namespace Cnc.Rendering
                 var spec = list[i];
                 int col = i % 3;
                 int row = i / 3;
-                Rect card = new Rect(r.x + 10f + col * 88f, r.y + 30f + row * 88f, 84f, 84f);
+                Rect card = new Rect(r.x + 10f + col * 88f, r.y + 6f + row * 88f, 84f, 84f);
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                 bool isActivePlace = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);

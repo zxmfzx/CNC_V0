@@ -30,17 +30,13 @@
       "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
       "Defenses": "pack://ui/ra3_hud/tab_w_defenses.png",
       "Infantry": "pack://ui/ra3_hud/tab_e_infantry.png",
-      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles.png",
-      "Aircraft": "pack://ui/ra3_hud/tab_air.png",
-      "Naval": "pack://ui/ra3_hud/tab_naval.png"
+      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles.png"
     },
     "categoryIconOnUris": {
       "Buildings": "pack://ui/ra3_hud/tab_q_structures_on.png",
       "Defenses": "pack://ui/ra3_hud/tab_w_defenses_on.png",
       "Infantry": "pack://ui/ra3_hud/tab_e_infantry_on.png",
-      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles_on.png",
-      "Aircraft": "pack://ui/ra3_hud/tab_air_on.png",
-      "Naval": "pack://ui/ra3_hud/tab_naval_on.png"
+      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles_on.png"
     },
     "toolIconUris": {
       "Repair": "pack://ui/ra3_hud/btn_repair.png",

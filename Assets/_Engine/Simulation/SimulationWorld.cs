@@ -505,14 +505,28 @@ namespace Cnc.Simulation
 
         private void TickProductionQueues(float dt)
         {
+            float bonusPerExtra = Math.Max(0f, _db.GlobalRules.ExtraFactorySpeedBonus);
             for (int i = 0; i < _entities.Count; i++)
             {
                 var factory = _entities[i];
                 if (!factory.IsAlive || factory.ProductionQueue.Count == 0) continue;
 
-                float speedMul = _seats.TryGetValue(factory.OwnerSeatId, out var seat) && seat.IsLowPower ? 0.5f : 1.0f;
+                // Single-queue RA2 rule: multiple factories of the same type accelerate the single queue!
+                int sameTypeCount = 0;
+                for (int j = 0; j < _entities.Count; j++)
+                {
+                    var other = _entities[j];
+                    if (other.IsAlive && other.OwnerSeatId == factory.OwnerSeatId &&
+                        string.Equals(other.Spec.Id, factory.Spec.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        sameTypeCount++;
+                    }
+                }
+                float factoryMul = 1f + Math.Max(0, sameTypeCount - 1) * bonusPerExtra;
+                float powerMul = _seats.TryGetValue(factory.OwnerSeatId, out var seat) && seat.IsLowPower ? 0.5f : 1.0f;
+
                 var current = factory.ProductionQueue.Peek();
-                current.RemainingSec -= dt * speedMul;
+                current.RemainingSec -= dt * powerMul * factoryMul;
                 if (current.RemainingSec <= 0f)
                 {
                     factory.ProductionQueue.Dequeue();

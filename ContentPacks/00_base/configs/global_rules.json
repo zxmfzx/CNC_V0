@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "global_rules",
   "simTickHz": 20,
+  "extraFactorySpeedBonus": 0.35,
   "damageArmorMatrix": {
     "SmallArms": {
       "Infantry": 1.0,

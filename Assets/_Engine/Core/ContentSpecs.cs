@@ -410,6 +410,7 @@ namespace Cnc.Core
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("simTickHz")] public int SimTickHz { get; init; } = 20;
         [JsonProperty("defaultBuildRadiusMeters")] public float DefaultBuildRadiusMeters { get; init; } = 65f;
+        [JsonProperty("extraFactorySpeedBonus")] public float ExtraFactorySpeedBonus { get; init; } = 0.35f;
         [JsonProperty("damageArmorMatrix")] public Dictionary<string, Dictionary<string, float>> DamageArmorMatrix { get; init; } =
             new Dictionary<string, Dictionary<string, float>>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("surfaceRules")] public List<SurfaceRuleSpec> SurfaceRules { get; init; } = new List<SurfaceRuleSpec>();
