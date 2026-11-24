@@ -27,6 +27,8 @@ namespace Cnc.Editor
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultIsNativeResolution = true;
             PlayerSettings.resizableWindow = true;
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
 
             string buildDir = Path.Combine(Directory.GetCurrentDirectory(), "Builds", "CNC_V0_Win64");
             Directory.CreateDirectory(buildDir);
