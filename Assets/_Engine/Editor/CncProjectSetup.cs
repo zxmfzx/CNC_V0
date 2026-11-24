@@ -19,48 +19,11 @@ namespace Cnc.Editor
         private const string LookDevScenePath = ScenesDir + "/LookDev_Benchmark.unity";
         private const string BattlefieldScenePath = ScenesDir + "/Battlefield.unity";
 
-        private static bool s_restoreGameViewOnExit;
-
         [MenuItem("CNC/Play Battlefield (All-in-One)", priority = 1)]
         public static void PlayBattlefield()
         {
             OpenBattlefield();
-            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
-            PlayerSettings.defaultIsNativeResolution = true;
-
-            var gameViewType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
-            if (gameViewType != null)
-            {
-                var gameView = EditorWindow.GetWindow(gameViewType);
-                if (gameView != null)
-                {
-                    if (!gameView.maximized)
-                    {
-                        gameView.maximized = true;
-                        s_restoreGameViewOnExit = true;
-                        EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
-                        EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-                    }
-                    gameView.Focus();
-                }
-            }
-
             EditorApplication.isPlaying = true;
-        }
-
-        private static void OnPlayModeStateChanged(PlayModeStateChange state)
-        {
-            if (state == PlayModeStateChange.EnteredEditMode && s_restoreGameViewOnExit)
-            {
-                s_restoreGameViewOnExit = false;
-                EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
-                var gameViewType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
-                if (gameViewType != null)
-                {
-                    var gameView = EditorWindow.GetWindow(gameViewType, false, null, false);
-                    if (gameView != null) gameView.maximized = false;
-                }
-            }
         }
 
         [MenuItem("CNC/Build and Run Borderless Fullscreen (Win64)", priority = 5)]
