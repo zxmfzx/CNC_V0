@@ -21,23 +21,11 @@
     "successHex": "#9EE0AE"
   },
   "layout": {
-    "sliceBorderPx": 14,
-    "moduleGapPx": 6.0,
-    "showCardFooterOverlay": false,
-    "radarToGridOverlapPx": 5.0,
-    "connectorHeightPx": 26.0,
-    "auxBarWidthPx": 352.0,
-    "auxBarHeightPx": 54.0
+    "sliceBorderPx": 14
   },
   "textures": {
     "windowFrameUri": null,
-    "radarFrameUri": null,
-    "buildGridFrameUri": null,
-    "selectionFrameUri": null,
     "cardFrameUri": null,
-    "instrumentBgUri": null,
-    "collapseIconUri": "pack://ui/ra3_hud/tab_collapse.png",
-    "collapseIconOnUri": "pack://ui/ra3_hud/tab_collapse_on.png",
     "categoryIconUris": {
       "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
       "Defenses": "pack://ui/ra3_hud/tab_w_defenses.png",
@@ -71,17 +59,7 @@
     },
     "factionEmblemUri": "pack://ui/ra3_hud/empire_logo.png",
     "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_ready_gold.png",
-    "tabConnectorUris": [
-      "pack://ui/ra3_hud/tab_conn_0.png",
-      "pack://ui/ra3_hud/tab_conn_1.png",
-      "pack://ui/ra3_hud/tab_conn_2.png",
-      "pack://ui/ra3_hud/tab_conn_3.png",
-      "pack://ui/ra3_hud/tab_conn_4.png",
-      "pack://ui/ra3_hud/tab_conn_5.png"
-    ],
     "auxBarFrameUri": null,
-    "auxToggleOpenUri": "pack://ui/ra3_hud/bq_arrow_left_on.png",
-    "auxToggleCloseUri": "pack://ui/ra3_hud/bq_arrow_right_on.png",
     "auxButtonUris": {
       "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
       "Guard": "pack://ui/ra3_hud/adv_guard.png",
@@ -92,7 +70,6 @@
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
       "Formation": "pack://ui/ra3_hud/adv_formation.png"
     },
-    "expPanelUri": "pack://ui/ra3_hud/hud_exp_panel.png",
     "selectionTabIconUri": null
   }
 }

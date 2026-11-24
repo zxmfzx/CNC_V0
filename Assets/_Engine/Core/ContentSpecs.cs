@@ -347,32 +347,16 @@ namespace Cnc.Core
     public sealed class UiThemeLayoutSpec
     {
         [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 14;
-        [JsonProperty("moduleGapPx")] public float ModuleGapPx { get; init; } = 6f;
-        [JsonProperty("showCardFooterOverlay")] public bool ShowCardFooterOverlay { get; init; } = true;
-        [JsonProperty("radarToGridOverlapPx")] public float RadarToGridOverlapPx { get; init; } = 4f;
-        [JsonProperty("connectorHeightPx")] public float ConnectorHeightPx { get; init; } = 26f;
-        [JsonProperty("auxBarWidthPx")] public float AuxBarWidthPx { get; init; } = 352f;
-        [JsonProperty("auxBarHeightPx")] public float AuxBarHeightPx { get; init; } = 54f;
     }
 
     public sealed class UiThemeTexturesSpec
     {
         [JsonProperty("windowFrameUri")] public string WindowFrameUri { get; init; }
-        [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
-        [JsonProperty("buildGridFrameUri")] public string BuildGridFrameUri { get; init; }
-        [JsonProperty("selectionFrameUri")] public string SelectionFrameUri { get; init; }
-        [JsonProperty("expPanelUri")] public string ExpPanelUri { get; init; }
-        [JsonProperty("tabConnectorUris")] public List<string> TabConnectorUris { get; init; } = new List<string>();
         [JsonProperty("auxBarFrameUri")] public string AuxBarFrameUri { get; init; }
-        [JsonProperty("auxToggleOpenUri")] public string AuxToggleOpenUri { get; init; }
-        [JsonProperty("auxToggleCloseUri")] public string AuxToggleCloseUri { get; init; }
         [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
-        [JsonProperty("instrumentBgUri")] public string InstrumentBgUri { get; init; }
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
         [JsonProperty("selectionTabIconUri")] public string SelectionTabIconUri { get; init; }
-        [JsonProperty("collapseIconUri")] public string CollapseIconUri { get; init; }
-        [JsonProperty("collapseIconOnUri")] public string CollapseIconOnUri { get; init; }
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
