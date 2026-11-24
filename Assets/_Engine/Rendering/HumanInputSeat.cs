@@ -42,16 +42,97 @@ namespace Cnc.Rendering
         private Texture2D _whitePixel;
         private bool _attackMoveArmed;
         private int _escapeConsumedFrame = -1;
+        private int _selectionRevision;
+        private string _activeStanceTag = "Default";
         private string _lastAckStatus = "Ready.";
         private bool _lastAckIsError;
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
+        public int SelectionRevision => _selectionRevision;
+        public string ActiveStanceTag => _activeStanceTag;
         public SeatObservationSnapshot CachedObservation => _cachedObservation;
         public string LastAckStatus => _lastAckStatus;
         public bool LastAckIsError => _lastAckIsError;
         public bool IsAttackMoveArmed => _attackMoveArmed;
         public string ActiveBuildStructureId => _activeBuildStructureId;
         public bool WasEscapeConsumedThisFrame => _escapeConsumedFrame == Time.frameCount;
+
+        public void SelectSingleEntity(int entityId)
+        {
+            _selectedIds.Clear();
+            _selectedLookup.Clear();
+            if (entityId > 0)
+            {
+                _selectedIds.Add(entityId);
+                _selectedLookup.Add(entityId);
+            }
+            _selectionRevision++;
+        }
+
+        public void RemoveEntityFromSelection(int entityId)
+        {
+            if (_selectedLookup.Remove(entityId))
+            {
+                _selectedIds.Remove(entityId);
+                _selectionRevision++;
+            }
+        }
+
+        public void FilterSelectionByDefId(string defId)
+        {
+            if (_world == null || string.IsNullOrEmpty(defId)) return;
+            _selectedIds.Clear();
+            var ents = _world.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var e = ents[i];
+                if (e.IsAlive && _selectedLookup.Contains(e.EntityId) &&
+                    string.Equals(e.Spec.Id, defId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedIds.Add(e.EntityId);
+                }
+            }
+            _selectedLookup.Clear();
+            for (int i = 0; i < _selectedIds.Count; i++) _selectedLookup.Add(_selectedIds[i]);
+            _selectionRevision++;
+        }
+
+        public void RemoveDefIdFromSelection(string defId)
+        {
+            if (_world == null || string.IsNullOrEmpty(defId)) return;
+            var ents = _world.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var e = ents[i];
+                if (e.IsAlive && _selectedLookup.Contains(e.EntityId) &&
+                    string.Equals(e.Spec.Id, defId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedLookup.Remove(e.EntityId);
+                    _selectedIds.Remove(e.EntityId);
+                }
+            }
+            _selectionRevision++;
+        }
+
+        public void SetReflexStanceForSelected(string stanceTag)
+        {
+            if (string.IsNullOrWhiteSpace(stanceTag)) return;
+            _activeStanceTag = stanceTag;
+            if (_selectedIds.Count == 0 || _seat == null)
+            {
+                SetStatus($"Stance -> {stanceTag} (select units to apply)", isError: false);
+                return;
+            }
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.SetReflexStance,
+                EntityIds = new List<int>(_selectedIds),
+                StanceTag = stanceTag
+            });
+            SetStatus($"[{ack.Code}] Stance {stanceTag} ({_selectedIds.Count} units)", ack.Code != CommandResultCode.Ok);
+        }
 
         public void BeginBuildPlacement(string structureDefId)
         {
@@ -451,6 +532,7 @@ namespace Cnc.Rendering
                 _selectedIds.Add(bestSingleId);
                 _selectedLookup.Add(bestSingleId);
             }
+            _selectionRevision++;
         }
 
         private void HandleOrderInput()

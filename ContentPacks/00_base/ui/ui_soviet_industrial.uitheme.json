@@ -4,7 +4,7 @@
   "displayName": "Soviet Heavy Industrial Iron",
   "colors": {
     "panelBgHex": "#1A1616",
-    "panelBgAlpha": 0.95,
+    "panelBgAlpha": 0.84,
     "instrumentBgHex": "#0D0B0B",
     "cardBgHex": "#2B2222",
     "cardDisabledBgHex": "#181414",
@@ -31,9 +31,9 @@
   },
   "textures": {
     "windowFrameUri": null,
-    "radarFrameUri": "pack://ui/ra3_hud/hud_radar_frame.png",
-    "buildGridFrameUri": "pack://ui/ra3_hud/hud_build_grid_3x5.png",
-    "selectionFrameUri": "pack://ui/ra3_hud/hud_selection_frame.png",
+    "radarFrameUri": null,
+    "buildGridFrameUri": null,
+    "selectionFrameUri": null,
     "cardFrameUri": null,
     "instrumentBgUri": null,
     "collapseIconUri": "pack://ui/ra3_hud/tab_collapse.png",
@@ -79,7 +79,7 @@
       "pack://ui/ra3_hud/tab_conn_4.png",
       "pack://ui/ra3_hud/tab_conn_5.png"
     ],
-    "auxBarFrameUri": "pack://ui/ra3_hud/hud_squad_bar.png",
+    "auxBarFrameUri": null,
     "auxToggleOpenUri": "pack://ui/ra3_hud/bq_arrow_left_on.png",
     "auxToggleCloseUri": "pack://ui/ra3_hud/bq_arrow_right_on.png",
     "auxButtonUris": {
@@ -92,6 +92,7 @@
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
       "Formation": "pack://ui/ra3_hud/adv_formation.png"
     },
-    "expPanelUri": "pack://ui/ra3_hud/hud_exp_panel.png"
+    "expPanelUri": "pack://ui/ra3_hud/hud_exp_panel.png",
+    "selectionTabIconUri": null
   }
 }

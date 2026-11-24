@@ -370,6 +370,7 @@ namespace Cnc.Core
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
         [JsonProperty("instrumentBgUri")] public string InstrumentBgUri { get; init; }
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
+        [JsonProperty("selectionTabIconUri")] public string SelectionTabIconUri { get; init; }
         [JsonProperty("collapseIconUri")] public string CollapseIconUri { get; init; }
         [JsonProperty("collapseIconOnUri")] public string CollapseIconOnUri { get; init; }
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
