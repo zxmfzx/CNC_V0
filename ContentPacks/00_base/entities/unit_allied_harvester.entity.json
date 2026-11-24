@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_allied_harvester",
+  "displayName": "Allied Ore Collector",
+  "factionId": "faction_allies",
+  "category": "Vehicle",
+  "tags": ["Harvester", "Economy"],
+  "modelId": "model_allied_guardian_tank",
+  "cost": 1400,
+  "buildTimeSec": 12.0,
+  "harvester": {
+    "carryCapacity": 500.0,
+    "harvestRatePerSec": 125.0,
+    "unloadRatePerSec": 250.0
+  },
+  "maxHp": 900.0,
+  "armorType": "HeavyArmor",
+  "footprintRadiusMeters": 2.4,
+  "visionRadiusMeters": 36.0,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 6.5,
+    "turnRateDeg": 130.0,
+    "crushLevel": 1,
+    "crushableLevel": 3
+  },
+  "aiCard": {
+    "role": "Economy",
+    "weakTo": ["Armor", "Aircraft"],
+    "aiUsageHint": "Automatically gathers ore and returns to nearest Refinery; protect from raids."
+  }
+}

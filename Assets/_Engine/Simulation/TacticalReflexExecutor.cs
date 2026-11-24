@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cnc.Core;
 using Cnc.MapData;
 using Newtonsoft.Json;
@@ -17,24 +18,119 @@ namespace Cnc.Simulation
         HoldHighGround = 5
     }
 
-    public sealed class ReflexSquadDirective
-    {
-        public int SquadId { get; init; }
-        public TacticalReflexStance Stance { get; init; } = TacticalReflexStance.Default;
-        public float RetreatHpRatio { get; init; } = 0.25f;
-        public string PriorityTargetCategory { get; init; }
-    }
-
     /// <summary>
     /// Local 50ms tactical adjutant bridging LLM high-level strategic intent (1-4s latency)
-    /// to legal per-tick micro commands and semantic non-blocking building placement.
+    /// to legal per-tick micro commands (focus-fire, max-range kiting, low-HP retreat)
+    /// and semantic non-blocking building placement.
     /// </summary>
-    public sealed class TacticalReflexExecutor
+    public static class TacticalReflexExecutor
     {
-        /// <summary>
-        /// Resolves a semantic placement request (e.g. "south expansion safe side") into a legal,
-        /// non-blocking grid cell and world coordinate using NavStaticGrid.
-        /// </summary>
+        public static void ExecuteEntityMicro(
+            SimEntity unit,
+            WeaponSpec primaryWeapon,
+            IReadOnlyList<SimEntity> nearbyEntities,
+            Float3 friendlyRetreatAnchor,
+            ITerrainSampler terrain)
+        {
+            if (unit == null || !unit.IsAlive || unit.IsStructure || unit.ReflexStance == TacticalReflexStance.Default)
+            {
+                return;
+            }
+
+            // 1. Low-HP automatic disengagement
+            if (unit.ReflexStance == TacticalReflexStance.RetreatBelowHp && unit.Hp / unit.MaxHp <= 0.30f)
+            {
+                unit.Waypoints.Clear();
+                unit.Waypoints.Add(friendlyRetreatAnchor);
+                unit.WaypointIndex = 0;
+                return;
+            }
+
+            if (primaryWeapon == null || nearbyEntities == null || nearbyEntities.Count == 0)
+            {
+                return;
+            }
+
+            float maxRange = primaryWeapon.MaxRangeMeters;
+            SimEntity bestFocusTarget = null;
+            float bestFocusScore = float.MinValue;
+            SimEntity closestThreat = null;
+            float closestThreatDist = float.MaxValue;
+
+            for (int i = 0; i < nearbyEntities.Count; i++)
+            {
+                var cand = nearbyEntities[i];
+                if (!cand.IsAlive || cand.OwnerSeatId == unit.OwnerSeatId || cand.OwnerSeatId == 0) continue;
+
+                float dx = cand.Position.X - unit.Position.X;
+                float dz = cand.Position.Z - unit.Position.Z;
+                float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+
+                if (dist < closestThreatDist)
+                {
+                    closestThreatDist = dist;
+                    closestThreat = cand;
+                }
+
+                if (dist > maxRange) continue;
+
+                float score = 100f - dist;
+                if (unit.ReflexStance == TacticalReflexStance.FocusAntiArmor)
+                {
+                    if (string.Equals(cand.Spec.Category, "Vehicle", StringComparison.OrdinalIgnoreCase) ||
+                        cand.Spec.ArmorType.Contains("Armor", StringComparison.OrdinalIgnoreCase))
+                    {
+                        score += 200f;
+                    }
+                    // Finish off low-HP armored targets first (focus-fire!).
+                    score += (1f - cand.Hp / cand.MaxHp) * 80f;
+                }
+                else if (unit.ReflexStance == TacticalReflexStance.HarassHarvesters)
+                {
+                    if (cand.Spec.Harvester != null || (cand.Spec.Tags != null && cand.Spec.Tags.Contains("Harvester")))
+                    {
+                        score += 300f;
+                    }
+                }
+
+                if (score > bestFocusScore)
+                {
+                    bestFocusScore = score;
+                    bestFocusTarget = cand;
+                }
+            }
+
+            if (bestFocusTarget != null)
+            {
+                unit.TargetEntityId = bestFocusTarget.EntityId;
+            }
+
+            // 2. Max-range kiting: back away when hostile closes inside 65% of our weapon range.
+            if (unit.ReflexStance == TacticalReflexStance.KiteAtMaxRange &&
+                primaryWeapon.CanFireWhileMoving &&
+                closestThreat != null &&
+                closestThreatDist < maxRange * 0.65f &&
+                closestThreatDist > 0.05f)
+            {
+                float awayX = (unit.Position.X - closestThreat.Position.X) / closestThreatDist;
+                float awayZ = (unit.Position.Z - closestThreat.Position.Z) / closestThreatDist;
+                float kiteX = unit.Position.X + awayX * 6.0f;
+                float kiteZ = unit.Position.Z + awayZ * 6.0f;
+
+                if (terrain != null)
+                {
+                    var rect = terrain.PlayableBounds;
+                    kiteX = Math.Max(rect.MinX, Math.Min(rect.MaxX, kiteX));
+                    kiteZ = Math.Max(rect.MinZ, Math.Min(rect.MaxZ, kiteZ));
+                }
+
+                float kiteY = terrain != null ? terrain.SampleHeight(kiteX, kiteZ) : unit.Position.Y;
+                unit.Waypoints.Clear();
+                unit.Waypoints.Add(new Float3(kiteX, kiteY, kiteZ));
+                unit.WaypointIndex = 0;
+            }
+        }
+
         public static bool TrySolveSemanticPlacement(
             ITerrainSampler terrain,
             NavStaticGrid nav,
@@ -66,7 +162,6 @@ namespace Cnc.Simulation
                 return true;
             }
 
-            // Expanding ring search for closest legal build cell without blocking ramps/cliffs.
             for (int r = 1; r <= maxSearchRadiusCells; r++)
             {
                 for (int dz = -r; dz <= r; dz++)

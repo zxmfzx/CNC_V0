@@ -6,23 +6,28 @@ using Cnc.MapData;
 namespace Cnc.Simulation
 {
     /// <summary>
-    /// Authoritative 20Hz RTS simulation kernel (zero UnityEngine / Rendering coupling).
-    /// Runs deterministic movement, terrain hazards &amp; cover, weapons &amp; unified ballistic projectiles
-    /// (including spawnOnDeath falling aircraft wrecks with friendly fire), economy/production,
-    /// symmetric IPlayerSeat validation, and per-seat Fog-of-War updates.
+    /// Complete 20Hz authoritative RTS simulation kernel (zero UnityEngine / Rendering coupling).
+    /// Includes SpatialHashGrid separation &amp; O(1) targeting, C&amp;C vehicle crush, dynamic building
+    /// nav occupancy, build-radius checks, MCV deploy transforms, automatic Harvester ore loops,
+    /// static + dynamic surface rules, Bresenham high-ground LoS &amp; stealth fog, 50ms TacticalReflex micro,
+    /// unified ballistic projectiles / falling wrecks, and live ContentDatabase hot-reload.
     /// </summary>
     public sealed class SimulationWorld
     {
         public const float DefaultFixedDeltaSec = 0.05f;
         private const float GravityMetersPerSecSq = 9.81f;
 
-        private readonly ContentDatabase _db;
+        private ContentDatabase _db;
         private readonly LoadedMapPackage _map;
-        private readonly CombatRuleLookup _rules;
+        private CombatRuleLookup _rules;
+        private readonly SpatialHashGrid _spatialHash = new SpatialHashGrid(10f);
+        private readonly List<SimEntity> _queryScratch = new List<SimEntity>(32);
+
         private readonly Dictionary<int, SeatRuntime> _seats = new Dictionary<int, SeatRuntime>();
         private readonly List<SimEntity> _entities = new List<SimEntity>(256);
         private readonly Dictionary<int, SimEntity> _entityById = new Dictionary<int, SimEntity>(256);
         private readonly List<SimProjectile> _projectiles = new List<SimProjectile>(128);
+        private readonly List<SimResourceNode> _resourceNodes = new List<SimResourceNode>(16);
         private readonly List<DynamicSurfaceZone> _dynamicSurfaces = new List<DynamicSurfaceZone>(16);
         private readonly List<SimEvent> _tickEvents = new List<SimEvent>(64);
 
@@ -37,6 +42,7 @@ namespace Cnc.Simulation
         public float MatchTimeSec { get; private set; }
         public IReadOnlyList<SimEntity> Entities => _entities;
         public IReadOnlyList<SimProjectile> Projectiles => _projectiles;
+        public IReadOnlyList<SimResourceNode> ResourceNodes => _resourceNodes;
         public IReadOnlyList<SimEvent> LastTickEvents => _tickEvents;
 
         public SimulationWorld(ContentDatabase db, LoadedMapPackage map)
@@ -44,6 +50,55 @@ namespace Cnc.Simulation
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _map = map ?? throw new ArgumentNullException(nameof(map));
             _rules = new CombatRuleLookup(_db.GlobalRules);
+            InitializeMapResourceNodes();
+        }
+
+        public void ReloadDatabase(ContentDatabase newDb)
+        {
+            if (newDb == null) return;
+            _db = newDb;
+            _rules = new CombatRuleLookup(_db.GlobalRules);
+
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var ent = _entities[i];
+                if (_db.Entities.TryGetHandle(ent.Spec.Id, out var newHandle))
+                {
+                    float hpRatio = ent.MaxHp > 0f ? ent.Hp / ent.MaxHp : 1f;
+                    var updatedSpec = _db.Entities[newHandle];
+                    ent.Handle = newHandle;
+                    ent.Spec = updatedSpec;
+                    ent.MaxHp = Math.Max(1f, updatedSpec.MaxHp);
+                    ent.Hp = Math.Min(ent.MaxHp, ent.MaxHp * hpRatio);
+                    int wCount = updatedSpec.WeaponIds?.Count ?? 0;
+                    if (ent.WeaponCooldowns.Length != wCount)
+                    {
+                        ent.WeaponCooldowns = new float[wCount];
+                    }
+                }
+            }
+        }
+
+        private void InitializeMapResourceNodes()
+        {
+            var nodes = _map.Spec.GameplayAnchors?.ResourceNodes;
+            if (nodes == null) return;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var n = nodes[i];
+                if (n.PositionXZ == null || n.PositionXZ.Length < 2) continue;
+                float x = n.PositionXZ[0];
+                float z = n.PositionXZ[1];
+                float y = _map.Terrain.SampleHeight(x, z);
+                _resourceNodes.Add(new SimResourceNode(n.Id, new Float3(x, y, z), 15000f));
+            }
+        }
+
+        public SimResourceNode AddResourceNode(string nodeId, Float3 position, float initialValue = 15000f)
+        {
+            var node = new SimResourceNode(nodeId, position, initialValue);
+            _resourceNodes.Add(node);
+            return node;
         }
 
         public IPlayerSeat RegisterSeat(int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds = 5000)
@@ -88,6 +143,13 @@ namespace Cnc.Simulation
             _entities.Add(entity);
             _entityById[entity.EntityId] = entity;
 
+            if (entity.IsStructure)
+            {
+                GetStructureGridSize(spec, out int fw, out int fh);
+                var cell = _map.Terrain.WorldToCell(finalPos.X, finalPos.Z);
+                _map.Nav.SetFootprintOccupied(cell, fw, fh, occupied: true);
+            }
+
             if (_seats.TryGetValue(ownerSeatId, out var seat))
             {
                 seat.RecalculatePower(_entities);
@@ -110,9 +172,13 @@ namespace Cnc.Simulation
             WorldTick++;
             MatchTimeSec += fixedDt;
 
+            _spatialHash.Rebuild(_entities);
+
             TickDynamicSurfaces(fixedDt);
             TickProductionQueues(fixedDt);
-            TickEntityMovement(fixedDt);
+            TickHarvesters(fixedDt);
+            TickTacticalReflexes();
+            TickEntityMovementAndCrush(fixedDt);
             TickTerrainHazards(fixedDt);
             TickWeapons(fixedDt);
             TickProjectiles(fixedDt);
@@ -172,12 +238,12 @@ namespace Cnc.Simulation
                     }
                     if (cmd.Kind == SeatCommandKind.PlaceStructure)
                     {
+                        GetStructureGridSize(def, out int fw, out int fh);
+                        bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                         Float3 placePos = cmd.TargetPosition;
+
                         if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
                         {
-                            int fw = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[0] : 2;
-                            int fh = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[1] : 2;
-                            bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                             if (!TacticalReflexExecutor.TrySolveSemanticPlacement(_map.Terrain, _map.Nav, _map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out placePos))
                             {
                                 return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, $"No legal placement in zone '{cmd.SemanticZoneId}'.");
@@ -186,16 +252,43 @@ namespace Cnc.Simulation
                         else
                         {
                             var cell = _map.Terrain.WorldToCell(placePos.X, placePos.Z);
-                            int fw = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[0] : 2;
-                            int fh = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[1] : 2;
-                            bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                             if (!_map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
                             {
-                                return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, "Target footprint is blocked or unbuildable.");
+                                return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, "Target footprint is occupied, steep, or unbuildable.");
                             }
+                        }
+
+                        if (!IsWithinBuildRadius(seat.SeatId, placePos))
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.OutOfBuildRadius, "Target location is outside friendly Construction Yard build radius.");
                         }
                     }
                     return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.Deploy:
+                    if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No unit selected to deploy.");
+                    }
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
+                            continue;
+                        if (string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId) ||
+                            !_db.Entities.TryGetById(deployer.Spec.DeployIntoEntityId, out var targetStruct))
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unit '{deployer.Spec.Id}' cannot deploy.");
+                        }
+                        GetStructureGridSize(targetStruct, out int fw, out int fh);
+                        bool onWater = string.Equals(targetStruct.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                        var cell = _map.Terrain.WorldToCell(deployer.Position.X, deployer.Position.Z);
+                        if (!_map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, "Cannot deploy here: ground blocked or uneven.");
+                        }
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "Selected unit cannot deploy.");
 
                 case SeatCommandKind.Move:
                 case SeatCommandKind.AttackMove:
@@ -231,14 +324,7 @@ namespace Cnc.Simulation
                         if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId || ent.IsStructure)
                             continue;
 
-                        var path = GridPathfinder.FindPath(_map.Terrain, _map.Nav, ent.Position, dest, ent.Spec.Locomotor?.Domain ?? "Land");
-                        ent.Waypoints.Clear();
-                        if (path.Count > 0) ent.Waypoints.AddRange(path);
-                        else ent.Waypoints.Add(dest);
-                        ent.WaypointIndex = 0;
-                        ent.TargetEntityId = -1;
-                        ent.AttackMoveActive = cmd.Kind == SeatCommandKind.AttackMove;
-                        ent.AttackMoveDestination = dest;
+                        SetEntityMoveGoal(ent, dest, cmd.Kind == SeatCommandKind.AttackMove);
                     }
                     break;
 
@@ -274,7 +360,6 @@ namespace Cnc.Simulation
                         }
                         else
                         {
-                            // Fallback immediate spawn near seat's first anchor/unit if no factory structure exists yet.
                             Float3 spawnPos = FindSeatAnchorPosition(seat.SeatId);
                             SpawnEntity(prodDef.Id, seat.SeatId, spawnPos);
                         }
@@ -287,13 +372,34 @@ namespace Cnc.Simulation
                         Float3 pos = cmd.TargetPosition;
                         if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
                         {
-                            int fw = structDef.BuildingGridSize != null && structDef.BuildingGridSize.Length >= 2 ? structDef.BuildingGridSize[0] : 2;
-                            int fh = structDef.BuildingGridSize != null && structDef.BuildingGridSize.Length >= 2 ? structDef.BuildingGridSize[1] : 2;
+                            GetStructureGridSize(structDef, out int fw, out int fh);
                             bool onWater = string.Equals(structDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                             TacticalReflexExecutor.TrySolveSemanticPlacement(_map.Terrain, _map.Nav, _map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out pos);
                         }
                         seat.Funds -= structDef.Cost;
                         SpawnEntity(structDef.Id, seat.SeatId, pos);
+                    }
+                    break;
+
+                case SeatCommandKind.Deploy:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
+                            continue;
+                        if (string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId)) continue;
+
+                        float hpRatio = deployer.MaxHp > 0f ? deployer.Hp / deployer.MaxHp : 1f;
+                        string targetId = deployer.Spec.DeployIntoEntityId;
+                        Float3 deployPos = deployer.Position;
+                        float yaw = deployer.YawDeg;
+
+                        RemoveEntityImmediate(deployer);
+                        var spawnedStruct = SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
+                        if (spawnedStruct != null)
+                        {
+                            spawnedStruct.Hp = Math.Max(1f, spawnedStruct.MaxHp * hpRatio);
+                            _tickEvents.Add(new SimEvent(SimEventKind.EntityDeployed, WorldTick, seat.SeatId, spawnedStruct.EntityId, -1, targetId, deployPos));
+                        }
                     }
                     break;
 
@@ -312,6 +418,18 @@ namespace Cnc.Simulation
             }
 
             return ack;
+        }
+
+        private void SetEntityMoveGoal(SimEntity ent, Float3 dest, bool attackMove)
+        {
+            var path = GridPathfinder.FindPath(_map.Terrain, _map.Nav, ent.Position, dest, ent.Spec.Locomotor?.Domain ?? "Land");
+            ent.Waypoints.Clear();
+            if (path.Count > 0) ent.Waypoints.AddRange(path);
+            else ent.Waypoints.Add(dest);
+            ent.WaypointIndex = 0;
+            ent.TargetEntityId = -1;
+            ent.AttackMoveActive = attackMove;
+            ent.AttackMoveDestination = dest;
         }
 
         private void TickDynamicSurfaces(float dt)
@@ -339,19 +457,125 @@ namespace Cnc.Simulation
                 if (current.RemainingSec <= 0f)
                 {
                     factory.ProductionQueue.Dequeue();
-                    Float3 rallyPos = new Float3(factory.Position.X + 6f, factory.Position.Y, factory.Position.Z + 6f);
+                    GetStructureGridSize(factory.Spec, out int fw, out int fh);
+                    float exitOffset = Math.Max(fw, fh) * (_map.Spec.Bounds?.CellSizeMeters ?? 2f) + 2f;
+                    Float3 rallyPos = new Float3(factory.Position.X + exitOffset, factory.Position.Y, factory.Position.Z);
                     SpawnEntity(current.DefId, factory.OwnerSeatId, rallyPos);
                 }
             }
         }
 
-        private void TickEntityMovement(float dt)
+        private void TickHarvesters(float dt)
         {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var harv = _entities[i];
+                var hSpec = harv.Spec.Harvester;
+                if (!harv.IsAlive || hSpec == null) continue;
+
+                switch (harv.HarvesterState)
+                {
+                    case HarvesterCycleState.MovingToOre:
+                        int oreIdx = FindNearestOreNode(harv.Position);
+                        if (oreIdx < 0) break;
+                        harv.AssignedOreNodeIndex = oreIdx;
+                        var node = _resourceNodes[oreIdx];
+                        if (DistanceXZ(harv.Position, node.Position) <= 5.5f)
+                        {
+                            harv.Waypoints.Clear();
+                            harv.HarvesterState = HarvesterCycleState.Harvesting;
+                        }
+                        else if (harv.WaypointIndex >= harv.Waypoints.Count)
+                        {
+                            SetEntityMoveGoal(harv, node.Position, attackMove: false);
+                        }
+                        break;
+
+                    case HarvesterCycleState.Harvesting:
+                        if (harv.AssignedOreNodeIndex < 0 || harv.AssignedOreNodeIndex >= _resourceNodes.Count)
+                        {
+                            harv.HarvesterState = HarvesterCycleState.MovingToOre;
+                            break;
+                        }
+                        var activeNode = _resourceNodes[harv.AssignedOreNodeIndex];
+                        if (activeNode.RemainingValue <= 0f)
+                        {
+                            harv.HarvesterState = harv.CarriedResources > 0f
+                                ? HarvesterCycleState.ReturningToRefinery
+                                : HarvesterCycleState.MovingToOre;
+                            break;
+                        }
+                        float mined = Math.Min(activeNode.RemainingValue, Math.Min(hSpec.HarvestRatePerSec * dt, hSpec.CarryCapacity - harv.CarriedResources));
+                        activeNode.RemainingValue -= mined;
+                        harv.CarriedResources += mined;
+                        if (harv.CarriedResources >= hSpec.CarryCapacity - 0.01f || activeNode.RemainingValue <= 0f)
+                        {
+                            harv.HarvesterState = HarvesterCycleState.ReturningToRefinery;
+                        }
+                        break;
+
+                    case HarvesterCycleState.ReturningToRefinery:
+                        SimEntity refinery = FindNearestRefinery(harv.OwnerSeatId, harv.Position);
+                        if (refinery == null) break;
+                        if (DistanceXZ(harv.Position, refinery.Position) <= 7.5f)
+                        {
+                            harv.Waypoints.Clear();
+                            harv.HarvesterState = HarvesterCycleState.Unloading;
+                        }
+                        else if (harv.WaypointIndex >= harv.Waypoints.Count)
+                        {
+                            SetEntityMoveGoal(harv, refinery.Position, attackMove: false);
+                        }
+                        break;
+
+                    case HarvesterCycleState.Unloading:
+                        float unloaded = Math.Min(harv.CarriedResources, hSpec.UnloadRatePerSec * dt);
+                        harv.CarriedResources -= unloaded;
+                        if (_seats.TryGetValue(harv.OwnerSeatId, out var ownerSeat))
+                        {
+                            ownerSeat.Funds += (int)Math.Round(unloaded);
+                        }
+                        if (harv.CarriedResources <= 0.01f)
+                        {
+                            harv.CarriedResources = 0f;
+                            harv.HarvesterState = HarvesterCycleState.MovingToOre;
+                        }
+                        break;
+                }
+            }
+        }
+
+        private void TickTacticalReflexes()
+        {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var unit = _entities[i];
+                if (!unit.IsAlive || unit.IsStructure || unit.ReflexStance == TacticalReflexStance.Default)
+                    continue;
+
+                WeaponSpec primaryWpn = null;
+                if (unit.Spec.WeaponIds != null && unit.Spec.WeaponIds.Count > 0)
+                {
+                    _db.Weapons.TryGetById(unit.Spec.WeaponIds[0], out primaryWpn);
+                }
+
+                float queryR = Math.Max(20f, primaryWpn?.MaxRangeMeters ?? 30f);
+                _spatialHash.QueryCircleXZ(unit.Position, queryR, _queryScratch);
+                Float3 retreatAnchor = FindSeatAnchorPosition(unit.OwnerSeatId);
+                TacticalReflexExecutor.ExecuteEntityMicro(unit, primaryWpn, _queryScratch, retreatAnchor, _map.Terrain);
+            }
+        }
+
+        private void TickEntityMovementAndCrush(float dt)
+        {
+            var playable = _map.Terrain.PlayableBounds;
+
             for (int i = 0; i < _entities.Count; i++)
             {
                 var ent = _entities[i];
                 ent.PrevPosition = ent.Position;
                 ent.PrevYawDeg = ent.YawDeg;
+                ent.PrevTurretYawDeg = ent.TurretYawDeg;
 
                 if (!ent.IsAlive)
                 {
@@ -365,53 +589,101 @@ namespace Cnc.Simulation
                     continue;
                 }
 
-                if (ent.WaypointIndex >= ent.Waypoints.Count)
+                string domain = ent.Spec.Locomotor?.Domain ?? "Land";
+                Float2 sepVel = _spatialHash.ComputeSeparationVelocity(ent, _queryScratch);
+
+                float moveVx = 0f;
+                float moveVz = 0f;
+
+                if (ent.WaypointIndex < ent.Waypoints.Count)
+                {
+                    Float3 wp = ent.Waypoints[ent.WaypointIndex];
+                    float dx = wp.X - ent.Position.X;
+                    float dz = wp.Z - ent.Position.Z;
+                    float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+
+                    if (dist <= 0.75f)
+                    {
+                        ent.WaypointIndex++;
+                        if (ent.WaypointIndex >= ent.Waypoints.Count)
+                        {
+                            ent.Waypoints.Clear();
+                            ent.WaypointIndex = 0;
+                            ent.AttackMoveActive = false;
+                        }
+                    }
+                    else
+                    {
+                        string surfTag = ResolveSurfaceTagAt(ent.Position);
+                        var surfRule = _rules.GetSurfaceRule(surfTag);
+                        float surfMul = 1f;
+                        if (surfRule.SpeedMulByDomain != null && surfRule.SpeedMulByDomain.TryGetValue(domain, out float m))
+                        {
+                            surfMul = m;
+                        }
+
+                        float maxSpeed = Math.Max(0.5f, (ent.Spec.Locomotor?.MaxSpeed ?? 6f) * surfMul);
+                        moveVx = (dx / dist) * maxSpeed;
+                        moveVz = (dz / dist) * maxSpeed;
+                    }
+                }
+
+                float totalVx = moveVx + sepVel.X;
+                float totalVz = moveVz + sepVel.Y;
+                float totalSpeedSq = totalVx * totalVx + totalVz * totalVz;
+
+                if (totalSpeedSq < 1e-4f)
                 {
                     ent.Velocity = Float3.Zero;
                     continue;
                 }
 
-                Float3 wp = ent.Waypoints[ent.WaypointIndex];
-                float dx = wp.X - ent.Position.X;
-                float dz = wp.Z - ent.Position.Z;
-                float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                float nx = Math.Max(playable.MinX, Math.Min(playable.MaxX, ent.Position.X + totalVx * dt));
+                float nz = Math.Max(playable.MinZ, Math.Min(playable.MaxZ, ent.Position.Z + totalVz * dt));
 
-                if (dist <= 0.6f)
+                // Respect building occupancy & impassable cliffs for non-air units.
+                if (!string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
                 {
-                    ent.WaypointIndex++;
-                    if (ent.WaypointIndex >= ent.Waypoints.Count)
+                    var nextCell = _map.Terrain.WorldToCell(nx, nz);
+                    if (!_map.Nav.IsPassable(nextCell.X, nextCell.Y, domain))
                     {
-                        ent.Waypoints.Clear();
-                        ent.WaypointIndex = 0;
-                        ent.AttackMoveActive = false;
                         ent.Velocity = Float3.Zero;
+                        continue;
                     }
-                    continue;
                 }
 
-                string domain = ent.Spec.Locomotor?.Domain ?? "Land";
-                string surfTag = ResolveSurfaceTagAt(ent.Position);
-                var surfRule = _rules.GetSurfaceRule(surfTag);
-                float surfMul = 1f;
-                if (surfRule.SpeedMulByDomain != null && surfRule.SpeedMulByDomain.TryGetValue(domain, out float m))
-                {
-                    surfMul = m;
-                }
-
-                float speed = Math.Max(0.5f, (ent.Spec.Locomotor?.MaxSpeed ?? 6f) * surfMul);
-                float step = Math.Min(dist, speed * dt);
-                float dirX = dx / dist;
-                float dirZ = dz / dist;
-
-                float nx = ent.Position.X + dirX * step;
-                float nz = ent.Position.Z + dirZ * step;
                 float ny = string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase)
                     ? ent.Position.Y
                     : _map.Terrain.SampleHeight(nx, nz);
 
-                ent.Velocity = new Float3(dirX * speed, 0f, dirZ * speed);
+                ent.Velocity = new Float3(totalVx, 0f, totalVz);
                 ent.Position = new Float3(nx, ny, nz);
-                ent.YawDeg = (float)(Math.Atan2(dirX, dirZ) * (180.0 / Math.PI));
+
+                if (moveVx * moveVx + moveVz * moveVz > 0.05f)
+                {
+                    ent.YawDeg = (float)(Math.Atan2(moveVx, moveVz) * (180.0 / Math.PI));
+                }
+
+                // C&C Crush check: heavy tanks run over enemy infantry / sandbags.
+                int myCrush = ent.Spec.Locomotor?.CrushLevel ?? 0;
+                if (myCrush > 0 && !string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
+                {
+                    float crushRadius = Math.Max(1.0f, ent.Spec.FootprintRadiusMeters);
+                    _spatialHash.QueryCircleXZ(ent.Position, crushRadius + 1.0f, _queryScratch);
+                    for (int c = 0; c < _queryScratch.Count; c++)
+                    {
+                        var victim = _queryScratch[c];
+                        if (!victim.IsAlive || victim.OwnerSeatId == ent.OwnerSeatId || victim.IsStructure) continue;
+                        int crushable = victim.Spec.Locomotor?.CrushableLevel ?? 0;
+                        if (crushable > 0 && myCrush >= crushable &&
+                            DistanceXZ(ent.Position, victim.Position) <= crushRadius + victim.Spec.FootprintRadiusMeters * 0.6f)
+                        {
+                            victim.Hp = 0f;
+                            _tickEvents.Add(new SimEvent(SimEventKind.EntityCrushed, WorldTick, ent.OwnerSeatId,
+                                ent.EntityId, victim.EntityId, victim.Spec.Id, victim.Position));
+                        }
+                    }
+                }
             }
         }
 
@@ -454,22 +726,39 @@ namespace Cnc.Simulation
                 }
 
                 if (!_db.Weapons.TryGetById(attacker.Spec.WeaponIds[0], out var wpn)) continue;
+
+                SimEntity target = ResolveTargetSpatial(attacker, wpn);
+                if (target != null)
+                {
+                    float dx = target.Position.X - attacker.Position.X;
+                    float dz = target.Position.Z - attacker.Position.Z;
+                    attacker.TurretYawDeg = (float)(Math.Atan2(dx, dz) * (180.0 / Math.PI));
+                }
+                else
+                {
+                    attacker.TurretYawDeg = attacker.YawDeg;
+                    continue;
+                }
+
                 if (attacker.WeaponCooldowns[0] > 0f) continue;
 
                 bool isMoving = attacker.Velocity.LengthSquared > 0.04f;
                 if (isMoving && !wpn.CanFireWhileMoving) continue;
 
-                SimEntity target = ResolveTarget(attacker, wpn);
-                if (target == null) continue;
-
                 attacker.WeaponCooldowns[0] = Math.Max(0.1f, wpn.ReloadSec);
+                attacker.LastFiredSec = MatchTimeSec;
                 FireWeapon(attacker, target, wpn);
             }
         }
 
-        private SimEntity ResolveTarget(SimEntity attacker, WeaponSpec wpn)
+        private SimEntity ResolveTargetSpatial(SimEntity attacker, WeaponSpec wpn)
         {
             float maxRange = wpn.MaxRangeMeters;
+            if (attacker.Position.Y > 9f)
+            {
+                maxRange += _db.GlobalRules.ElevationRules?.HighGroundRangeBonusMeters ?? 0f;
+            }
+
             if (attacker.TargetEntityId > 0 && _entityById.TryGetValue(attacker.TargetEntityId, out var explicitTarget) && explicitTarget.IsAlive)
             {
                 float d = DistanceXZ(attacker.Position, explicitTarget.Position);
@@ -477,17 +766,25 @@ namespace Cnc.Simulation
                 {
                     return explicitTarget;
                 }
-                return null;
             }
 
-            // Auto-acquire nearest hostile in range.
+            _spatialHash.QueryCircleXZ(attacker.Position, maxRange, _queryScratch);
             SimEntity best = null;
             float bestDist = maxRange;
-            for (int i = 0; i < _entities.Count; i++)
+
+            for (int i = 0; i < _queryScratch.Count; i++)
             {
-                var cand = _entities[i];
+                var cand = _queryScratch[i];
                 if (!cand.IsAlive || cand.OwnerSeatId == attacker.OwnerSeatId || cand.OwnerSeatId == 0) continue;
                 if (!CanWeaponTargetDomain(wpn, cand.Spec.Locomotor?.Domain)) continue;
+
+                // Respect stealth: cannot auto-target stealthed enemy unless detected by our seat!
+                if (cand.Spec.IsStealth && _seats.TryGetValue(attacker.OwnerSeatId, out var seat))
+                {
+                    var cell = _map.Terrain.WorldToCell(cand.Position.X, cand.Position.Z);
+                    if (!seat.Fog.IsStealthDetectedAt(cell.X, cell.Y)) continue;
+                }
+
                 float d = DistanceXZ(attacker.Position, cand.Position);
                 if (d <= bestDist && d >= wpn.MinRangeMeters)
                 {
@@ -597,14 +894,23 @@ namespace Cnc.Simulation
             _tickEvents.Add(new SimEvent(SimEventKind.ProjectileImpacted, WorldTick, ownerSeatId,
                 sourceEntityId, directTarget?.EntityId ?? -1, wpn.ImpactFxId ?? wpn.Id, impactPos));
 
+            // Optional weapon-spawned temporary surface zone (radiation / fire / crater cover).
+            if (!string.IsNullOrEmpty(wpn.ImpactFxId) && _db.Fx.TryGetById(wpn.ImpactFxId, out var fxSpec) &&
+                !string.IsNullOrEmpty(fxSpec.TemporarySurfaceTag) && fxSpec.TemporarySurfaceDurationSec > 0f)
+            {
+                AddDynamicSurfaceZone(fxSpec.TemporarySurfaceTag, new Float2(impactPos.X, impactPos.Z),
+                    Math.Max(2f, fxSpec.TemporarySurfaceRadiusMeters), fxSpec.TemporarySurfaceDurationSec);
+            }
+
             float attackerHeight = _entityById.TryGetValue(sourceEntityId, out var src) ? src.Position.Y : impactPos.Y;
 
             if (wpn.SplashRadiusMeters > 0.05f)
             {
                 float r = wpn.SplashRadiusMeters;
-                for (int i = 0; i < _entities.Count; i++)
+                _spatialHash.QueryCircleXZ(impactPos, r + 5f, _queryScratch);
+                for (int i = 0; i < _queryScratch.Count; i++)
                 {
-                    var victim = _entities[i];
+                    var victim = _queryScratch[i];
                     if (!victim.IsAlive) continue;
                     bool isFriendly = victim.OwnerSeatId == ownerSeatId;
                     if (isFriendly && wpn.FriendlyFireMul <= 0f) continue;
@@ -647,10 +953,11 @@ namespace Cnc.Simulation
             victim.Hp -= finalDamage;
             victim.LastDamagedSec = MatchTimeSec;
 
-            if (victim.IsStructure)
+            if (victim.IsStructure || victim.Spec.Harvester != null)
             {
+                string alertTag = victim.IsStructure ? "BASE_UNDER_ATTACK" : "HARVESTER_UNDER_ATTACK";
                 _tickEvents.Add(new SimEvent(SimEventKind.UrgentAlert, WorldTick, victim.OwnerSeatId,
-                    victim.EntityId, -1, "BASE_UNDER_ATTACK", victim.Position));
+                    victim.EntityId, -1, alertTag, victim.Position));
             }
         }
 
@@ -664,8 +971,6 @@ namespace Cnc.Simulation
                 _tickEvents.Add(new SimEvent(SimEventKind.EntityDestroyed, WorldTick, ent.OwnerSeatId,
                     ent.EntityId, -1, ent.Spec.Id, ent.Position));
 
-                // Unified spawnOnDeath: falling aircraft wrecks (gravity ballistic projectile with friendlyFireMul),
-                // reactor meltdowns (instant death weapon), or survivor infantry all share one orthogonal path!
                 if (ent.Spec.SpawnOnDeath != null)
                 {
                     for (int s = 0; s < ent.Spec.SpawnOnDeath.Count; s++)
@@ -700,18 +1005,39 @@ namespace Cnc.Simulation
                     }
                 }
 
-                _entityById.Remove(ent.EntityId);
-                _entities.RemoveAt(i);
-                if (_seats.TryGetValue(ent.OwnerSeatId, out var seat))
-                {
-                    seat.RecalculatePower(_entities);
-                }
+                RemoveEntityAtIndex(i);
+            }
+        }
+
+        private void RemoveEntityImmediate(SimEntity ent)
+        {
+            int idx = _entities.IndexOf(ent);
+            if (idx >= 0) RemoveEntityAtIndex(idx);
+        }
+
+        private void RemoveEntityAtIndex(int index)
+        {
+            var ent = _entities[index];
+            if (ent.IsStructure)
+            {
+                GetStructureGridSize(ent.Spec, out int fw, out int fh);
+                var cell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
+                _map.Nav.SetFootprintOccupied(cell, fw, fh, occupied: false);
+            }
+
+            _entityById.Remove(ent.EntityId);
+            _entities.RemoveAt(index);
+            if (_seats.TryGetValue(ent.OwnerSeatId, out var seat))
+            {
+                seat.RecalculatePower(_entities);
             }
         }
 
         private void RefreshAllSeatFog()
         {
             float cellSize = Math.Max(0.5f, _map.Spec.Bounds?.CellSizeMeters ?? 1f);
+            float highGroundDelta = _db.GlobalRules.ElevationRules?.ElevationThresholdMeters ?? 2.8f;
+
             foreach (var seat in _seats.Values)
             {
                 seat.Fog.BeginVisionRefresh();
@@ -721,12 +1047,21 @@ namespace Cnc.Simulation
                     if (!ent.IsAlive || ent.OwnerSeatId != seat.SeatId) continue;
                     var cell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
                     int radiusCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.VisionRadiusMeters / cellSize));
-                    seat.Fog.RevealCircleCells(cell.X, cell.Y, radiusCells);
+                    bool isAir = string.Equals(ent.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase);
+
+                    seat.Fog.RevealWithLineOfSight(
+                        _map.Terrain, _map.Nav, cell.X, cell.Y, radiusCells, ent.Position.Y, isAir, highGroundDelta);
+
+                    if (ent.Spec.DetectStealthRadiusMeters > 0.1f)
+                    {
+                        int detCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.DetectStealthRadiusMeters / cellSize));
+                        seat.Fog.RevealDetectorCells(cell.X, cell.Y, detCells);
+                    }
                 }
             }
         }
 
-        private string ResolveSurfaceTagAt(Float3 pos)
+        public string ResolveSurfaceTagAt(Float3 pos)
         {
             for (int i = _dynamicSurfaces.Count - 1; i >= 0; i--)
             {
@@ -738,7 +1073,71 @@ namespace Cnc.Simulation
                     return z.SurfaceTag;
                 }
             }
-            return "Default";
+
+            var cell = _map.Terrain.WorldToCell(pos.X, pos.Z);
+            return _map.Nav.GetSurfaceTag(cell.X, cell.Y);
+        }
+
+        private bool IsWithinBuildRadius(int seatId, Float3 targetPos)
+        {
+            bool hasAnyBuildHub = false;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (!e.IsAlive || e.OwnerSeatId != seatId) continue;
+                if (e.Spec.ProvidesBuildRadiusMeters > 0.1f)
+                {
+                    hasAnyBuildHub = true;
+                    if (DistanceXZ(e.Position, targetPos) <= e.Spec.ProvidesBuildRadiusMeters)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            // If seat has no hub structure yet (e.g. sandbox test), allow placement; otherwise enforce radius!
+            return !hasAnyBuildHub;
+        }
+
+        private static void GetStructureGridSize(EntitySpec spec, out int fw, out int fh)
+        {
+            fw = spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2 ? Math.Max(1, spec.BuildingGridSize[0]) : 2;
+            fh = spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2 ? Math.Max(1, spec.BuildingGridSize[1]) : 2;
+        }
+
+        private int FindNearestOreNode(Float3 fromPos)
+        {
+            int bestIdx = -1;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < _resourceNodes.Count; i++)
+            {
+                if (_resourceNodes[i].RemainingValue <= 0f) continue;
+                float d = DistanceXZ(fromPos, _resourceNodes[i].Position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+
+        private SimEntity FindNearestRefinery(int seatId, Float3 fromPos)
+        {
+            SimEntity best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (!e.IsAlive || e.OwnerSeatId != seatId || !e.Spec.IsRefinery) continue;
+                float d = DistanceXZ(fromPos, e.Position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = e;
+                }
+            }
+            return best;
         }
 
         private bool HasPrerequisites(int seatId, List<string> prereqs)
@@ -847,6 +1246,7 @@ namespace Cnc.Simulation
             public int PowerConsumed { get; private set; }
             public bool IsLowPower => PowerConsumed > PowerProduced;
             public SeatFogOfWar Fog { get; }
+            public SeatFogOfWar FogState => Fog;
 
             public SeatRuntime(SimulationWorld world, int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds, int gridW, int gridH)
             {
@@ -882,8 +1282,8 @@ namespace Cnc.Simulation
                 {
                     var e = entities[i];
                     if (!e.IsAlive || e.OwnerSeatId != SeatId) continue;
-                    if (e.IsStructure && e.ProductionQueue.Count == 0) idleFactories.Add(e.Spec.Id);
-                    if (e.Spec.Tags != null && e.Spec.Tags.Contains("Harvester")) harvesters++;
+                    if (e.IsStructure && e.ProductionQueue.Count == 0 && !e.Spec.IsRefinery) idleFactories.Add(e.Spec.Id);
+                    if (e.Spec.Harvester != null || (e.Spec.Tags != null && e.Spec.Tags.Contains("Harvester"))) harvesters++;
                 }
 
                 return new SeatEconomyState

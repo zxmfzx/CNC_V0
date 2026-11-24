@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cnc.Core;
 
 namespace Cnc.MapData
@@ -21,6 +22,10 @@ namespace Cnc.MapData
     {
         private readonly NavCellFlags[] _flags;
         private readonly byte[] _surfaceIds;
+        private readonly bool[] _occupiedByBuilding;
+        private readonly List<string> _surfacePalette = new List<string> { "Default" };
+        private readonly Dictionary<string, byte> _surfaceTagToId =
+            new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase) { ["Default"] = 0 };
 
         public int Width { get; }
         public int Height { get; }
@@ -37,6 +42,7 @@ namespace Cnc.MapData
             int total = width * height;
             _flags = flags != null && flags.Length == total ? flags : new NavCellFlags[total];
             _surfaceIds = surfaceIds != null && surfaceIds.Length == total ? surfaceIds : new byte[total];
+            _occupiedByBuilding = new bool[total];
         }
 
         public bool InBounds(int x, int z) => x >= 0 && x < Width && z >= 0 && z < Height;
@@ -51,7 +57,25 @@ namespace Cnc.MapData
             }
         }
 
+        public byte RegisterSurfaceTag(string surfaceTag)
+        {
+            if (string.IsNullOrWhiteSpace(surfaceTag)) return 0;
+            if (_surfaceTagToId.TryGetValue(surfaceTag, out byte existing)) return existing;
+            if (_surfacePalette.Count >= 255) return 0;
+
+            byte id = (byte)_surfacePalette.Count;
+            _surfacePalette.Add(surfaceTag);
+            _surfaceTagToId[surfaceTag] = id;
+            return id;
+        }
+
         public byte GetSurfaceId(int x, int z) => InBounds(x, z) ? _surfaceIds[z * Width + x] : (byte)0;
+
+        public string GetSurfaceTag(int x, int z)
+        {
+            byte id = GetSurfaceId(x, z);
+            return id < _surfacePalette.Count ? _surfacePalette[id] : "Default";
+        }
 
         public void SetSurfaceId(int x, int z, byte surfaceId)
         {
@@ -61,15 +85,49 @@ namespace Cnc.MapData
             }
         }
 
+        public void SetSurfaceTag(int x, int z, string surfaceTag)
+        {
+            SetSurfaceId(x, z, RegisterSurfaceTag(surfaceTag));
+        }
+
+        public bool IsOccupiedByBuilding(int x, int z) => InBounds(x, z) && _occupiedByBuilding[z * Width + x];
+
+        public void SetFootprintOccupied(Int2 centerCell, int footprintW, int footprintH, bool occupied)
+        {
+            int startX = centerCell.X - footprintW / 2;
+            int startZ = centerCell.Y - footprintH / 2;
+            for (int dz = 0; dz < footprintH; dz++)
+            {
+                for (int dx = 0; dx < footprintW; dx++)
+                {
+                    int cx = startX + dx;
+                    int cz = startZ + dz;
+                    if (InBounds(cx, cz))
+                    {
+                        _occupiedByBuilding[cz * Width + cx] = occupied;
+                    }
+                }
+            }
+        }
+
         public bool IsPassable(int x, int z, string domain)
         {
-            var f = GetFlags(x, z);
+            if (!InBounds(x, z)) return false;
+            if (string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (_occupiedByBuilding[z * Width + x])
+            {
+                return false;
+            }
+
+            var f = _flags[z * Width + x];
             if (string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase))
                 return (f & NavCellFlags.PassableNaval) != 0;
             if (string.Equals(domain, "Amphibious", StringComparison.OrdinalIgnoreCase))
                 return (f & (NavCellFlags.PassableLand | NavCellFlags.PassableNaval | NavCellFlags.PassableAmphibious)) != 0;
-            if (string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
-                return InBounds(x, z);
             return (f & NavCellFlags.PassableLand) != 0;
         }
 
@@ -86,7 +144,9 @@ namespace Cnc.MapData
                     int cx = startX + dx;
                     int cz = startZ + dz;
                     if (!InBounds(cx, cz)) return false;
-                    var f = _flags[cz * Width + cx];
+                    int idx = cz * Width + cx;
+                    if (_occupiedByBuilding[idx]) return false;
+                    var f = _flags[idx];
                     if ((f & required) == 0 || (f & NavCellFlags.Cliff) != 0)
                     {
                         return false;
@@ -97,9 +157,38 @@ namespace Cnc.MapData
             return true;
         }
 
-        /// <summary>
-        /// Derives default passability &amp; buildability masks directly from a height grid and slope limits.
-        /// </summary>
+        public void StampRoadCorridor(ITerrainSampler sampler, MapRoadSpec road)
+        {
+            if (sampler == null || road?.PointsXZ == null || road.PointsXZ.Count < 2) return;
+            byte roadId = RegisterSurfaceTag("Road");
+            float halfW = Math.Max(1.5f, road.WidthMeters * 0.5f);
+
+            for (int i = 0; i < road.PointsXZ.Count - 1; i++)
+            {
+                if (road.PointsXZ[i].Length < 2 || road.PointsXZ[i + 1].Length < 2) continue;
+                float x0 = road.PointsXZ[i][0], z0 = road.PointsXZ[i][1];
+                float x1 = road.PointsXZ[i + 1][0], z1 = road.PointsXZ[i + 1][1];
+                float dist = (float)Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+                int steps = Math.Max(1, (int)Math.Ceiling(dist / 1.5f));
+
+                for (int s = 0; s <= steps; s++)
+                {
+                    float t = (float)s / steps;
+                    float px = x0 + (x1 - x0) * t;
+                    float pz = z0 + (z1 - z0) * t;
+
+                    for (float oz = -halfW; oz <= halfW; oz += 2f)
+                    {
+                        for (float ox = -halfW; ox <= halfW; ox += 2f)
+                        {
+                            var cell = sampler.WorldToCell(px + ox, pz + oz);
+                            SetSurfaceId(cell.X, cell.Y, roadId);
+                        }
+                    }
+                }
+            }
+        }
+
         public static NavStaticGrid BakeFromTerrain(
             ITerrainSampler sampler,
             float maxWalkSlopeDeg = 26f,

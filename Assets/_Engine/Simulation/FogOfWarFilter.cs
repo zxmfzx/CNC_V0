@@ -20,6 +20,7 @@ namespace Cnc.Simulation
         [JsonProperty("ownerSeatId")] public int OwnerSeatId { get; init; }
         [JsonProperty("category")] public string Category { get; init; } = "Vehicle";
         [JsonProperty("isStructure")] public bool IsStructure { get; init; }
+        [JsonProperty("isStealth")] public bool IsStealth { get; init; }
         [JsonProperty("position")] public Float3 Position { get; init; }
         [JsonProperty("hp")] public float Hp { get; init; }
         [JsonProperty("maxHp")] public float MaxHp { get; init; }
@@ -41,19 +42,20 @@ namespace Cnc.Simulation
     }
 
     /// <summary>
-    /// Per-seat authoritative Fog-of-War grid and last-seen structure memory.
-    /// Guarantees 100% information fairness between human UI and LLM commanders:
-    /// unexplored shroud hides everything; explored shadow retains only stale structure ghosts.
+    /// Per-seat authoritative Fog-of-War grid, high-ground Line-of-Sight raycaster,
+    /// stealth detector grid, and last-seen structure ghost memory.
     /// </summary>
     public sealed class SeatFogOfWar
     {
         private readonly VisibilityState[] _cells;
+        private readonly bool[] _stealthDetectedCells;
         private readonly Dictionary<int, (SimEntitySnapshot Snapshot, float LastSeenSec)> _rememberedStructures =
             new Dictionary<int, (SimEntitySnapshot, float)>();
 
         public int SeatId { get; }
         public int GridWidth { get; }
         public int GridHeight { get; }
+        public int Revision { get; private set; }
 
         public SeatFogOfWar(int seatId, int gridWidth, int gridHeight)
         {
@@ -61,6 +63,7 @@ namespace Cnc.Simulation
             GridWidth = Math.Max(1, gridWidth);
             GridHeight = Math.Max(1, gridHeight);
             _cells = new VisibilityState[GridWidth * GridHeight];
+            _stealthDetectedCells = new bool[GridWidth * GridHeight];
         }
 
         public VisibilityState GetCellVisibility(int x, int z)
@@ -72,6 +75,21 @@ namespace Cnc.Simulation
             return _cells[z * GridWidth + x];
         }
 
+        public bool IsStealthDetectedAt(int x, int z)
+        {
+            if (x < 0 || x >= GridWidth || z < 0 || z >= GridHeight) return false;
+            return _stealthDetectedCells[z * GridWidth + x];
+        }
+
+        public void CopyVisibilityBytes(byte[] destination)
+        {
+            if (destination == null || destination.Length < _cells.Length) return;
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                destination[i] = (byte)_cells[i];
+            }
+        }
+
         public void BeginVisionRefresh()
         {
             for (int i = 0; i < _cells.Length; i++)
@@ -80,7 +98,9 @@ namespace Cnc.Simulation
                 {
                     _cells[i] = VisibilityState.Explored;
                 }
+                _stealthDetectedCells[i] = false;
             }
+            Revision++;
         }
 
         public void RevealCircleCells(int centerX, int centerZ, int radiusCells)
@@ -103,6 +123,121 @@ namespace Cnc.Simulation
                     }
                 }
             }
+            Revision++;
+        }
+
+        public void RevealDetectorCells(int centerX, int centerZ, int radiusCells)
+        {
+            if (radiusCells <= 0) return;
+            int r2 = radiusCells * radiusCells;
+            int minX = Math.Max(0, centerX - radiusCells);
+            int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
+            int minZ = Math.Max(0, centerZ - radiusCells);
+            int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                int dz = z - centerZ;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int dx = x - centerX;
+                    if (dx * dx + dz * dz <= r2)
+                    {
+                        _stealthDetectedCells[z * GridWidth + x] = true;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reveals vision with Bresenham high-ground Line-of-Sight occlusion:
+        /// low-ground observers cannot see onto high-ground plateaus or past VisionBlocker cliffs,
+        /// whereas airborne observers have unobstructed aerial sight.
+        /// </summary>
+        public void RevealWithLineOfSight(
+            ITerrainSampler terrain,
+            NavStaticGrid nav,
+            int centerX,
+            int centerZ,
+            int radiusCells,
+            float observerElevationMeters,
+            bool ignoreTerrainOcclusion,
+            float cliffBlockDeltaMeters = 2.8f)
+        {
+            if (terrain == null || ignoreTerrainOcclusion)
+            {
+                RevealCircleCells(centerX, centerZ, radiusCells);
+                return;
+            }
+
+            int r2 = radiusCells * radiusCells;
+            int minX = Math.Max(0, centerX - radiusCells);
+            int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
+            int minZ = Math.Max(0, centerZ - radiusCells);
+            int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                int dz = z - centerZ;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int dx = x - centerX;
+                    if (dx * dx + dz * dz > r2) continue;
+
+                    if (HasLineOfSight(terrain, nav, centerX, centerZ, x, z, observerElevationMeters + cliffBlockDeltaMeters))
+                    {
+                        _cells[z * GridWidth + x] = VisibilityState.Visible;
+                    }
+                }
+            }
+            Revision++;
+        }
+
+        private static bool HasLineOfSight(
+            ITerrainSampler terrain,
+            NavStaticGrid nav,
+            int x0,
+            int z0,
+            int x1,
+            int z1,
+            float maxVisibleHeight)
+        {
+            int dx = Math.Abs(x1 - x0);
+            int dz = Math.Abs(z1 - z0);
+            int sx = x0 < x1 ? 1 : -1;
+            int sz = z0 < z1 ? 1 : -1;
+            int err = dx - dz;
+            int cx = x0;
+            int cz = z0;
+
+            while (true)
+            {
+                if (cx != x0 || cz != z0)
+                {
+                    var w = terrain.CellToWorld(cx, cz);
+                    float cellH = terrain.SampleHeight(w.X, w.Y);
+                    if (cellH > maxVisibleHeight)
+                    {
+                        return false;
+                    }
+
+                    if (nav != null && (cx != x1 || cz != z1))
+                    {
+                        var flags = nav.GetFlags(cx, cz);
+                        if ((flags & NavCellFlags.VisionBlocker) != 0 && cellH > maxVisibleHeight - 1.5f)
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                if (cx == x1 && cz == z1) break;
+                int e2 = 2 * err;
+                if (e2 > -dz) { err -= dz; cx += sx; }
+                if (e2 < dx) { err += dx; cz += sz; }
+            }
+
+            return true;
         }
 
         public void SetCellState(int x, int z, VisibilityState state)
@@ -110,6 +245,7 @@ namespace Cnc.Simulation
             if (x >= 0 && x < GridWidth && z >= 0 && z < GridHeight)
             {
                 _cells[z * GridWidth + x] = state;
+                Revision++;
             }
         }
 
@@ -154,17 +290,19 @@ namespace Cnc.Simulation
 
                 if (vis == VisibilityState.Visible)
                 {
+                    if (ent.IsStealth && !seatFog.IsStealthDetectedAt(cell.X, cell.Y))
+                    {
+                        continue;
+                    }
+
                     observed.Add(ToLiveObserved(ent));
                     if (ent.IsStructure)
                     {
                         seatFog.RememberStructure(ent, currentTimeSec);
                     }
                 }
-                // Unexplored or Explored mobile units are strictly stripped.
-                // Explored structures are emitted below exclusively from last-seen ghost memory.
             }
 
-            // Emit stale ghosts for structures in Explored shadow; forget if cell is now Visible and structure is gone.
             var toForget = new List<int>();
             foreach (var kvp in seatFog.RememberedStructures)
             {

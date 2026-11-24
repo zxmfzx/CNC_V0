@@ -9,7 +9,18 @@ namespace Cnc.Simulation
         EntityDestroyed = 1,
         WeaponFired = 2,
         ProjectileImpacted = 3,
-        UrgentAlert = 4
+        UrgentAlert = 4,
+        EntityCrushed = 5,
+        EntityDeployed = 6
+    }
+
+    public enum HarvesterCycleState
+    {
+        None = 0,
+        MovingToOre = 1,
+        Harvesting = 2,
+        ReturningToRefinery = 3,
+        Unloading = 4
     }
 
     public readonly struct SimEvent
@@ -44,6 +55,20 @@ namespace Cnc.Simulation
         }
     }
 
+    public sealed class SimResourceNode
+    {
+        public string NodeId { get; }
+        public Float3 Position { get; }
+        public float RemainingValue { get; set; }
+
+        public SimResourceNode(string nodeId, Float3 position, float initialValue = 15000f)
+        {
+            NodeId = nodeId ?? string.Empty;
+            Position = position;
+            RemainingValue = initialValue;
+        }
+    }
+
     public sealed class ProductionQueueItem
     {
         public string DefId { get; }
@@ -61,8 +86,8 @@ namespace Cnc.Simulation
     public sealed class SimEntity
     {
         public int EntityId { get; }
-        public DefHandle<EntitySpec> Handle { get; }
-        public EntitySpec Spec { get; }
+        public DefHandle<EntitySpec> Handle { get; set; }
+        public EntitySpec Spec { get; set; }
         public int OwnerSeatId { get; }
         public bool IsStructure { get; }
 
@@ -71,9 +96,12 @@ namespace Cnc.Simulation
         public Float3 Velocity { get; set; }
         public float PrevYawDeg { get; set; }
         public float YawDeg { get; set; }
+        public float PrevTurretYawDeg { get; set; }
+        public float TurretYawDeg { get; set; }
+        public float LastFiredSec { get; set; } = -999f;
 
         public float Hp { get; set; }
-        public float MaxHp { get; }
+        public float MaxHp { get; set; }
         public bool IsAlive => Hp > 0f;
         public float LastDamagedSec { get; set; } = -999f;
 
@@ -82,9 +110,14 @@ namespace Cnc.Simulation
         public Float3 AttackMoveDestination { get; set; }
         public TacticalReflexStance ReflexStance { get; set; } = TacticalReflexStance.Default;
 
+        // Harvester runtime fields
+        public HarvesterCycleState HarvesterState { get; set; } = HarvesterCycleState.None;
+        public float CarriedResources { get; set; }
+        public int AssignedOreNodeIndex { get; set; } = -1;
+
         public List<Float3> Waypoints { get; } = new List<Float3>();
         public int WaypointIndex { get; set; }
-        public float[] WeaponCooldowns { get; }
+        public float[] WeaponCooldowns { get; set; }
         public Queue<ProductionQueueItem> ProductionQueue { get; } = new Queue<ProductionQueueItem>();
 
         public SimEntity(int entityId, DefHandle<EntitySpec> handle, EntitySpec spec, int ownerSeatId, Float3 startPos, float yawDeg)
@@ -98,10 +131,16 @@ namespace Cnc.Simulation
             PrevPosition = startPos;
             YawDeg = yawDeg;
             PrevYawDeg = yawDeg;
+            TurretYawDeg = yawDeg;
+            PrevTurretYawDeg = yawDeg;
             MaxHp = spec.MaxHp > 0f ? spec.MaxHp : 100f;
             Hp = MaxHp;
             int wCount = spec.WeaponIds?.Count ?? 0;
             WeaponCooldowns = new float[wCount];
+            if (spec.Harvester != null)
+            {
+                HarvesterState = HarvesterCycleState.MovingToOre;
+            }
         }
 
         public SimEntitySnapshot ToSnapshot(float currentTimeSec)
@@ -113,6 +152,7 @@ namespace Cnc.Simulation
                 OwnerSeatId = OwnerSeatId,
                 Category = Spec.Category,
                 IsStructure = IsStructure,
+                IsStealth = Spec.IsStealth,
                 Position = Position,
                 Hp = Hp,
                 MaxHp = MaxHp,
@@ -121,10 +161,6 @@ namespace Cnc.Simulation
         }
     }
 
-    /// <summary>
-    /// Unified ballistic projectile used for tank shells, artillery, guided missiles,
-    /// AND falling aircraft/turret wrecks spawned via EntitySpec.SpawnOnDeath (with friendlyFireMul).
-    /// </summary>
     public sealed class SimProjectile
     {
         public int ProjectileId { get; }

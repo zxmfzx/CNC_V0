@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_soviet_conscript",
+  "displayName": "Conscript Infantry",
+  "factionId": "faction_soviet",
+  "category": "Infantry",
+  "tags": ["Infantry"],
+  "modelId": "model_soviet_hammer_tank",
+  "cost": 100,
+  "buildTimeSec": 2.5,
+  "maxHp": 100.0,
+  "armorType": "Infantry",
+  "footprintRadiusMeters": 0.7,
+  "visionRadiusMeters": 38.0,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 4.6,
+    "turnRateDeg": 360.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  },
+  "aiCard": {
+    "role": "LightInfantry",
+    "weakTo": ["SmallArms", "HighExplosive", "HeavyVehicles"],
+    "aiUsageHint": "Cheap garrison/scout infantry; vulnerable to tank crush (crushableLevel=1)."
+  }
+}

@@ -30,7 +30,8 @@ namespace Cnc.Simulation
         ProduceEntity = 4,
         PlaceStructure = 5,
         UseAbility = 6,
-        SetReflexStance = 7
+        SetReflexStance = 7,
+        Deploy = 8
     }
 
     public sealed class SeatCommand
@@ -84,6 +85,7 @@ namespace Cnc.Simulation
         string FactionId { get; }
         int HouseColorSlot { get; }
         bool IsHuman { get; }
+        SeatFogOfWar FogState { get; }
 
         SeatObservationSnapshot CaptureObservation();
         CommandAck ValidateCommand(SeatCommand command);

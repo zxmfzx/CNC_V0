@@ -357,6 +357,7 @@ namespace Cnc.Core
         [JsonProperty("id")] public string Id { get; init; } = "global_rules";
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("simTickHz")] public int SimTickHz { get; init; } = 20;
+        [JsonProperty("defaultBuildRadiusMeters")] public float DefaultBuildRadiusMeters { get; init; } = 65f;
         [JsonProperty("damageArmorMatrix")] public Dictionary<string, Dictionary<string, float>> DamageArmorMatrix { get; init; } =
             new Dictionary<string, Dictionary<string, float>>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("surfaceRules")] public List<SurfaceRuleSpec> SurfaceRules { get; init; } = new List<SurfaceRuleSpec>();
@@ -422,6 +423,13 @@ namespace Cnc.Core
         [JsonProperty("inheritVelocity")] public bool InheritVelocity { get; init; } = true;
     }
 
+    public sealed class EntityHarvesterSpec
+    {
+        [JsonProperty("carryCapacity")] public float CarryCapacity { get; init; } = 600f;
+        [JsonProperty("harvestRatePerSec")] public float HarvestRatePerSec { get; init; } = 100f;
+        [JsonProperty("unloadRatePerSec")] public float UnloadRatePerSec { get; init; } = 300f;
+    }
+
     public sealed class EntitySpec : IIdentifiableSpec
     {
         [JsonProperty("schemaVersion")] public int SchemaVersion { get; init; } = 1;
@@ -435,6 +443,10 @@ namespace Cnc.Core
         [JsonProperty("cost")] public int Cost { get; init; } = 800;
         [JsonProperty("buildTimeSec")] public float BuildTimeSec { get; init; } = 8f;
         [JsonProperty("powerDelta")] public int PowerDelta { get; init; } = 0;
+        [JsonProperty("providesBuildRadiusMeters")] public float ProvidesBuildRadiusMeters { get; init; } = 0f;
+        [JsonProperty("isRefinery")] public bool IsRefinery { get; init; } = false;
+        [JsonProperty("deployIntoEntityId")] public string DeployIntoEntityId { get; init; }
+        [JsonProperty("harvester")] public EntityHarvesterSpec Harvester { get; init; }
         [JsonProperty("prerequisites")] public List<string> Prerequisites { get; init; } = new List<string>();
         [JsonProperty("maxHp")] public float MaxHp { get; init; } = 400f;
         [JsonProperty("armorType")] public string ArmorType { get; init; } = "MediumArmor";
@@ -443,6 +455,7 @@ namespace Cnc.Core
         [JsonProperty("buildingGridSize")] public int[] BuildingGridSize { get; init; }
         [JsonProperty("visionRadiusMeters")] public float VisionRadiusMeters { get; init; } = 45f;
         [JsonProperty("detectStealthRadiusMeters")] public float DetectStealthRadiusMeters { get; init; } = 0f;
+        [JsonProperty("isStealth")] public bool IsStealth { get; init; } = false;
         [JsonProperty("locomotor")] public EntityLocomotorSpec Locomotor { get; init; } = new EntityLocomotorSpec();
         [JsonProperty("weaponIds")] public List<string> WeaponIds { get; init; } = new List<string>();
         [JsonProperty("spawnOnDeath")] public List<EntitySpawnOnDeathSpec> SpawnOnDeath { get; init; } = new List<EntitySpawnOnDeathSpec>();

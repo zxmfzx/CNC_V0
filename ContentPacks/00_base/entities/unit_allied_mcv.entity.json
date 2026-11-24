@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_allied_mcv",
+  "displayName": "Allied MCV",
+  "factionId": "faction_allies",
+  "category": "Vehicle",
+  "tags": ["Builder", "MCV"],
+  "modelId": "model_allied_guardian_tank",
+  "cost": 2500,
+  "buildTimeSec": 25.0,
+  "deployIntoEntityId": "struct_allied_conyard",
+  "maxHp": 2000.0,
+  "armorType": "HeavyArmor",
+  "footprintRadiusMeters": 3.0,
+  "visionRadiusMeters": 45.0,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 4.8,
+    "turnRateDeg": 95.0,
+    "crushLevel": 3,
+    "crushableLevel": 4
+  },
+  "aiCard": {
+    "role": "BaseBuilder",
+    "aiUsageHint": "Deploy on flat buildable ground near ore nodes to establish Construction Yard."
+  }
+}

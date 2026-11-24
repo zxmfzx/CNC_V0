@@ -135,6 +135,13 @@ namespace Cnc.MapData
             }
 
             nav ??= NavStaticGrid.BakeFromTerrain(terrain);
+            if (spec.Roads != null)
+            {
+                for (int i = 0; i < spec.Roads.Count; i++)
+                {
+                    nav.StampRoadCorridor(terrain, spec.Roads[i]);
+                }
+            }
             var topology = new TacticalTopologyAnalyzer(bounds, spec.TacticalTopology);
             return new LoadedMapPackage(spec, terrain, nav, topology, mapSubDir);
         }
