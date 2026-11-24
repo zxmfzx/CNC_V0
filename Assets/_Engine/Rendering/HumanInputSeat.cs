@@ -41,9 +41,89 @@ namespace Cnc.Rendering
 
         private Texture2D _whitePixel;
         private bool _attackMoveArmed;
-        private string _lastAckStatus = "LMB: Select | RMB: Move/Attack | A+LMB: Attack-Move | Ctrl+LMB: Force-Attack | F: Ability/Deploy-Pack | B: Build | 1/2: Produce";
+        private string _lastAckStatus = "Ready.";
+        private bool _lastAckIsError;
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
+        public SeatObservationSnapshot CachedObservation => _cachedObservation;
+        public string LastAckStatus => _lastAckStatus;
+        public bool LastAckIsError => _lastAckIsError;
+        public bool IsAttackMoveArmed => _attackMoveArmed;
+        public string ActiveBuildStructureId => _activeBuildStructureId;
+
+        public void BeginBuildPlacement(string structureDefId)
+        {
+            if (string.IsNullOrEmpty(structureDefId)) return;
+            _attackMoveArmed = false;
+            _activeBuildStructureId = structureDefId;
+            CancelGhostObjectOnly();
+            SetStatus($"Build Mode: {structureDefId} (LMB Place, RMB/Esc Cancel)", isError: false);
+        }
+
+        public void ArmAttackMove()
+        {
+            if (_selectedIds.Count == 0)
+            {
+                SetStatus("Select at least 1 unit for Attack-Move.", isError: true);
+                return;
+            }
+            CancelPlacementGhost();
+            _attackMoveArmed = true;
+            SetStatus("[ATTACK-MOVE] LMB on target area (RMB/Esc to cancel)", isError: false);
+        }
+
+        public void IssueStop()
+        {
+            if (_selectedIds.Count == 0) return;
+            _attackMoveArmed = false;
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.Stop,
+                EntityIds = new List<int>(_selectedIds)
+            });
+            SetStatus($"[{ack.Code}] Stop ({_selectedIds.Count} units)", ack.Code != CommandResultCode.Ok);
+        }
+
+        public void TriggerActiveAbility()
+        {
+            if (_selectedIds.Count == 0)
+            {
+                SetStatus("Select a unit or structure first.", isError: true);
+                return;
+            }
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.UseAbility,
+                EntityIds = new List<int>(_selectedIds)
+            });
+            SetStatus($"[{ack.Code}] {ack.Message}", ack.Code != CommandResultCode.Ok);
+            RefreshObservationCache();
+        }
+
+        public CommandAck SubmitProduce(string entityDefId)
+        {
+            if (_seat == null || string.IsNullOrEmpty(entityDefId)) return null;
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = entityDefId
+            });
+            SetStatus($"[{ack.Code}] Produce {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            RefreshObservationCache();
+            return ack;
+        }
+
+        private void SetStatus(string msg, bool isError)
+        {
+            _lastAckStatus = msg;
+            _lastAckIsError = isError;
+        }
 
         public void Bind(SimulationWorld world, IPlayerSeat seat, Camera cam, DisposableScope scope)
         {
@@ -280,14 +360,19 @@ namespace Cnc.Rendering
             _placementGhost.transform.localScale = new Vector3(fw * cellSize * 0.95f, 1.0f, fh * cellSize * 0.95f);
         }
 
-        private void CancelPlacementGhost()
+        private void CancelGhostObjectOnly()
         {
-            _activeBuildStructureId = null;
             if (_placementGhost != null)
             {
                 UnityObjectReleaser.Release(_placementGhost);
                 _placementGhost = null;
             }
+        }
+
+        private void CancelPlacementGhost()
+        {
+            _activeBuildStructureId = null;
+            CancelGhostObjectOnly();
         }
 
         private void OnDisable()
@@ -427,25 +512,19 @@ namespace Cnc.Rendering
             }
             else if (CncInputReader.WasKeyPressed(Key.A) && _selectedIds.Count > 0)
             {
-                _attackMoveArmed = true;
-                _lastAckStatus = "[ATTACK-MOVE] LMB on target area (RMB/Esc to cancel)";
+                ArmAttackMove();
+            }
+            else if (CncInputReader.WasKeyPressed(Key.S) && _selectedIds.Count > 0)
+            {
+                IssueStop();
             }
             else if (CncInputReader.WasKeyPressed(Key.F) && _selectedIds.Count > 0)
             {
-                var ack = _seat.SubmitCommand(new SeatCommand
-                {
-                    CommandId = $"h_{++_cmdCounter}",
-                    SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.UseAbility,
-                    EntityIds = new List<int>(_selectedIds)
-                });
-                _lastAckStatus = $"[{ack.Code}] Active Ability / Deploy-Pack -> {ack.Message}";
-                RefreshObservationCache();
+                TriggerActiveAbility();
             }
             else if (CncInputReader.WasKeyPressed(Key.B) && !string.IsNullOrEmpty(_primaryStructureId))
             {
-                _activeBuildStructureId = _primaryStructureId;
-                _lastAckStatus = $"Build Mode: {_primaryStructureId} (LMB Place, RMB/Esc Cancel)";
+                BeginBuildPlacement(_primaryStructureId);
             }
         }
 
@@ -531,16 +610,6 @@ namespace Cnc.Rendering
                 float h = Mathf.Abs(_dragCurrentScreen.y - _dragStartScreen.y);
                 GUI.Box(new Rect(x, y, w, h), string.Empty);
             }
-
-            // 3. Compact tactical HUD bar (HiDPI scaled cleanly for 1080p/2K/4K monitors)
-            float uiScale = Mathf.Clamp(Screen.height / 1080f, 1.0f, 2.2f);
-            var prevMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(uiScale, uiScale, 1f));
-            GUILayout.BeginArea(new Rect(14, 14, 760, 72), GUI.skin.box);
-            GUILayout.Label($"Seat {_seat.SeatId} ({_seat.FactionId}) | Funds: {obs.Economy.Funds} | Power: {obs.Economy.PowerProduced}/{obs.Economy.PowerConsumed} | Harvesters: {obs.Economy.HarvesterCount} | Tick: {_world.WorldTick} | Selected: {_selectedIds.Count}");
-            GUILayout.Label(_lastAckStatus);
-            GUILayout.EndArea();
-            GUI.matrix = prevMatrix;
         }
 
         private void DrawRect(Rect rect, Color color)

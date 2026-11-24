@@ -32,6 +32,7 @@ namespace Cnc.Rendering
         private FogOfWarOverlay _fogOverlay;
         private RtsCameraController _cameraController;
         private HumanInputSeat _humanInput;
+        private CncClassicSidebar _sidebar;
         private HotReloadBus _hotReload;
 
         private IPlayerSeat _humanSeat;
@@ -209,6 +210,10 @@ namespace Cnc.Rendering
             if (_humanInput == null) _humanInput = gameObject.AddComponent<HumanInputSeat>();
             _humanInput.Bind(_world, _humanSeat, _cameraController.Camera, _matchScope);
 
+            _sidebar = gameObject.GetComponent<CncClassicSidebar>();
+            if (_sidebar == null) _sidebar = gameObject.AddComponent<CncClassicSidebar>();
+            _sidebar.Bind(this, _world, _humanSeat, _humanInput, _cameraController, _matchScope);
+
             RefreshCachedVisibilityFilter();
 
             _hotReload = new HotReloadBus(packsRoot, debounceMs: 20);
@@ -284,6 +289,7 @@ namespace Cnc.Rendering
             _materials.UpdateDatabase(_db);
             _fxAudio.UpdateDatabase(_db);
             _humanInput?.ResolveFactionCatalog();
+            _sidebar?.RebuildCatalog();
 
             if (_styleDirector?.ActiveStyle != null && _db.Styles.TryGetById(_styleDirector.ActiveStyle.Id, out var refreshedStyle))
             {

@@ -25,7 +25,7 @@ namespace Cnc.LookDev
     {
         private BattlefieldBootstrap _boot;
         private BattlefieldAgentBinder _agentBinder;
-        private bool _panelVisible = true;
+        private bool _panelVisible = false;
         private int _activeTab; // 0 = Mechanics, 1 = LookDev & Style, 2 = AI Stream
         private readonly string[] _tabNames = { "Mechanics", "Style / LookDev", "AI Stream" };
 
@@ -77,11 +77,10 @@ namespace Cnc.LookDev
 
         private Rect GetDockRectLogical(float scale)
         {
-            float vw = Screen.width / scale;
             float vh = Screen.height / scale;
             return _panelVisible
-                ? new Rect(vw - 374f, 14f, 360f, vh - 28f)
-                : new Rect(vw - 170f, 14f, 156f, 28f);
+                ? new Rect(14f, 14f, 360f, vh - 28f)
+                : new Rect(14f, 14f, 160f, 28f);
         }
 
         private Rect GetDockRectPhysical()
@@ -130,7 +129,7 @@ namespace Cnc.LookDev
 
             if (!_panelVisible)
             {
-                if (GUI.Button(dockRect, "Show Test Dock (F1)"))
+                if (GUI.Button(dockRect, "Dev Test Dock (F1)"))
                 {
                     _panelVisible = true;
                 }
