@@ -1,13 +1,14 @@
 using Cnc.Core;
 using Cnc.MapData;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
 
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// Data-driven RTS top-down camera configured 100% by GlobalRulesSpec.CameraControls.
-    /// Clamps cleanly inside PlayableBounds and maintains ground clearance via ITerrainSampler.
+    /// Data-driven RTS top-down camera configured 100% by GlobalRulesSpec.CameraControls
+    /// and driven exclusively via Unity.InputSystem.
     /// </summary>
     public sealed class RtsCameraController : MonoBehaviour
     {
@@ -28,21 +29,13 @@ namespace Cnc.Rendering
             _focusXZ = new Vector3(initialFocusXZ.x, 0f, initialFocusXZ.z);
             _height = Mathf.Clamp(46f, _rules.MinHeightMeters, _rules.MaxHeightMeters);
 
-            _camera = GetComponent<Camera>();
-            if (_camera == null)
-            {
-                _camera = gameObject.AddComponent<Camera>();
-            }
+            _camera = GetComponent<Camera>() ?? gameObject.AddComponent<Camera>();
             _camera.tag = "MainCamera";
             _camera.fieldOfView = 42f;
             _camera.nearClipPlane = 0.5f;
             _camera.farClipPlane = 900f;
 
-            var urpCam = GetComponent<UniversalAdditionalCameraData>();
-            if (urpCam == null)
-            {
-                urpCam = gameObject.AddComponent<UniversalAdditionalCameraData>();
-            }
+            var urpCam = GetComponent<UniversalAdditionalCameraData>() ?? gameObject.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
             urpCam.requiresDepthOption = CameraOverrideOption.On;
             urpCam.requiresColorOption = CameraOverrideOption.On;
@@ -70,18 +63,18 @@ namespace Cnc.Rendering
             Vector3 fwd = Quaternion.Euler(0f, _yawDeg, 0f) * Vector3.forward;
             Vector3 right = Quaternion.Euler(0f, _yawDeg, 0f) * Vector3.right;
 
-            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) _focusXZ += fwd * (panSpeed * dt);
-            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) _focusXZ -= fwd * (panSpeed * dt);
-            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) _focusXZ += right * (panSpeed * dt);
-            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) _focusXZ -= right * (panSpeed * dt);
+            if (CncInputReader.IsKeyHeld(Key.W) || CncInputReader.IsKeyHeld(Key.UpArrow)) _focusXZ += fwd * (panSpeed * dt);
+            if (CncInputReader.IsKeyHeld(Key.S) || CncInputReader.IsKeyHeld(Key.DownArrow)) _focusXZ -= fwd * (panSpeed * dt);
+            if (CncInputReader.IsKeyHeld(Key.D) || CncInputReader.IsKeyHeld(Key.RightArrow)) _focusXZ += right * (panSpeed * dt);
+            if (CncInputReader.IsKeyHeld(Key.A) || CncInputReader.IsKeyHeld(Key.LeftArrow)) _focusXZ -= right * (panSpeed * dt);
 
-            if (Input.GetKey(KeyCode.Q)) _yawDeg -= 60f * dt;
-            if (Input.GetKey(KeyCode.E)) _yawDeg += 60f * dt;
+            if (CncInputReader.IsKeyHeld(Key.Q)) _yawDeg -= 60f * dt;
+            if (CncInputReader.IsKeyHeld(Key.E)) _yawDeg += 60f * dt;
 
-            float scroll = Input.GetAxis("Mouse ScrollWheel");
+            float scroll = CncInputReader.ScrollY;
             if (Mathf.Abs(scroll) > 0.001f)
             {
-                _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed * 4f, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+                _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed, _rules.MinHeightMeters, _rules.MaxHeightMeters);
             }
 
             if (_terrain != null)

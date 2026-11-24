@@ -104,6 +104,23 @@ namespace Cnc.AgentBridge
         [JsonProperty("summary")] public string Summary { get; init; } = string.Empty;
     }
 
+    public sealed class LensRequestPayload
+    {
+        [JsonProperty("sector")] public string Sector { get; init; }
+        [JsonProperty("zoneId")] public string ZoneId { get; init; }
+        [JsonProperty("radiusMeters")] public float RadiusMeters { get; init; } = 45f;
+    }
+
+    public sealed class LensResponsePayload
+    {
+        [JsonProperty("sector")] public string Sector { get; init; } = string.Empty;
+        [JsonProperty("zoneId")] public string ZoneId { get; init; } = string.Empty;
+        [JsonProperty("centerXZ")] public float[] CenterXZ { get; init; } = new[] { 0f, 0f };
+        [JsonProperty("centerElevationMeters")] public float CenterElevationMeters { get; init; }
+        [JsonProperty("waterZone")] public string WaterZone { get; init; } = "DryLand";
+        [JsonProperty("entitiesInLens")] public List<ObservedEntity> EntitiesInLens { get; init; } = new List<ObservedEntity>();
+    }
+
     public sealed class TacticalIntentPayload
     {
         [JsonProperty("thoughtSummary")] public string ThoughtSummary { get; init; } = string.Empty;

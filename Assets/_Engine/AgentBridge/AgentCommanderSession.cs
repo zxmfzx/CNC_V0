@@ -28,6 +28,7 @@ namespace Cnc.AgentBridge
         public int CommandsDispatched { get; private set; }
         public int HeartbeatsSent { get; private set; }
         public int UrgentEventsSent { get; private set; }
+        public int LensResponsesSent { get; private set; }
 
         public AgentCommanderSession(
             SimulationWorld world,
@@ -52,10 +53,16 @@ namespace Cnc.AgentBridge
 
         public void StepAfterSimTick()
         {
-            // 1. Drain any incoming LLM / external intents queued from background threads.
+            // 1. Drain any incoming LLM / external intents or LENS_REQUEST queries queued from background threads.
             while (_channel.TryDequeueIntent(out var intentEnv))
             {
                 _blackbox?.Record(intentEnv);
+                if (intentEnv.Type == TacticalPacketType.LENS_REQUEST)
+                {
+                    HandleLensRequest(intentEnv.ReadPayload<LensRequestPayload>());
+                    continue;
+                }
+
                 if (intentEnv.Type != TacticalPacketType.TACTICAL_INTENT) continue;
 
                 var intent = intentEnv.ReadPayload<TacticalIntentPayload>();
@@ -141,6 +148,64 @@ namespace Cnc.AgentBridge
                 ObservedEntities = obs.VisibleEntities
             });
             HeartbeatsSent++;
+        }
+
+        private void HandleLensRequest(LensRequestPayload req)
+        {
+            if (req == null) return;
+            float cx = 0f, cz = 0f;
+            string resolvedZoneId = req.ZoneId ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(req.ZoneId))
+            {
+                var z = _world.Map.Topology.FindZoneById(req.ZoneId);
+                if (z?.CenterXZ != null && z.CenterXZ.Length >= 2)
+                {
+                    cx = z.CenterXZ[0];
+                    cz = z.CenterXZ[1];
+                }
+            }
+
+            float radius = Math.Max(10f, req.RadiusMeters);
+            float r2 = radius * radius;
+            var obs = _seat.CaptureObservation(); // Strictly Fog-filtered!
+            var inLens = new List<ObservedEntity>();
+
+            for (int i = 0; i < obs.VisibleEntities.Count; i++)
+            {
+                var e = obs.VisibleEntities[i];
+                if (!string.IsNullOrWhiteSpace(req.Sector) && string.IsNullOrWhiteSpace(req.ZoneId))
+                {
+                    string entSec = _world.Map.Topology.GetSectorCode(e.Position.X, e.Position.Z);
+                    if (string.Equals(entSec, req.Sector, StringComparison.OrdinalIgnoreCase))
+                    {
+                        inLens.Add(e);
+                    }
+                    continue;
+                }
+
+                float dx = e.Position.X - cx;
+                float dz = e.Position.Z - cz;
+                if (dx * dx + dz * dz <= r2)
+                {
+                    inLens.Add(e);
+                }
+            }
+
+            string sector = !string.IsNullOrWhiteSpace(req.Sector)
+                ? req.Sector
+                : _world.Map.Topology.GetSectorCode(cx, cz);
+
+            SendOutbound(TacticalPacketType.LENS_RESPONSE, new LensResponsePayload
+            {
+                Sector = sector,
+                ZoneId = resolvedZoneId,
+                CenterXZ = new[] { cx, cz },
+                CenterElevationMeters = _world.Map.Terrain.SampleHeight(cx, cz),
+                WaterZone = _world.Map.Terrain.ClassifyWaterZone(cx, cz).ToString(),
+                EntitiesInLens = inLens
+            });
+            LensResponsesSent++;
         }
 
         private void SendOutbound<TPayload>(TacticalPacketType type, TPayload payload)

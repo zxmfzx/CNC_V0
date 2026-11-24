@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CNC FxSpec",
+  "type": "object",
+  "required": ["schemaVersion", "id"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "id": { "type": "string" },
+    "extends": { "type": ["string", "null"] },
+    "kind": { "enum": ["ParticleBurst", "SplineRoadDecal", "GroundDecal", "Beam"] },
+    "materialId": { "type": ["string", "null"] },
+    "textureUri": { "type": ["string", "null"] },
+    "durationSec": { "type": "number" },
+    "burstCount": { "type": "integer" },
+    "temporarySurfaceTag": { "type": ["string", "null"] },
+    "temporarySurfaceRadiusMeters": { "type": "number" },
+    "temporarySurfaceDurationSec": { "type": "number" }
+  }
+}

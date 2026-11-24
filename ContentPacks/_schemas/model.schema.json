@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CNC ModelSpec",
+  "type": "object",
+  "required": ["schemaVersion", "id", "meshUri"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "id": { "type": "string" },
+    "extends": { "type": ["string", "null"] },
+    "category": { "enum": ["Unit", "Structure", "Prop", "Projectile"] },
+    "meshUri": { "type": "string" },
+    "transform": { "type": "object" },
+    "rendering": { "type": "object" },
+    "materialSlots": { "type": "object" },
+    "sockets": { "type": "object" },
+    "animations": { "type": "object" },
+    "conditionSwaps": { "type": "object" }
+  }
+}

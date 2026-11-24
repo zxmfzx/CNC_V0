@@ -10,9 +10,9 @@ namespace Cnc.Rendering
 {
     /// <summary>
     /// End-to-end runtime entry point for the &lt;30KB Battlefield.unity shell scene.
-    /// Assembles MapViewAssembler, StyleDirector, 20Hz SimulationWorld, EntityViewSync,
-    /// DataDrivenFxAndAudioSystem, RtsCameraController, HumanInputSeat, and &lt;50ms HotReloadBus
-    /// purely from external ContentPacks/.
+    /// Wires MapViewAssembler (chunks + water + roads + GPU instanced scatter), FogOfWarOverlay,
+    /// StyleDirector, 20Hz SimulationWorld, EntityViewSync, DataDrivenFxAndAudioSystem,
+    /// RtsCameraController, HumanInputSeat, and full ContentDatabase HotReloadBus.
     /// </summary>
     public sealed class BattlefieldBootstrap : MonoBehaviour
     {
@@ -30,6 +30,7 @@ namespace Cnc.Rendering
         private DataDrivenFxAndAudioSystem _fxAudio;
         private SimulationWorld _world;
         private EntityViewSync _viewSync;
+        private FogOfWarOverlay _fogOverlay;
         private RtsCameraController _cameraController;
         private HumanInputSeat _humanInput;
         private HotReloadBus _hotReload;
@@ -92,7 +93,6 @@ namespace Cnc.Rendering
             _humanSeat = _world.RegisterSeat(seatId: 1, factionId: "faction_allies", houseColorSlot: 1, isHuman: true, startingFunds: 5000);
             _aiSeat = _world.RegisterSeat(seatId: 2, factionId: "faction_soviet", houseColorSlot: 2, isHuman: false, startingFunds: 5000);
 
-            // Spawn starting forces defined in map.json gameplayAnchors.
             Vector3 initialCamFocus = Vector3.zero;
             var spawns = _map.Spec.GameplayAnchors?.SpawnPoints;
             if (spawns != null)
@@ -107,6 +107,7 @@ namespace Cnc.Rendering
                     _world.SpawnEntity(defId, seatOwner, new Float3(px, 0f, pz), sp.YawDeg);
                     if (seatOwner == 1)
                     {
+                        _world.SpawnEntity("unit_allied_mcv", 1, new Float3(px + 8f, 0f, pz), sp.YawDeg);
                         initialCamFocus = new Vector3(px, 0f, pz);
                     }
                 }
@@ -114,14 +115,24 @@ namespace Cnc.Rendering
 
             _viewSync = new EntityViewSync(_world, _assets, _materials, _fxAudio, transform, _matchScope);
 
+            if (enforceLocalFogOfWar && _humanSeat != null)
+            {
+                _fogOverlay = new FogOfWarOverlay(_humanSeat.FogState, _map.Terrain, _matchScope);
+            }
+            else
+            {
+                FogOfWarOverlay.DisableGlobalFogOfWar();
+            }
+
             var camGo = new GameObject("Battlefield_RtsCamera");
             camGo.transform.SetParent(transform, false);
             _matchScope.Track(camGo, UnityObjectReleaser.Release);
             _cameraController = camGo.AddComponent<RtsCameraController>();
             _cameraController.Initialize(_db.GlobalRules.CameraControls, _map.Terrain, initialCamFocus);
+            MapView.ScatterInstancer?.SetCullCamera(_cameraController.Camera);
 
             _humanInput = gameObject.GetComponent<HumanInputSeat>() ?? gameObject.AddComponent<HumanInputSeat>();
-            _humanInput.Bind(_world, _humanSeat, _cameraController.Camera);
+            _humanInput.Bind(_world, _humanSeat, _cameraController.Camera, _matchScope);
 
             _hotReload = new HotReloadBus(packsRoot, debounceMs: 20);
             _hotReload.Start();
@@ -129,7 +140,7 @@ namespace Cnc.Rendering
 
             _isReady = true;
             OnMatchBooted?.Invoke(_world, _aiSeat);
-            Debug.Log($"[CNC-BATTLEFIELD] Booted map '{mapId}' ({MapView.TerrainChunkCount} chunks, {MapView.RoadRibbonCount} roads, {_world.Entities.Count} entities).");
+            Debug.Log($"[CNC-BATTLEFIELD] Booted map '{mapId}' ({MapView.TerrainChunkCount} chunks, {MapView.RoadRibbonCount} roads, {MapView.ScatteredInstanceCount} instanced props, {_world.Entities.Count} entities).");
         }
 
         private void Update()
@@ -147,6 +158,8 @@ namespace Cnc.Rendering
                 _viewSync.ConsumeSimEvents();
                 OnAfterSimTick?.Invoke();
             }
+
+            _fogOverlay?.SyncIfDirty();
 
             float alpha = _simAccumulator / fixedStep;
             HashSet<int> visibleFilter = null;
@@ -167,6 +180,8 @@ namespace Cnc.Rendering
         {
             _packFs.Rescan(_diagnostics);
             _db = ContentDatabase.Load(_packFs, _diagnostics);
+            _world.ReloadDatabase(_db);
+
             if (_styleDirector?.ActiveStyle != null && _db.Styles.TryGetById(_styleDirector.ActiveStyle.Id, out var refreshedStyle))
             {
                 _styleDirector.ApplyStyleImmediate(refreshedStyle);

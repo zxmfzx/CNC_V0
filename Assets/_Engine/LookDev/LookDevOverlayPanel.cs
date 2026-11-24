@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using System.IO;
 using Cnc.AgentBridge;
 using Cnc.Core;
+using Cnc.Rendering;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Cnc.LookDev
 {
@@ -42,7 +44,7 @@ namespace Cnc.LookDev
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F1))
+            if (CncInputReader.WasKeyPressed(Key.F1))
             {
                 _visible = !_visible;
             }

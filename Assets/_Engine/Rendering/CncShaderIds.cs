@@ -19,6 +19,9 @@ namespace Cnc.Rendering
         public static readonly int GlobalFogColor = Shader.PropertyToID("_CncFogColor");
         public static readonly int GlobalCloudShadowParams = Shader.PropertyToID("_CncCloudShadowParams");
         public static readonly int GlobalCloudShadowMap = Shader.PropertyToID("_CncCloudShadowMap");
+        public static readonly int GlobalFogOfWarWorldRect = Shader.PropertyToID("_CncFogOfWarWorldRect");
+        public static readonly int GlobalFogOfWarParams = Shader.PropertyToID("_CncFogOfWarParams");
+        public static readonly int GlobalFogOfWarTex = Shader.PropertyToID("_CncFogOfWarTex");
 
         // Unit / Prop / Decal Properties
         public static readonly int BaseMap = Shader.PropertyToID("_BaseMap");

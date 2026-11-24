@@ -7,6 +7,7 @@ using Cnc.MapData;
 using Cnc.Rendering;
 using Cnc.Simulation;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
 
 namespace Cnc.LookDev
@@ -67,6 +68,7 @@ namespace Cnc.LookDev
             _styleDirector = new StyleDirector(transform, _assets, _sessionScope);
 
             SetupCamera();
+            FogOfWarOverlay.DisableGlobalFogOfWar();
             await ApplyStyleByIdAsync(defaultStyleId);
             await BuildCalibrationArenaAsync();
 
@@ -155,25 +157,26 @@ namespace Cnc.LookDev
         private void UpdateOrbitCamera()
         {
             if (_mainCamera == null) return;
-            if (Input.GetMouseButton(1))
+            if (CncInputReader.RightMouseHeld)
             {
-                _camYaw += Input.GetAxis("Mouse X") * 3.5f;
-                _camPitch = Mathf.Clamp(_camPitch - Input.GetAxis("Mouse Y") * 2.5f, 15f, 80f);
+                var delta = CncInputReader.MouseDelta;
+                _camYaw += delta.x * 0.25f;
+                _camPitch = Mathf.Clamp(_camPitch - delta.y * 0.20f, 15f, 80f);
             }
 
-            float scroll = Input.GetAxis("Mouse ScrollWheel");
+            float scroll = CncInputReader.ScrollY;
             if (Mathf.Abs(scroll) > 0.001f)
             {
-                _camDistance = Mathf.Clamp(_camDistance - scroll * 24f, 10f, 110f);
+                _camDistance = Mathf.Clamp(_camDistance - scroll * 6f, 10f, 110f);
             }
 
             float moveSpeed = 18f * Time.deltaTime;
             Vector3 fwd = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.forward;
             Vector3 right = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.right;
-            if (Input.GetKey(KeyCode.W)) _camTarget += fwd * moveSpeed;
-            if (Input.GetKey(KeyCode.S)) _camTarget -= fwd * moveSpeed;
-            if (Input.GetKey(KeyCode.D)) _camTarget += right * moveSpeed;
-            if (Input.GetKey(KeyCode.A)) _camTarget -= right * moveSpeed;
+            if (CncInputReader.IsKeyHeld(Key.W)) _camTarget += fwd * moveSpeed;
+            if (CncInputReader.IsKeyHeld(Key.S)) _camTarget -= fwd * moveSpeed;
+            if (CncInputReader.IsKeyHeld(Key.D)) _camTarget += right * moveSpeed;
+            if (CncInputReader.IsKeyHeld(Key.A)) _camTarget -= right * moveSpeed;
 
             ApplyCameraTransform();
         }

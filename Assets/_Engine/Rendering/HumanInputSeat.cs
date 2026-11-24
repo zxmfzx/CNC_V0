@@ -1,63 +1,182 @@
-using System;
 using System.Collections.Generic;
 using Cnc.Core;
 using Cnc.Simulation;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// Human player mouse/keyboard &amp; HUD adapter wired strictly into the symmetric IPlayerSeat contract.
-    /// Translates box selection, click-to-move, attack-move, and production hotkeys into the exact
-    /// same SeatCommand objects used by AI commanders.
+    /// Human player seat adapter powered by Unity.InputSystem and wired strictly into IPlayerSeat.
+    /// Provides box/click selection, overhead HP bars &amp; selection brackets, MCV deployment (Key G),
+    /// unit production (Key 1 / Key 2), and interactive green/red 3D building placement ghost (Key B).
     /// </summary>
     public sealed class HumanInputSeat : MonoBehaviour
     {
         private SimulationWorld _world;
         private IPlayerSeat _seat;
         private Camera _camera;
+        private DisposableScope _scope;
 
         private readonly List<int> _selectedIds = new List<int>();
+        private readonly HashSet<int> _selectedLookup = new HashSet<int>();
         private bool _isDragging;
         private Vector2 _dragStartScreen;
         private Vector2 _dragCurrentScreen;
         private int _cmdCounter;
-        private string _lastAckStatus = "LMB/Drag: Select | RMB: Move/Attack | Key 1: Produce Tank";
+
+        // Interactive Building Placement Ghost
+        private string _activeBuildStructureId;
+        private GameObject _placementGhost;
+        private Material _ghostMaterial;
+        private bool _ghostIsValid;
+        private Float3 _ghostSnappedPos;
+
+        private Texture2D _whitePixel;
+        private string _lastAckStatus = "LMB/Drag: Select | RMB: Move/Attack | G: Deploy MCV | B: Build Refinery | 1: Tank | 2: Harvester";
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
 
-        public void Bind(SimulationWorld world, IPlayerSeat seat, Camera cam)
+        public void Bind(SimulationWorld world, IPlayerSeat seat, Camera cam, DisposableScope scope)
         {
             _world = world;
             _seat = seat;
             _camera = cam;
+            _scope = scope;
+
+            if (_whitePixel == null && _scope != null)
+            {
+                _whitePixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                _whitePixel.SetPixel(0, 0, Color.white);
+                _whitePixel.Apply(false, true);
+                _scope.Track(_whitePixel, UnityObjectReleaser.Release);
+
+                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
+                _ghostMaterial = new Material(shader) { name = "CNC_BuildPlacementGhostMat" };
+                _scope.Track(_ghostMaterial, UnityObjectReleaser.Release);
+            }
         }
 
         private void Update()
         {
             if (_world == null || _seat == null || _camera == null) return;
 
+            if (!string.IsNullOrEmpty(_activeBuildStructureId))
+            {
+                UpdatePlacementGhostMode();
+                return;
+            }
+
             HandleSelectionInput();
             HandleOrderInput();
             HandleHotkeys();
         }
 
+        private void UpdatePlacementGhostMode()
+        {
+            if (CncInputReader.WasKeyPressed(Key.Escape) || CncInputReader.RightMouseDown)
+            {
+                CancelPlacementGhost();
+                _lastAckStatus = "Placement cancelled.";
+                return;
+            }
+
+            EnsureGhostObject();
+
+            var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
+            if (Physics.Raycast(ray, out var hit, 1200f))
+            {
+                var cell = _world.Map.Terrain.WorldToCell(hit.point.x, hit.point.z);
+                var snapped = _world.Map.Terrain.CellToWorld(cell.X, cell.Y);
+                float groundY = _world.Map.Terrain.SampleHeight(snapped.X, snapped.Y);
+                _ghostSnappedPos = new Float3(snapped.X, groundY, snapped.Y);
+
+                _placementGhost.transform.position = new Vector3(_ghostSnappedPos.X, _ghostSnappedPos.Y + 0.5f, _ghostSnappedPos.Z);
+
+                var checkCmd = new SeatCommand
+                {
+                    CommandId = "ghost_validate",
+                    SeatId = _seat.SeatId,
+                    Kind = SeatCommandKind.PlaceStructure,
+                    DefId = _activeBuildStructureId,
+                    TargetPosition = _ghostSnappedPos
+                };
+                var validation = _seat.ValidateCommand(checkCmd);
+                _ghostIsValid = validation.Code == CommandResultCode.Ok;
+                _ghostMaterial.color = _ghostIsValid
+                    ? new Color(0.15f, 0.95f, 0.35f, 0.65f)
+                    : new Color(0.95f, 0.20f, 0.20f, 0.65f);
+
+                if (CncInputReader.LeftMouseDown)
+                {
+                    var ack = _seat.SubmitCommand(new SeatCommand
+                    {
+                        CommandId = $"h_{++_cmdCounter}",
+                        SeatId = _seat.SeatId,
+                        Kind = SeatCommandKind.PlaceStructure,
+                        DefId = _activeBuildStructureId,
+                        TargetPosition = _ghostSnappedPos
+                    });
+                    _lastAckStatus = $"[{ack.Code}] Place {_activeBuildStructureId} -> {ack.Message}";
+                    if (ack.Code == CommandResultCode.Ok)
+                    {
+                        CancelPlacementGhost();
+                    }
+                }
+            }
+        }
+
+        private void EnsureGhostObject()
+        {
+            if (_placementGhost != null) return;
+            _placementGhost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _placementGhost.name = "CNC_BuildFootprintGhost";
+            if (_placementGhost.TryGetComponent<Collider>(out var col))
+            {
+                UnityObjectReleaser.Release(col);
+            }
+            if (_placementGhost.TryGetComponent<Renderer>(out var rend))
+            {
+                rend.sharedMaterial = _ghostMaterial;
+            }
+
+            float cellSize = _world.Map.Spec.Bounds?.CellSizeMeters ?? 4f;
+            int fw = 3, fh = 3;
+            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var spec) &&
+                spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2)
+            {
+                fw = spec.BuildingGridSize[0];
+                fh = spec.BuildingGridSize[1];
+            }
+            _placementGhost.transform.localScale = new Vector3(fw * cellSize * 0.95f, 1.0f, fh * cellSize * 0.95f);
+        }
+
+        private void CancelPlacementGhost()
+        {
+            _activeBuildStructureId = null;
+            if (_placementGhost != null)
+            {
+                UnityObjectReleaser.Release(_placementGhost);
+                _placementGhost = null;
+            }
+        }
+
         private void HandleSelectionInput()
         {
-            if (Input.GetMouseButtonDown(0))
+            if (CncInputReader.LeftMouseDown)
             {
                 _isDragging = true;
-                _dragStartScreen = Input.mousePosition;
+                _dragStartScreen = CncInputReader.MousePosition;
                 _dragCurrentScreen = _dragStartScreen;
             }
-            else if (Input.GetMouseButton(0) && _isDragging)
+            else if (CncInputReader.LeftMouseHeld && _isDragging)
             {
-                _dragCurrentScreen = Input.mousePosition;
+                _dragCurrentScreen = CncInputReader.MousePosition;
             }
-            else if (Input.GetMouseButtonUp(0) && _isDragging)
+            else if (CncInputReader.LeftMouseUp && _isDragging)
             {
                 _isDragging = false;
-                _dragCurrentScreen = Input.mousePosition;
+                _dragCurrentScreen = CncInputReader.MousePosition;
                 PerformSelection(_dragStartScreen, _dragCurrentScreen);
             }
         }
@@ -65,6 +184,7 @@ namespace Cnc.Rendering
         private void PerformSelection(Vector2 startScreen, Vector2 endScreen)
         {
             _selectedIds.Clear();
+            _selectedLookup.Clear();
             bool isBox = Vector2.Distance(startScreen, endScreen) > 8f;
             float minX = Mathf.Min(startScreen.x, endScreen.x);
             float maxX = Mathf.Max(startScreen.x, endScreen.x);
@@ -88,6 +208,7 @@ namespace Cnc.Rendering
                     if (sp.x >= minX && sp.x <= maxX && sp.y >= minY && sp.y <= maxY)
                     {
                         _selectedIds.Add(e.EntityId);
+                        _selectedLookup.Add(e.EntityId);
                     }
                 }
                 else
@@ -104,17 +225,17 @@ namespace Cnc.Rendering
             if (!isBox && bestSingleId > 0)
             {
                 _selectedIds.Add(bestSingleId);
+                _selectedLookup.Add(bestSingleId);
             }
         }
 
         private void HandleOrderInput()
         {
-            if (!Input.GetMouseButtonDown(1) || _selectedIds.Count == 0) return;
+            if (!CncInputReader.RightMouseDown || _selectedIds.Count == 0) return;
 
-            var ray = _camera.ScreenPointToRay(Input.mousePosition);
-            if (!Physics.Raycast(ray, out var hit, 1000f)) return;
+            var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
+            if (!Physics.Raycast(ray, out var hit, 1200f)) return;
 
-            // Check if clicking near a visible enemy entity -> AttackTarget
             int clickedEnemyId = FindEnemyNearPoint(hit.point, 4.5f);
             SeatCommand cmd;
             if (clickedEnemyId > 0)
@@ -130,7 +251,7 @@ namespace Cnc.Rendering
             }
             else
             {
-                bool attackMove = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                bool attackMove = CncInputReader.IsShiftHeld;
                 cmd = new SeatCommand
                 {
                     CommandId = $"h_{++_cmdCounter}",
@@ -147,7 +268,7 @@ namespace Cnc.Rendering
 
         private void HandleHotkeys()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1))
+            if (CncInputReader.WasKeyPressed(Key.Digit1))
             {
                 var ack = _seat.SubmitCommand(new SeatCommand
                 {
@@ -157,6 +278,33 @@ namespace Cnc.Rendering
                     DefId = "unit_allied_guardian_tank"
                 });
                 _lastAckStatus = $"[{ack.Code}] Produce Guardian Tank -> {ack.Message}";
+            }
+            else if (CncInputReader.WasKeyPressed(Key.Digit2))
+            {
+                var ack = _seat.SubmitCommand(new SeatCommand
+                {
+                    CommandId = $"h_{++_cmdCounter}",
+                    SeatId = _seat.SeatId,
+                    Kind = SeatCommandKind.ProduceEntity,
+                    DefId = "unit_allied_harvester"
+                });
+                _lastAckStatus = $"[{ack.Code}] Produce Harvester -> {ack.Message}";
+            }
+            else if (CncInputReader.WasKeyPressed(Key.G) && _selectedIds.Count > 0)
+            {
+                var ack = _seat.SubmitCommand(new SeatCommand
+                {
+                    CommandId = $"h_{++_cmdCounter}",
+                    SeatId = _seat.SeatId,
+                    Kind = SeatCommandKind.Deploy,
+                    EntityIds = new List<int>(_selectedIds)
+                });
+                _lastAckStatus = $"[{ack.Code}] Deploy Selected -> {ack.Message}";
+            }
+            else if (CncInputReader.WasKeyPressed(Key.B))
+            {
+                _activeBuildStructureId = "struct_allied_refinery";
+                _lastAckStatus = "Build Mode: Allied Ore Refinery (LMB Place, RMB/Esc Cancel)";
             }
         }
 
@@ -181,8 +329,39 @@ namespace Cnc.Rendering
 
         private void OnGUI()
         {
-            if (_world == null || _seat == null) return;
+            if (_world == null || _seat == null || _camera == null) return;
 
+            var obs = _seat.CaptureObservation();
+
+            // 1. Overhead HP bars & Selection brackets
+            for (int i = 0; i < obs.VisibleEntities.Count; i++)
+            {
+                var e = obs.VisibleEntities[i];
+                bool isSelected = _selectedLookup.Contains(e.EntityId);
+                bool isDamaged = e.Hp < e.MaxHp - 0.1f;
+                if (!isSelected && !isDamaged) continue;
+
+                Vector3 sp = _camera.WorldToScreenPoint(new Vector3(e.Position.X, e.Position.Y + 3.2f, e.Position.Z));
+                if (sp.z <= 0f) continue;
+
+                float guiX = sp.x;
+                float guiY = Screen.height - sp.y;
+                float barW = e.IsStructure ? 68f : 44f;
+                float hpRatio = e.MaxHp > 0f ? Mathf.Clamp01(e.Hp / e.MaxHp) : 0f;
+
+                DrawRect(new Rect(guiX - barW * 0.5f - 1f, guiY - 1f, barW + 2f, 7f), new Color(0f, 0f, 0f, 0.8f));
+                Color hpCol = e.OwnerSeatId == _seat.SeatId
+                    ? Color.Lerp(Color.red, new Color(0.2f, 0.95f, 0.35f), hpRatio)
+                    : new Color(0.95f, 0.25f, 0.25f);
+                DrawRect(new Rect(guiX - barW * 0.5f, guiY, barW * hpRatio, 5f), hpCol);
+
+                if (isSelected)
+                {
+                    DrawRect(new Rect(guiX - barW * 0.5f, guiY + 8f, barW, 2f), new Color(0.35f, 0.85f, 1f, 0.95f));
+                }
+            }
+
+            // 2. Box-select marquee
             if (_isDragging && Vector2.Distance(_dragStartScreen, _dragCurrentScreen) > 8f)
             {
                 float x = Mathf.Min(_dragStartScreen.x, _dragCurrentScreen.x);
@@ -192,11 +371,20 @@ namespace Cnc.Rendering
                 GUI.Box(new Rect(x, y, w, h), string.Empty);
             }
 
-            var obs = _seat.CaptureObservation();
-            GUILayout.BeginArea(new Rect(14, 14, 520, 74), GUI.skin.box);
-            GUILayout.Label($"Seat {_seat.SeatId} ({_seat.FactionId}) | Funds: {obs.Economy.Funds} | Power: {obs.Economy.PowerProduced}/{obs.Economy.PowerConsumed} | Tick: {_world.WorldTick} | Selected: {_selectedIds.Count}");
+            // 3. Compact tactical HUD bar
+            GUILayout.BeginArea(new Rect(14, 14, 660, 76), GUI.skin.box);
+            GUILayout.Label($"Seat {_seat.SeatId} ({_seat.FactionId}) | Funds: {obs.Economy.Funds} | Power: {obs.Economy.PowerProduced}/{obs.Economy.PowerConsumed} | Harvesters: {obs.Economy.HarvesterCount} | Tick: {_world.WorldTick} | Selected: {_selectedIds.Count}");
             GUILayout.Label(_lastAckStatus);
             GUILayout.EndArea();
+        }
+
+        private void DrawRect(Rect rect, Color color)
+        {
+            if (_whitePixel == null) return;
+            Color prev = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, _whitePixel);
+            GUI.color = prev;
         }
     }
 }

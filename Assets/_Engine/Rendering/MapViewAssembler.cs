@@ -12,16 +12,27 @@ namespace Cnc.Rendering
         public GameObject Root { get; }
         public int TerrainChunkCount { get; }
         public int RoadRibbonCount { get; }
+        public int ScatteredInstanceCount { get; }
         public Material TerrainMaterial { get; }
         public Material WaterMaterial { get; }
+        public ScatterPoolInstancer ScatterInstancer { get; }
 
-        public AssembledMapView(GameObject root, int chunkCount, int roadCount, Material terrainMat, Material waterMat)
+        public AssembledMapView(
+            GameObject root,
+            int chunkCount,
+            int roadCount,
+            int scatterCount,
+            Material terrainMat,
+            Material waterMat,
+            ScatterPoolInstancer scatterInstancer)
         {
             Root = root;
             TerrainChunkCount = chunkCount;
             RoadRibbonCount = roadCount;
+            ScatteredInstanceCount = scatterCount;
             TerrainMaterial = terrainMat;
             WaterMaterial = waterMat;
+            ScatterInstancer = scatterInstancer;
         }
     }
 
@@ -128,7 +139,12 @@ namespace Cnc.Rendering
                 }
             }
 
-            return new AssembledMapView(root, chunkCount, roadCount, terrainMat, waterMat);
+            // 5. GPU-instanced biome scatter pools (trees / rocks / boulders)
+            var scatterInstancer = root.AddComponent<ScatterPoolInstancer>();
+            await scatterInstancer.BuildFromBiomeAsync(biome, map, db, assets, materials, scope);
+
+            return new AssembledMapView(
+                root, chunkCount, roadCount, scatterInstancer.TotalInstanceCount, terrainMat, waterMat, scatterInstancer);
         }
 
         private static int BuildTerrainChunks(LoadedMapPackage map, Material terrainMat, Transform parent, DisposableScope scope)

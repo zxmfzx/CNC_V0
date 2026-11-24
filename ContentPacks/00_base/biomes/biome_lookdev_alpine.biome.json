@@ -27,5 +27,16 @@
     "shoreWetHeightMeters": 1.2
   },
   "ambientFxIds": [],
-  "scatterPools": []
+  "scatterPools": [
+    {
+      "id": "alpine_boulders",
+      "modelIds": [],
+      "allowedChannels": ["R", "G"],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 2.5,
+      "densityPer100Sqm": 0.28,
+      "scaleRange": [0.7, 1.4],
+      "alignToSlope": 0.25
+    }
+  ]
 }

@@ -8,7 +8,8 @@ namespace Cnc.Rendering
 {
     /// <summary>
     /// Stateless visual synchronizer bridging 20Hz SimulationWorld entities &amp; ballistic projectiles
-    /// to interpolated 60-240 FPS Unity GameObjects while obeying the local player's Fog of War.
+    /// to interpolated 60-240 FPS Unity GameObjects, driving UnitRigDriver (turret bones + animations)
+    /// and real .glb falling wreck models while obeying Fog of War.
     /// </summary>
     public sealed class EntityViewSync
     {
@@ -19,9 +20,11 @@ namespace Cnc.Rendering
         private readonly DisposableScope _scope;
         private readonly Transform _root;
 
-        private readonly Dictionary<int, GameObject> _entityViews = new Dictionary<int, GameObject>(128);
+        private readonly Dictionary<int, (GameObject Go, UnitRigDriver Rig)> _entityViews =
+            new Dictionary<int, (GameObject, UnitRigDriver)>(128);
         private readonly HashSet<int> _pendingSpawns = new HashSet<int>();
         private readonly Dictionary<int, GameObject> _projectileViews = new Dictionary<int, GameObject>(64);
+        private readonly HashSet<int> _pendingWreckProjectiles = new HashSet<int>();
         private readonly Material _projectileFallbackMat;
 
         public int ActiveEntityViewCount => _entityViews.Count;
@@ -65,7 +68,7 @@ namespace Cnc.Rendering
                 {
                     _ = _fxAudio?.PlayAudioAsync("sfx_cannon_fire", pos);
                 }
-                else if (ev.Kind == SimEventKind.EntityDestroyed)
+                else if (ev.Kind == SimEventKind.EntityDestroyed || ev.Kind == SimEventKind.EntityCrushed)
                 {
                     _fxAudio?.TriggerFx("fx_cannon_explosion", pos);
                 }
@@ -77,7 +80,6 @@ namespace Cnc.Rendering
             float t = Mathf.Clamp01(alpha01);
             var aliveSet = new HashSet<int>();
 
-            // 1. Sync entities
             var entities = _world.Entities;
             for (int i = 0; i < entities.Count; i++)
             {
@@ -85,7 +87,7 @@ namespace Cnc.Rendering
                 if (!e.IsAlive) continue;
                 aliveSet.Add(e.EntityId);
 
-                if (!_entityViews.TryGetValue(e.EntityId, out var view))
+                if (!_entityViews.TryGetValue(e.EntityId, out var entry))
                 {
                     if (_pendingSpawns.Add(e.EntityId))
                     {
@@ -95,25 +97,32 @@ namespace Cnc.Rendering
                 }
 
                 bool visible = visibleEntityIdsFilter == null || visibleEntityIdsFilter.Contains(e.EntityId);
-                if (view.activeSelf != visible) view.SetActive(visible);
+                if (entry.Go.activeSelf != visible) entry.Go.SetActive(visible);
                 if (!visible) continue;
 
                 var prev = new Vector3(e.PrevPosition.X, e.PrevPosition.Y, e.PrevPosition.Z);
                 var cur = new Vector3(e.Position.X, e.Position.Y, e.Position.Z);
-                view.transform.position = Vector3.Lerp(prev, cur, t);
-                view.transform.rotation = Quaternion.Slerp(
-                    Quaternion.Euler(0f, e.PrevYawDeg, 0f),
-                    Quaternion.Euler(0f, e.YawDeg, 0f),
-                    t);
+                entry.Go.transform.position = Vector3.Lerp(prev, cur, t);
+
+                float bodyYaw = Mathf.LerpAngle(e.PrevYawDeg, e.YawDeg, t);
+                entry.Go.transform.rotation = Quaternion.Euler(0f, bodyYaw, 0f);
+
+                if (entry.Rig != null)
+                {
+                    float turretYaw = Mathf.LerpAngle(e.PrevTurretYawDeg, e.TurretYawDeg, t);
+                    bool moving = e.Velocity.LengthSquared > 0.04f;
+                    bool recentlyFired = (_world.MatchTimeSec - e.LastFiredSec) < 0.35f;
+                    float hpRatio = e.MaxHp > 0f ? e.Hp / e.MaxHp : 1f;
+                    entry.Rig.ApplyVisualState(bodyYaw, turretYaw, moving, recentlyFired, hpRatio);
+                }
             }
 
-            // Destroy views for dead entities
             var deadIds = new List<int>();
             foreach (var kvp in _entityViews)
             {
                 if (!aliveSet.Contains(kvp.Key))
                 {
-                    UnityObjectReleaser.Release(kvp.Value);
+                    UnityObjectReleaser.Release(kvp.Value.Go);
                     deadIds.Add(kvp.Key);
                 }
             }
@@ -123,7 +132,7 @@ namespace Cnc.Rendering
                 _pendingSpawns.Remove(deadIds[i]);
             }
 
-            // 2. Sync unified projectiles (shells + falling aircraft wrecks)
+            // Sync unified projectiles (shells + real .glb falling wrecks!)
             var activeProjIds = new HashSet<int>();
             var projs = _world.Projectiles;
             for (int i = 0; i < projs.Count; i++)
@@ -134,13 +143,34 @@ namespace Cnc.Rendering
 
                 if (!_projectileViews.TryGetValue(p.ProjectileId, out var pView))
                 {
-                    pView = CreateProjectileView(p);
+                    if (!string.IsNullOrEmpty(p.VisualModelId) && _world.Database.Models.TryGetById(p.VisualModelId, out var wreckModel))
+                    {
+                        if (_pendingWreckProjectiles.Add(p.ProjectileId))
+                        {
+                            _ = SpawnWreckProjectileViewAsync(p, wreckModel);
+                        }
+                        continue;
+                    }
+
+                    pView = CreateShellTracerView(p);
                     _projectileViews[p.ProjectileId] = pView;
                 }
 
                 var prev = new Vector3(p.PrevPosition.X, p.PrevPosition.Y, p.PrevPosition.Z);
                 var cur = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
                 pView.transform.position = Vector3.Lerp(prev, cur, t);
+
+                Vector3 vel = new Vector3(p.Velocity.X, p.Velocity.Y, p.Velocity.Z);
+                if (vel.sqrMagnitude > 0.01f)
+                {
+                    Quaternion align = Quaternion.LookRotation(vel.normalized, Vector3.up);
+                    if (!string.IsNullOrEmpty(p.VisualModelId))
+                    {
+                        // Tumble roll for falling aircraft/turret debris!
+                        align *= Quaternion.Euler(0f, 0f, p.AgeSec * 220f);
+                    }
+                    pView.transform.rotation = align;
+                }
             }
 
             var deadProjIds = new List<int>();
@@ -155,6 +185,7 @@ namespace Cnc.Rendering
             for (int i = 0; i < deadProjIds.Count; i++)
             {
                 _projectileViews.Remove(deadProjIds[i]);
+                _pendingWreckProjectiles.Remove(deadProjIds[i]);
             }
         }
 
@@ -175,17 +206,35 @@ namespace Cnc.Rendering
 
             go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
             go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
-            _entityViews[entity.EntityId] = go;
+
+            var rig = go.AddComponent<UnitRigDriver>();
+            rig.Bind(modelSpec);
+            _entityViews[entity.EntityId] = (go, rig);
         }
 
-        private GameObject CreateProjectileView(SimProjectile p)
+        private async System.Threading.Tasks.Task SpawnWreckProjectileViewAsync(SimProjectile p, ModelSpec wreckModel)
+        {
+            int houseSlot = _world.TryGetSeat(p.OwnerSeatId, out var seat) ? seat.HouseColorSlot : 0;
+            var go = await _assets.InstantiateModelAsync(
+                wreckModel, _materials, houseSlot, _root, $"WreckProj_{p.ProjectileId}_{wreckModel.Id}");
+
+            if (!p.IsActive)
+            {
+                UnityObjectReleaser.Release(go);
+                _pendingWreckProjectiles.Remove(p.ProjectileId);
+                return;
+            }
+
+            go.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+            _projectileViews[p.ProjectileId] = go;
+        }
+
+        private GameObject CreateShellTracerView(SimProjectile p)
         {
             var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sphere.name = $"Projectile_{p.ProjectileId}";
+            sphere.name = $"Shell_{p.ProjectileId}";
             sphere.transform.SetParent(_root, false);
-            sphere.transform.localScale = string.IsNullOrEmpty(p.VisualModelId)
-                ? new Vector3(0.45f, 0.45f, 0.9f)
-                : new Vector3(1.8f, 1.2f, 2.2f);
+            sphere.transform.localScale = new Vector3(0.42f, 0.42f, 0.95f);
 
             if (sphere.TryGetComponent<Collider>(out var col))
             {

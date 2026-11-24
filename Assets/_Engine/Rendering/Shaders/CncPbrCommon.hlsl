@@ -15,6 +15,9 @@ float4 _CncFogParams;           // x: fogStart, y: fogEnd, z: heightFalloff, w: 
 float4 _CncFogColor;            // rgb: fog color
 float4 _CncCloudShadowParams;   // x: invScale, y: strength, z: velX, w: velZ
 TEXTURE2D(_CncCloudShadowMap);
+float4 _CncFogOfWarWorldRect;   // x: minX, y: minZ, z: invWidth, w: invHeight
+float4 _CncFogOfWarParams;      // x: enabled (0/1), y: shroudBrightness, z: exploredBrightness, w: unused
+TEXTURE2D(_CncFogOfWarTex);
 
 inline half CncLuminance(half3 color)
 {
@@ -53,6 +56,19 @@ inline half CncSampleCloudShadow(float3 worldPos)
 
 inline half3 CncApplyHeightDistanceFog(half3 color, float3 worldPos)
 {
+    if (_CncFogOfWarParams.x > 0.5)
+    {
+        float2 fowUv = saturate((worldPos.xz - _CncFogOfWarWorldRect.xy) * _CncFogOfWarWorldRect.zw);
+        half vis = SAMPLE_TEXTURE2D(_CncFogOfWarTex, sampler_CncLinearClamp, fowUv).r;
+        // vis == 0.0 -> Unexplored shroud, vis == 0.5 -> Explored dim shadow, vis == 1.0 -> Visible
+        half shroudMul = (half)_CncFogOfWarParams.y;
+        half exploredMul = (half)_CncFogOfWarParams.z;
+        half fowFactor = vis < 0.5h
+            ? lerp(shroudMul, exploredMul, vis * 2.0h)
+            : lerp(exploredMul, 1.0h, (vis - 0.5h) * 2.0h);
+        color *= fowFactor;
+    }
+
     if (_CncFogParams.w <= 0.5)
     {
         return color;
