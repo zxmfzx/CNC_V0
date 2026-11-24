@@ -24,7 +24,7 @@
     "sliceBorderPx": 14,
     "moduleGapPx": 6.0,
     "showCardFooterOverlay": false,
-    "radarToGridOverlapPx": 4.0,
+    "radarToGridOverlapPx": 6.0,
     "connectorHeightPx": 26.0,
     "auxBarWidthPx": 352.0,
     "auxBarHeightPx": 54.0

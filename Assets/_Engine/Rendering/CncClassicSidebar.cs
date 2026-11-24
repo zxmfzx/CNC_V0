@@ -347,9 +347,8 @@ namespace Cnc.Rendering
                 bool gridOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
                 if (gridOpen)
                 {
-                    float connY = 380f - _radarToGridOverlapPx;
-                    float gridY = connY + _connectorHeightPx - _radarToGridOverlapPx;
-                    CncInputReader.RegisterUiBlockingRect("CncSidebarGrid", new Rect((vw - 268f) * s, connY * s, 268f * s, (gridY - connY + 434f) * s));
+                    float gridY = 380f - _radarToGridOverlapPx;
+                    CncInputReader.RegisterUiBlockingRect("CncSidebarGrid", new Rect((vw - 268f) * s, gridY * s, 268f * s, 434f * s));
                 }
                 else
                 {
@@ -617,27 +616,27 @@ namespace Cnc.Rendering
             }
 
             // =================================================================
-            // 2. SEAMLESS TAB CONNECTOR BRIDGE + 3x5 BUILD GRID CHASSIS
+            // 2. SEAMLESS 3x5 BUILD GRID CHASSIS + GOLDEN TAB CONNECTOR OVERLAY
             // =================================================================
             var activeList = _tabEntities[(int)_activeTab];
             if (_catalogExpanded && activeList != null && activeList.Count > 0)
             {
-                float connY = rad.yMax - _radarToGridOverlapPx;
-                Rect connRect = new Rect(vw - 268f, connY, 268f, _connectorHeightPx);
+                float gridY = rad.yMax - _radarToGridOverlapPx;
+                Rect grid = new Rect(vw - 268f, gridY, 268f, 434f);
+                if (gridFrame != null)
+                {
+                    GUI.DrawTexture(grid, gridFrame, ScaleMode.StretchToFill);
+                }
+
+                // Golden tab connector wraps directly over the 6-tab row and seals into the Build Grid top edge!
                 int tabIdx = (int)_activeTab;
                 Texture2D connTex = (texSpec.TabConnectorUris != null && tabIdx >= 0 && tabIdx < texSpec.TabConnectorUris.Count)
                     ? TryGetUiTexture(texSpec.TabConnectorUris[tabIdx])
                     : null;
                 if (connTex != null)
                 {
-                    GUI.DrawTexture(connRect, connTex, ScaleMode.StretchToFill);
-                }
-
-                float gridY = connTex != null ? (connRect.yMax - _radarToGridOverlapPx) : (rad.yMax - _radarToGridOverlapPx);
-                Rect grid = new Rect(vw - 268f, gridY, 268f, 434f);
-                if (gridFrame != null)
-                {
-                    GUI.DrawTexture(grid, gridFrame, ScaleMode.StretchToFill);
+                    Rect connOverlay = SubRect(rad, 0.280f, 0.868f, 0.692f, 0.132f);
+                    GUI.DrawTexture(connOverlay, connTex, ScaleMode.StretchToFill);
                 }
 
                 // Queue Header text inside top strip
