@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Cnc.Core;
 using Cnc.MapData;
 using Cnc.Simulation;
@@ -19,21 +20,22 @@ namespace Cnc.Rendering
     }
 
     /// <summary>
-    /// Classic Command &amp; Conquer / Red Alert Right-Hand Tactical Command Sidebar.
-    /// 100% data-driven from ContentDatabase.Entities + LoadedMapPackage + IPlayerSeat.
-    /// Contains:
-    ///   - Faction header, Funds readout, and classic vertical Power bar
-    ///   - Interactive live Radar / Minimap (terrain + Fog of War + blips + click-to-jump camera)
-    ///   - 6 classic CNC category tabs (Buildings, Defenses, Infantry, Vehicles, Aircraft, Naval)
-    ///   - 2-column build/production cards with live queue badges &amp; progress bars
-    ///   - Context-sensitive Selection &amp; Command Card (Attack-Move, Stop, Deploy/Pack/Ability F, Force-Attack)
+    /// Authentic RA3 / CNC 3-Module Right-Hand Command Sidebar (380x1080 reference geometry).
+    /// 100% data-driven from ContentDatabase + LoadedMapPackage + IPlayerSeat:
+    ///   - Module 1 (380x360): Header (Faction, Funds, Population, Menu), Dual-Track Power Gauge (28x274) + Square Radar (274x274)
+    ///   - Module 2 (380x440): 6 Category Tabs (48x48, click active tab to collapse) + 3x3 Build/Unit Cards (348x348)
+    ///   - Module 3 (380x280): Context-sensitive Selection Window (only visible &amp; input-blocking when entities are selected):
+    ///       Title + Count | Upper Row: 2x2 Status Slots (1-4) + Portrait/HP | Lower Row: 3 Big Square Skill Slots (Slot 0 = F)
+    ///   - Passive Hover Detail Tooltip floating left of the sidebar + Esc System Menu.
     /// </summary>
     public sealed class CncClassicSidebar : MonoBehaviour
     {
-        public const float ReferenceWidth = 340f;
+        public const float ReferenceWidth = 380f;
+        public const float ReferenceHeight = 1080f;
         private const int RadarResolution = 96;
 
-        private static readonly string[] TabLabels = { "Bld", "Def", "Inf", "Veh", "Air", "Nav" };
+        private static readonly string[] TabLabels = { "建筑", "防御", "步兵", "战车", "飞机", "海军" };
+        private static readonly string[] TabShortTags = { "BLD", "DEF", "INF", "VEH", "AIR", "NAV" };
 
         private BattlefieldBootstrap _boot;
         private SimulationWorld _world;
@@ -43,6 +45,7 @@ namespace Cnc.Rendering
         private DisposableScope _scope;
 
         private CncSidebarTab _activeTab = CncSidebarTab.Buildings;
+        private bool _catalogExpanded = true;
         private readonly List<EntitySpec>[] _tabEntities = new List<EntitySpec>[6];
         private Vector2 _catalogScroll;
 
@@ -55,16 +58,21 @@ namespace Cnc.Rendering
         private bool _radarDragging;
         private bool _escMenuOpen;
 
+        private string _hoverTitle;
+        private string _hoverBody;
+        private float _hoverY;
+
         private GUIStyle _headerStyle;
         private GUIStyle _fundsStyle;
-        private GUIStyle _smallLabelStyle;
+        private GUIStyle _smallStyle;
+        private GUIStyle _centerBoldStyle;
         private GUIStyle _cardTitleStyle;
         private GUIStyle _cardCostStyle;
-        private GUIStyle _feedbackStyle;
+        private GUIStyle _tooltipBodyStyle;
         private bool _stylesBuilt;
 
         private Color _factionAccent = new Color(0.22f, 0.56f, 0.96f, 1f);
-        private string _factionDisplayName = "Commander";
+        private string _factionDisplayName = "ALLIES";
 
         public void Bind(
             BattlefieldBootstrap boot,
@@ -107,14 +115,13 @@ namespace Cnc.Rendering
                 _tabEntities[i]?.Clear();
             }
 
-            // Resolve faction display name & accent color from ContentDatabase (zero hardcoding!)
             if (_world.Database.Factions.TryGetById(_seat.FactionId, out var faction))
             {
                 _factionDisplayName = string.IsNullOrWhiteSpace(faction.DisplayName) ? faction.Id : faction.DisplayName;
             }
             else
             {
-                _factionDisplayName = _seat.FactionId ?? "Commander";
+                _factionDisplayName = _seat.FactionId ?? "ALLIES";
             }
 
             var palette = _world.Database.HouseColors?.Slots;
@@ -139,12 +146,9 @@ namespace Cnc.Rendering
                 {
                     continue;
                 }
-
-                var tab = ClassifyTab(spec);
-                _tabEntities[(int)tab].Add(spec);
+                _tabEntities[(int)ClassifyTab(spec)].Add(spec);
             }
 
-            // Default to first non-empty tab
             if (_tabEntities[(int)_activeTab].Count == 0)
             {
                 for (int i = 0; i < _tabEntities.Length; i++)
@@ -178,19 +182,713 @@ namespace Cnc.Rendering
                 }
                 return CncSidebarTab.Buildings;
             }
-
-            if (string.Equals(cat, "Infantry", StringComparison.OrdinalIgnoreCase))
-                return CncSidebarTab.Infantry;
-
-            if (string.Equals(cat, "Aircraft", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(cat, "Infantry", StringComparison.OrdinalIgnoreCase)) return CncSidebarTab.Infantry;
+            if (string.Equals(cat, "Aircraft", StringComparison.OrdinalIgnoreCase) || string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
                 return CncSidebarTab.Aircraft;
-
-            if (string.Equals(cat, "Naval", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(cat, "Naval", StringComparison.OrdinalIgnoreCase) || string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase))
                 return CncSidebarTab.Naval;
-
             return CncSidebarTab.Vehicles;
+        }
+
+        private static float UiScale => Mathf.Max(0.6f, Screen.height / ReferenceHeight);
+
+        private Rect R(float panelX, float x, float y, float w, float h) => new Rect(panelX + x, y, w, h);
+
+        private void Update()
+        {
+            if (_world == null || _seat == null) return;
+
+            UpdateInputBlockingRects();
+
+            if (Time.unscaledTime >= _nextRadarRefreshTime)
+            {
+                _nextRadarRefreshTime = Time.unscaledTime + 0.16f;
+                RefreshRadarFrame();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_world == null || _seat == null) return;
+
+            if (CncInputReader.WasKeyPressed(Key.Escape))
+            {
+                bool consumedByOrder = _humanInput != null && _humanInput.WasEscapeConsumedThisFrame;
+                if (!consumedByOrder)
+                {
+                    _escMenuOpen = !_escMenuOpen;
+                }
+            }
+
+            if (_escMenuOpen)
+            {
+                CncInputReader.RegisterUiBlockingRect("CncEscMenu", new Rect(0f, 0f, Screen.width, Screen.height));
+            }
+            else
+            {
+                CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
+            }
+        }
+
+        private void UpdateInputBlockingRects()
+        {
+            float s = UiScale;
+            float vw = Screen.width / s;
+            float panelX = vw - ReferenceWidth;
+
+            bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
+            float mainH = catalogOpen ? 800f : 436f;
+            CncInputReader.RegisterUiBlockingRect("CncSidebarMain", new Rect(panelX * s, 0f, ReferenceWidth * s, mainH * s));
+
+            bool hasSelection = _humanInput != null && _humanInput.SelectedEntityIds.Count > 0;
+            if (hasSelection)
+            {
+                float selY = (Screen.height / s) - 280f;
+                CncInputReader.RegisterUiBlockingRect("CncSidebarSelection", new Rect(panelX * s, selY * s, ReferenceWidth * s, 280f * s));
+            }
+            else
+            {
+                CncInputReader.UnregisterUiBlockingRect("CncSidebarSelection");
+            }
+        }
+
+        private void OnDisable()
+        {
+            CncInputReader.UnregisterUiBlockingRect("CncSidebarMain");
+            CncInputReader.UnregisterUiBlockingRect("CncSidebarSelection");
+            CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
+            _escMenuOpen = false;
+        }
+
+        private void EnsureStyles()
+        {
+            if (_stylesBuilt) return;
+            _stylesBuilt = true;
+
+            _headerStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _headerStyle.normal.textColor = new Color(0.92f, 0.95f, 1f, 1f);
+
+            _fundsStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 21,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _fundsStyle.normal.textColor = new Color(1f, 0.86f, 0.30f, 1f);
+
+            _smallStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                alignment = TextAnchor.MiddleCenter
+            };
+            _smallStyle.normal.textColor = new Color(0.84f, 0.88f, 0.92f, 1f);
+
+            _centerBoldStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
+            };
+            _centerBoldStyle.normal.textColor = Color.white;
+
+            _cardTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft,
+                wordWrap = true
+            };
+            _cardTitleStyle.normal.textColor = Color.white;
+
+            _cardCostStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.LowerRight
+            };
+            _cardCostStyle.normal.textColor = new Color(1f, 0.84f, 0.28f, 1f);
+
+            _tooltipBodyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                wordWrap = true,
+                alignment = TextAnchor.UpperLeft
+            };
+            _tooltipBodyStyle.normal.textColor = new Color(0.86f, 0.90f, 0.94f, 1f);
+        }
+
+        private void OnGUI()
+        {
+            if (_world == null || _seat == null || _humanInput == null || _pixel == null) return;
+            EnsureStyles();
+
+            var obs = _humanInput.CachedObservation;
+            if (obs == null) return;
+
+            float s = UiScale;
+            float vw = Screen.width / s;
+            float vh = Screen.height / s;
+            float panelX = vw - ReferenceWidth;
+
+            var prevMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1f));
+
+            _hoverTitle = null;
+            _hoverBody = null;
+
+            // =========================================================
+            // MODULE 1: TOP RADAR & POWER HOUSING (380 x 360)
+            // =========================================================
+            Rect radarModule = R(panelX, 0f, 0f, ReferenceWidth, 360f);
+            DrawModuleFrame(radarModule);
+            DrawHeaderBar(panelX, obs);
+            DrawDualTrackPowerGauge(panelX, obs.Economy);
+            DrawSquareRadar(panelX);
+
+            // =========================================================
+            // MODULE 2: MIDDLE 6-TAB + 3x3 CATALOG HOUSING (380 x 440)
+            // =========================================================
+            bool catalogOpen = _catalogExpanded && _tabEntities[(int)_activeTab] != null && _tabEntities[(int)_activeTab].Count > 0;
+            Rect catalogModule = R(panelX, 0f, 360f, ReferenceWidth, catalogOpen ? 440f : 76f);
+            DrawModuleFrame(catalogModule);
+            DrawSixCategoryTabs(panelX);
+            if (catalogOpen)
+            {
+                DrawThreeByThreeCatalog(panelX, obs.Economy.Funds);
+            }
+
+            // Compact feedback pill docked cleanly at bottom of Module 2
+            DrawFeedbackStrip(panelX, catalogModule.yMax - 22f);
+
+            // =========================================================
+            // MODULE 3: BOTTOM SELECTION MODULE (380 x 280, HIDDEN WHEN EMPTY!)
+            // =========================================================
+            if (_humanInput.SelectedEntityIds.Count > 0)
+            {
+                Rect selModule = new Rect(panelX, vh - 280f, ReferenceWidth, 280f);
+                DrawSelectionModule(selModule);
+            }
+
+            // Passive hover tooltip floating to the left of the sidebar
+            if (!string.IsNullOrEmpty(_hoverTitle) && !_escMenuOpen)
+            {
+                DrawHoverTooltip(panelX, vh);
+            }
+
+            if (_escMenuOpen)
+            {
+                DrawEscSystemMenu(vw, vh);
+            }
+
+            GUI.matrix = prevMatrix;
+        }
+
+        private void DrawHeaderBar(float panelX, SeatObservationSnapshot obs)
+        {
+            // Faction Badge (16, 16, 44, 32)
+            Rect badge = R(panelX, 16f, 16f, 44f, 32f);
+            DrawSolid(badge, Color.Lerp(new Color(0.10f, 0.14f, 0.20f, 1f), _factionAccent, 0.55f));
+            DrawBorder(badge, _factionAccent);
+            string tag = _factionDisplayName.Length >= 3 ? _factionDisplayName.Substring(0, 3).ToUpperInvariant() : _factionDisplayName.ToUpperInvariant();
+            GUI.Label(badge, tag, _centerBoldStyle);
+
+            // Funds Instrument (64, 16, 200, 32)
+            Rect fundsRect = R(panelX, 64f, 16f, 198f, 32f);
+            DrawSolid(fundsRect, new Color(0.03f, 0.04f, 0.06f, 1f));
+            DrawBorder(fundsRect, new Color(0.28f, 0.34f, 0.42f, 1f));
+            string fundsStr = obs.Economy.Funds.ToString("N0", CultureInfo.InvariantCulture);
+            GUI.Label(new Rect(fundsRect.x + 10f, fundsRect.y, fundsRect.width - 14f, fundsRect.height), "$ " + fundsStr, _fundsStyle);
+            RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: $ {fundsStr}\n矿车自动采矿返航持续增加。");
+
+            // Living Units Population (266, 16, 60, 32)
+            int livingUnits = CountLivingOwnedUnits();
+            Rect popRect = R(panelX, 266f, 16f, 60f, 32f);
+            DrawSolid(popRect, new Color(0.03f, 0.04f, 0.06f, 1f));
+            DrawBorder(popRect, new Color(0.28f, 0.34f, 0.42f, 1f));
+            _smallStyle.normal.textColor = new Color(0.86f, 0.92f, 0.98f, 1f);
+            GUI.Label(popRect, $"U:{livingUnits}", _smallStyle);
+            RegisterHover(popRect, "部队数量", $"当前在场存活我方单位: {livingUnits}");
+
+            // System Menu Button ≡ (332, 16, 32, 32)
+            Rect menuRect = R(panelX, 332f, 16f, 32f, 32f);
+            DrawSolid(menuRect, _escMenuOpen ? _factionAccent : new Color(0.16f, 0.20f, 0.26f, 1f));
+            DrawBorder(menuRect, _factionAccent);
+            if (GUI.Button(menuRect, GUIContent.none, GUIStyle.none))
+            {
+                _escMenuOpen = !_escMenuOpen;
+            }
+            GUI.Label(menuRect, "≡", _centerBoldStyle);
+            RegisterHover(menuRect, "系统菜单 (Esc)", "点击打开暂停 / 重开 / 退出游戏菜单。");
+        }
+
+        private void DrawDualTrackPowerGauge(float panelX, SeatEconomyState econ)
+        {
+            // Exact RA3/CNC_StartAnew vertical dual-track gauge beside Radar: (16, 70, 28, 274)
+            Rect outer = R(panelX, 16f, 70f, 28f, 274f);
+            DrawSolid(outer, new Color(0.03f, 0.04f, 0.06f, 1f));
+            DrawBorder(outer, econ.IsLowPower ? new Color(0.95f, 0.24f, 0.22f, 1f) : new Color(0.30f, 0.36f, 0.44f, 1f));
+
+            float trackTop = outer.y + 4f;
+            float trackH = 230f;
+            float maxScale = Mathf.Max(50f, econ.PowerProduced, econ.PowerConsumed);
+
+            // Left track = Green Supply, Right track = Red Demand
+            float supRatio = Mathf.Clamp01(econ.PowerProduced / maxScale);
+            float demRatio = Mathf.Clamp01(econ.PowerConsumed / maxScale);
+            float supH = trackH * supRatio;
+            float demH = trackH * demRatio;
+
+            DrawSolid(new Rect(outer.x + 3f, trackTop + trackH - supH, 10f, supH), new Color(0.18f, 0.78f, 0.28f, 1f));
+            DrawSolid(new Rect(outer.x + 15f, trackTop + trackH - demH, 10f, demH), new Color(0.88f, 0.20f, 0.18f, 1f));
+
+            // Horizontal segment ticks every 16px
+            for (float ty = trackTop + 16f; ty < trackTop + trackH; ty += 16f)
+            {
+                DrawSolid(new Rect(outer.x + 2f, ty, outer.width - 4f, 1f), new Color(0.03f, 0.04f, 0.06f, 0.85f));
+            }
+
+            // Bottom numeric instrument (17, 308, 26, 34): Supply top, Demand bottom
+            Rect numBg = R(panelX, 18f, 308f, 24f, 34f);
+            DrawSolid(numBg, new Color(0.02f, 0.03f, 0.05f, 1f));
+            _smallStyle.normal.textColor = new Color(0.36f, 0.94f, 0.48f, 1f);
+            GUI.Label(new Rect(numBg.x - 1f, numBg.y, 26f, 16f), econ.PowerProduced.ToString(), _smallStyle);
+            _smallStyle.normal.textColor = new Color(1f, 0.44f, 0.38f, 1f);
+            GUI.Label(new Rect(numBg.x - 1f, numBg.y + 16f, 26f, 16f), econ.PowerConsumed.ToString(), _smallStyle);
+
+            RegisterHover(outer, "电力双轨仪", $"发电 (绿): {econ.PowerProduced}\n耗电 (红): {econ.PowerConsumed}\n状态: {(econ.IsLowPower ? "低电警告！" : "供电正常")}");
+        }
+
+        private void DrawSquareRadar(float panelX)
+        {
+            // Radar Screen Frame (56, 62, 308, 290) + Square Map Viewport (73, 70, 274, 274)
+            Rect screen = R(panelX, 56f, 62f, 308f, 290f);
+            DrawSolid(screen, new Color(0.03f, 0.04f, 0.06f, 1f));
+            DrawBorder(screen, _factionAccent * 0.85f);
+
+            Rect viewport = R(panelX, 73f, 70f, 274f, 274f);
+            if (_radarTex != null)
+            {
+                GUI.DrawTexture(viewport, _radarTex, ScaleMode.StretchToFill);
+            }
+            DrawBorder(viewport, new Color(0.24f, 0.30f, 0.38f, 1f));
+            HandleRadarInteraction(viewport);
+        }
+
+        private void DrawSixCategoryTabs(float panelX)
+        {
+            // Exact 6 equal 48x48 category buttons: x = 16 + i*60, y = 376
+            for (int i = 0; i < TabLabels.Length; i++)
+            {
+                Rect tr = R(panelX, 16f + i * 60f, 376f, 48f, 48f);
+                bool selected = _catalogExpanded && (int)_activeTab == i;
+                int count = _tabEntities[i]?.Count ?? 0;
+
+                Color bg = selected
+                    ? Color.Lerp(new Color(0.18f, 0.24f, 0.32f, 1f), _factionAccent, 0.52f)
+                    : (count > 0 ? new Color(0.13f, 0.16f, 0.21f, 1f) : new Color(0.08f, 0.09f, 0.12f, 0.9f));
+                DrawSolid(tr, bg);
+                DrawSolid(new Rect(tr.x, tr.y, tr.width, 3f), selected ? _factionAccent : new Color(0.28f, 0.32f, 0.38f, 1f));
+                DrawBorder(tr, selected ? _factionAccent : new Color(0.26f, 0.31f, 0.38f, 1f));
+
+                if (GUI.Button(tr, GUIContent.none, GUIStyle.none))
+                {
+                    if ((int)_activeTab == i)
+                    {
+                        _catalogExpanded = !_catalogExpanded;
+                    }
+                    else
+                    {
+                        _activeTab = (CncSidebarTab)i;
+                        _catalogExpanded = true;
+                    }
+                }
+
+                _centerBoldStyle.normal.textColor = selected ? Color.white : (count > 0 ? new Color(0.84f, 0.88f, 0.92f, 1f) : new Color(0.42f, 0.45f, 0.50f, 1f));
+                GUI.Label(new Rect(tr.x, tr.y + 4f, tr.width, 24f), TabShortTags[i], _centerBoldStyle);
+                _smallStyle.normal.textColor = selected ? new Color(1f, 0.92f, 0.68f, 1f) : new Color(0.62f, 0.68f, 0.74f, 1f);
+                GUI.Label(new Rect(tr.x, tr.y + 26f, tr.width, 18f), TabLabels[i], _smallStyle);
+
+                RegisterHover(tr, $"{TabLabels[i]} ({TabShortTags[i]})", $"可用项: {count}\n点击切换分类；再次点击当前分类可折叠/展开建造栏。");
+            }
+            _centerBoldStyle.normal.textColor = Color.white;
+        }
+
+        private void DrawThreeByThreeCatalog(float panelX, int funds)
+        {
+            // CatalogViewport = (16, 436, 348, 340) -> 3 columns of 108x104 cards
+            Rect outer = R(panelX, 16f, 436f, 348f, 336f);
+            DrawSolid(outer, new Color(0.04f, 0.05f, 0.07f, 0.95f));
+            DrawBorder(outer, new Color(0.22f, 0.28f, 0.35f, 1f));
+
+            var list = _tabEntities[(int)_activeTab];
+            float pad = 6f;
+            float cardW = 104f;
+            float cardH = 104f;
+            int rows = (list.Count + 2) / 3;
+            float contentH = Mathf.Max(outer.height - 4f, rows * (cardH + pad) + pad);
+
+            _catalogScroll = GUI.BeginScrollView(
+                new Rect(outer.x + 2f, outer.y + 2f, outer.width - 4f, outer.height - 4f),
+                _catalogScroll,
+                new Rect(0f, 0f, outer.width - 20f, contentH));
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var spec = list[i];
+                int col = i % 3;
+                int row = i / 3;
+                Rect card = new Rect(pad + col * (cardW + pad), pad + row * (cardH + pad), cardW, cardH);
+
+                bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                bool isActivePlacement = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
+                bool canAfford = funds >= spec.Cost;
+                GetQueueInfo(spec.Id, out int queuedCount, out float activeProgress);
+
+                Color bg = isActivePlacement
+                    ? Color.Lerp(new Color(0.14f, 0.28f, 0.20f, 1f), _factionAccent, 0.4f)
+                    : (canAfford ? new Color(0.13f, 0.16f, 0.22f, 0.98f) : new Color(0.10f, 0.10f, 0.12f, 0.88f));
+                DrawSolid(card, bg);
+                DrawSolid(new Rect(card.x, card.y, card.width, 4f), isActivePlacement ? new Color(0.25f, 0.95f, 0.45f, 1f) : _factionAccent * 0.85f);
+                DrawBorder(card, isActivePlacement ? new Color(0.25f, 0.95f, 0.45f, 1f) : new Color(0.30f, 0.36f, 0.44f, 1f));
+
+                if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+                {
+                    if (isStruct) _humanInput.BeginBuildPlacement(spec.Id);
+                    else _humanInput.SubmitProduce(spec.Id);
+                }
+
+                string title = string.IsNullOrWhiteSpace(spec.DisplayName) ? spec.Id : spec.DisplayName;
+                GUI.Label(new Rect(card.x + 6f, card.y + 8f, card.width - 12f, 52f), title, _cardTitleStyle);
+
+                if (queuedCount > 0)
+                {
+                    Rect qBadge = new Rect(card.xMax - 28f, card.y + 6f, 24f, 18f);
+                    DrawSolid(qBadge, _factionAccent);
+                    _smallStyle.normal.textColor = Color.white;
+                    GUI.Label(qBadge, queuedCount.ToString(), _smallStyle);
+                }
+
+                // Bottom cost & power/role tag
+                _smallStyle.normal.textColor = new Color(0.68f, 0.78f, 0.88f, 1f);
+                string tag = isStruct && spec.PowerDelta != 0
+                    ? (spec.PowerDelta > 0 ? $"+{spec.PowerDelta}P" : $"{spec.PowerDelta}P")
+                    : (isStruct ? "BLD" : "UNIT");
+                GUI.Label(new Rect(card.x + 4f, card.yMax - 22f, 44f, 18f), tag, _smallStyle);
+
+                _cardCostStyle.normal.textColor = canAfford ? new Color(1f, 0.84f, 0.30f, 1f) : new Color(0.95f, 0.35f, 0.32f, 1f);
+                GUI.Label(new Rect(card.x + 4f, card.yMax - 22f, card.width - 8f, 18f), $"${spec.Cost}", _cardCostStyle);
+
+                // Radial-style top-down progress veil when building
+                if (activeProgress > 0.001f)
+                {
+                    float remH = (card.height - 4f) * (1f - activeProgress);
+                    DrawSolid(new Rect(card.x + 2f, card.y + 2f, card.width - 4f, remH), new Color(0f, 0f, 0f, 0.45f));
+                    DrawSolid(new Rect(card.x + 2f, card.yMax - 4f, (card.width - 4f) * activeProgress, 3f), new Color(0.25f, 0.95f, 0.48f, 1f));
+                }
+
+                // Register hover detail using screen-mapped Y
+                Vector2 mPos = Event.current != null ? Event.current.mousePosition : Vector2.zero;
+                if (card.Contains(mPos))
+                {
+                    _hoverTitle = title;
+                    _hoverBody = $"费用: ${spec.Cost} | 耗时: {spec.BuildTimeSec:F0}s\n生命: {spec.MaxHp:F0} | 护甲: {spec.ArmorType}" +
+                                 (spec.PowerDelta != 0 ? $"\n电力: {spec.PowerDelta:+0;-0;0}" : string.Empty) +
+                                 (!string.IsNullOrEmpty(spec.DeployIntoEntityId) ? "\n主动技能 (F): 可部署 / 收纳变形" : string.Empty);
+                    _hoverY = outer.y + card.y - _catalogScroll.y;
+                }
+            }
+
+            GUI.EndScrollView();
+        }
+
+        private void DrawFeedbackStrip(float panelX, float y)
+        {
+            Rect r = R(panelX, 16f, y, 348f, 18f);
+            _smallStyle.alignment = TextAnchor.MiddleLeft;
+            _smallStyle.normal.textColor = _humanInput.LastAckIsError
+                ? new Color(1f, 0.42f, 0.38f, 1f)
+                : new Color(0.68f, 0.88f, 0.74f, 1f);
+            GUI.Label(r, _humanInput.LastAckStatus ?? string.Empty, _smallStyle);
+            _smallStyle.alignment = TextAnchor.MiddleCenter;
+        }
+
+        private void DrawSelectionModule(Rect sel)
+        {
+            // Exact RA3/CNC_StartAnew 380x280 Selection Window:
+            //   Title (16,12,348,24)
+            //   Upper Row (y=40..148): 2x2 Status Slots (1-4) + Portrait/HP Box
+            //   Lower Row (y=156..264): 3 Equal 108x108 Skill/Command Slots (Slot 0 = F)
+            DrawModuleFrame(sel);
+
+            var selIds = _humanInput.SelectedEntityIds;
+            SimEntity primary = null;
+            float totalHp = 0f;
+            float totalMaxHp = 0f;
+            bool hasDeployOrPack = false;
+            bool deployTargetIsStruct = false;
+
+            var ents = _world.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var e = ents[i];
+                if (!e.IsAlive) continue;
+                bool matched = false;
+                for (int j = 0; j < selIds.Count; j++)
+                {
+                    if (selIds[j] == e.EntityId) { matched = true; break; }
+                }
+                if (!matched) continue;
+
+                primary ??= e;
+                totalHp += e.Hp;
+                totalMaxHp += e.MaxHp;
+                if (!string.IsNullOrEmpty(e.Spec.DeployIntoEntityId))
+                {
+                    hasDeployOrPack = true;
+                    if (_world.Database.Entities.TryGetById(e.Spec.DeployIntoEntityId, out var tDef))
+                    {
+                        deployTargetIsStruct = string.Equals(tDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+
+            // 1. Title & Count Bar (16, 12, 348, 24)
+            Rect titleBg = new Rect(sel.x + 16f, sel.y + 12f, 348f, 24f);
+            DrawSolid(titleBg, new Color(0.03f, 0.04f, 0.06f, 1f));
+            DrawBorder(titleBg, new Color(0.28f, 0.34f, 0.42f, 1f));
+            string title = primary != null ? primary.Spec.DisplayName : "Selected";
+            GUI.Label(new Rect(titleBg.x + 8f, titleBg.y, 280f, 24f), title, _headerStyle);
+            _headerStyle.alignment = TextAnchor.MiddleRight;
+            GUI.Label(new Rect(titleBg.x + 286f, titleBg.y, 54f, 24f), $"× {selIds.Count}", _headerStyle);
+            _headerStyle.alignment = TextAnchor.MiddleLeft;
+
+            // 2. Upper Row Left: 2x2 Read-Only Status/Capability Slots (1-4)
+            string[] statusVals =
+            {
+                primary != null ? ShortArmor(primary.Spec.ArmorType) : "-",
+                primary?.Spec.Locomotor != null ? primary.Spec.Locomotor.Domain : "FIX",
+                primary?.Spec.Locomotor != null ? $"{primary.Spec.Locomotor.MaxSpeed:F0}m" : "HUB",
+                primary?.Spec.Locomotor != null ? $"C{primary.Spec.Locomotor.CrushLevel}" : (primary != null && primary.Spec.PowerDelta != 0 ? $"{primary.Spec.PowerDelta:+0;-0}P" : "-")
+            };
+            for (int slot = 0; slot < 4; slot++)
+            {
+                Rect sr = new Rect(sel.x + 16f + (slot % 2) * 60f, sel.y + 40f + (slot / 2) * 60f, 48f, 48f);
+                DrawSolid(sr, new Color(0.06f, 0.08f, 0.11f, 1f));
+                DrawBorder(sr, new Color(0.26f, 0.31f, 0.38f, 1f));
+                _smallStyle.normal.textColor = new Color(0.55f, 0.62f, 0.70f, 1f);
+                GUI.Label(new Rect(sr.x + 2f, sr.y + 1f, 14f, 14f), (slot + 1).ToString(), _smallStyle);
+                _smallStyle.normal.textColor = new Color(0.86f, 0.92f, 0.98f, 1f);
+                GUI.Label(new Rect(sr.x + 2f, sr.y + 16f, sr.width - 4f, 26f), statusVals[slot], _smallStyle);
+            }
+
+            // 3. Upper Row Right: Portrait & HP Telemetry Frame (136, 40, 228, 108)
+            Rect portrait = new Rect(sel.x + 136f, sel.y + 40f, 228f, 108f);
+            DrawSolid(portrait, new Color(0.05f, 0.07f, 0.10f, 1f));
+            DrawSolid(new Rect(portrait.x, portrait.y, portrait.width, 3f), _factionAccent);
+            DrawBorder(portrait, _factionAccent * 0.85f);
+
+            string role = primary?.Spec.AiCard?.Role ?? primary?.Spec.Category ?? "Unit";
+            GUI.Label(new Rect(portrait.x + 8f, portrait.y + 12f, portrait.width - 16f, 26f), role.ToUpperInvariant(), _centerBoldStyle);
+
+            float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
+            _smallStyle.normal.textColor = Color.white;
+            GUI.Label(new Rect(portrait.x + 8f, portrait.y + 44f, portrait.width - 16f, 20f), $"HP  {totalHp:F0} / {totalMaxHp:F0}", _smallStyle);
+
+            Rect hpBg = new Rect(portrait.x + 12f, portrait.y + 70f, portrait.width - 24f, 14f);
+            DrawSolid(hpBg, new Color(0.02f, 0.03f, 0.04f, 1f));
+            DrawSolid(new Rect(hpBg.x + 1f, hpBg.y + 1f, (hpBg.width - 2f) * hpRatio, hpBg.height - 2f),
+                Color.Lerp(new Color(0.95f, 0.24f, 0.22f, 1f), new Color(0.24f, 0.90f, 0.40f, 1f), hpRatio));
+
+            _smallStyle.normal.textColor = new Color(0.86f, 0.72f, 0.56f, 1f);
+            GUI.Label(new Rect(portrait.x + 8f, portrait.y + 88f, portrait.width - 16f, 16f), "Ctrl+LMB: 强制攻击", _smallStyle);
+
+            // 4. Lower Row: 3 Equal 108x108 Square Skill/Command Slots (Slot 0 strictly bound to F!)
+            float skillY = sel.y + 156f;
+            // Slot 0: Active Ability / Deploy-Pack (F)
+            Rect s0 = new Rect(sel.x + 16f, skillY, 108f, 108f);
+            string fTitle = hasDeployOrPack ? (deployTargetIsStruct ? "部署\n建造厂" : "收纳\nMCV") : "主动技能";
+            if (DrawBigSkillSlot(s0, "F", fTitle, hasDeployOrPack, hasDeployOrPack))
+            {
+                _humanInput.TriggerActiveAbility();
+            }
+            RegisterHover(s0, "主动技能 (F)", hasDeployOrPack
+                ? (deployTargetIsStruct ? "将当前 MCV 原地展开为建造厂。" : "将当前建造厂收纳回 MCV 移动车辆。")
+                : "当前单位暂无特殊主动技能。");
+
+            // Slot 1: Attack-Move (A)
+            Rect s1 = new Rect(sel.x + 136f, skillY, 108f, 108f);
+            bool canMove = primary != null && !primary.IsStructure;
+            if (DrawBigSkillSlot(s1, "A", "攻击移动", _humanInput.IsAttackMoveArmed, canMove))
+            {
+                _humanInput.ArmAttackMove();
+            }
+            RegisterHover(s1, "攻击移动 (A + 左键)", "向目标点推进并自动攻击沿途敌军。");
+
+            // Slot 2: Stop (S)
+            Rect s2 = new Rect(sel.x + 256f, skillY, 108f, 108f);
+            if (DrawBigSkillSlot(s2, "S", "停止", false, true))
+            {
+                _humanInput.IssueStop();
+            }
+            RegisterHover(s2, "停止 (S)", "立即停止当前移动与攻击指令。");
+        }
+
+        private bool DrawBigSkillSlot(Rect rect, string hotkey, string title, bool active, bool available)
+        {
+            Color bg = active
+                ? Color.Lerp(new Color(0.18f, 0.26f, 0.34f, 1f), _factionAccent, 0.50f)
+                : (available ? new Color(0.14f, 0.18f, 0.24f, 0.98f) : new Color(0.08f, 0.09f, 0.11f, 0.85f));
+            DrawSolid(rect, bg);
+            DrawBorder(rect, active ? _factionAccent : new Color(0.30f, 0.36f, 0.44f, 1f));
+
+            // Hotkey badge in top-left corner
+            Rect hk = new Rect(rect.x + 4f, rect.y + 4f, 20f, 18f);
+            DrawSolid(hk, active ? _factionAccent : new Color(0.05f, 0.06f, 0.09f, 0.9f));
+            _smallStyle.normal.textColor = new Color(1f, 0.86f, 0.30f, 1f);
+            GUI.Label(hk, hotkey, _smallStyle);
+
+            _centerBoldStyle.normal.textColor = available ? Color.white : new Color(0.45f, 0.48f, 0.52f, 1f);
+            GUI.Label(new Rect(rect.x + 6f, rect.y + 24f, rect.width - 12f, rect.height - 30f), title, _centerBoldStyle);
+            _centerBoldStyle.normal.textColor = Color.white;
+
+            if (!available) return false;
+            return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        }
+
+        private void DrawHoverTooltip(float panelX, float vh)
+        {
+            float w = 290f;
+            float h = 112f;
+            float x = Mathf.Max(12f, panelX - w - 12f);
+            float y = Mathf.Clamp(_hoverY, 12f, vh - h - 12f);
+            Rect box = new Rect(x, y, w, h);
+
+            DrawSolid(box, new Color(0.06f, 0.08f, 0.11f, 0.96f));
+            DrawSolid(new Rect(box.x, box.y, box.width, 3f), _factionAccent);
+            DrawBorder(box, _factionAccent * 0.85f);
+
+            GUI.Label(new Rect(box.x + 10f, box.y + 8f, box.width - 20f, 22f), _hoverTitle, _headerStyle);
+            GUI.Label(new Rect(box.x + 10f, box.y + 32f, box.width - 20f, box.height - 38f), _hoverBody ?? string.Empty, _tooltipBodyStyle);
+        }
+
+        private void RegisterHover(Rect rect, string title, string body)
+        {
+            if (Event.current != null && rect.Contains(Event.current.mousePosition))
+            {
+                _hoverTitle = title;
+                _hoverBody = body;
+                _hoverY = rect.y;
+            }
+        }
+
+        private void DrawEscSystemMenu(float vw, float vh)
+        {
+            DrawSolid(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, 0.58f));
+
+            float mw = 300f;
+            float mh = 228f;
+            Rect modal = new Rect((vw - mw) * 0.5f, (vh - mh) * 0.5f, mw, mh);
+            DrawSolid(modal, new Color(0.08f, 0.10f, 0.14f, 0.98f));
+            DrawSolid(new Rect(modal.x, modal.y, modal.width, 4f), _factionAccent);
+            DrawBorder(modal, _factionAccent);
+
+            var prevAlign = _headerStyle.alignment;
+            _headerStyle.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(modal.x, modal.y + 14f, modal.width, 28f), "SYSTEM MENU", _headerStyle);
+            _headerStyle.alignment = prevAlign;
+
+            float bx = modal.x + 24f;
+            float bw = modal.width - 48f;
+            float bh = 42f;
+
+            if (DrawModalButton(new Rect(bx, modal.y + 56f, bw, bh), "Resume Game (Esc)", true))
+            {
+                _escMenuOpen = false;
+            }
+            if (DrawModalButton(new Rect(bx, modal.y + 108f, bw, bh), "Restart Match", false))
+            {
+                _escMenuOpen = false;
+                if (_boot != null) _ = _boot.BootMatchAsync(_boot.DefaultMapId);
+            }
+            if (DrawModalButton(new Rect(bx, modal.y + 160f, bw, bh), "Quit Game", false))
+            {
+                _escMenuOpen = false;
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
+            }
+        }
+
+        private bool DrawModalButton(Rect rect, string label, bool highlight)
+        {
+            Color bg = highlight
+                ? Color.Lerp(new Color(0.18f, 0.26f, 0.34f, 1f), _factionAccent, 0.45f)
+                : new Color(0.14f, 0.18f, 0.24f, 0.96f);
+            DrawSolid(rect, bg);
+            DrawBorder(rect, highlight ? _factionAccent : new Color(0.30f, 0.36f, 0.44f, 1f));
+            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            GUI.Label(rect, label, _centerBoldStyle);
+            return clicked;
+        }
+
+        private void DrawModuleFrame(Rect rect)
+        {
+            DrawSolid(rect, new Color(0.08f, 0.10f, 0.13f, 0.95f));
+            DrawSolid(new Rect(rect.x, rect.y, 3f, rect.height), _factionAccent);
+            DrawBorder(rect, new Color(0.28f, 0.34f, 0.42f, 0.95f));
+        }
+
+        private int CountLivingOwnedUnits()
+        {
+            int c = 0;
+            var ents = _world.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var e = ents[i];
+                if (e.IsAlive && e.OwnerSeatId == _seat.SeatId && !e.IsStructure) c++;
+            }
+            return c;
+        }
+
+        private static string ShortArmor(string armor)
+        {
+            if (string.IsNullOrEmpty(armor)) return "-";
+            if (armor.StartsWith("Heavy", StringComparison.OrdinalIgnoreCase)) return "HVY";
+            if (armor.StartsWith("Medium", StringComparison.OrdinalIgnoreCase)) return "MED";
+            if (armor.StartsWith("Light", StringComparison.OrdinalIgnoreCase)) return "LGT";
+            if (armor.StartsWith("Struct", StringComparison.OrdinalIgnoreCase)) return "STR";
+            if (armor.StartsWith("Inf", StringComparison.OrdinalIgnoreCase)) return "INF";
+            return armor.Length > 3 ? armor.Substring(0, 3).ToUpperInvariant() : armor.ToUpperInvariant();
+        }
+
+        private void GetQueueInfo(string defId, out int count, out float progress)
+        {
+            count = 0;
+            progress = 0f;
+            var ents = _world.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var e = ents[i];
+                if (!e.IsAlive || e.OwnerSeatId != _seat.SeatId || e.ProductionQueue.Count == 0) continue;
+                bool first = true;
+                foreach (var item in e.ProductionQueue)
+                {
+                    if (string.Equals(item.DefId, defId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        count++;
+                        if (first) progress = Mathf.Clamp01(1f - item.RemainingSec / Mathf.Max(0.05f, item.TotalSec));
+                    }
+                    first = false;
+                }
+            }
         }
 
         private void BakeRadarTerrainBase()
@@ -218,30 +916,19 @@ namespace Cnc.Rendering
 
             for (int y = 0; y < RadarResolution; y++)
             {
-                float vz = (y + 0.5f) / RadarResolution;
-                float wz = bounds.MinZ + vz * sizeZ;
+                float wz = bounds.MinZ + ((y + 0.5f) / RadarResolution) * sizeZ;
                 for (int x = 0; x < RadarResolution; x++)
                 {
-                    float vx = (x + 0.5f) / RadarResolution;
-                    float wx = bounds.MinX + vx * sizeX;
-
+                    float wx = bounds.MinX + ((x + 0.5f) / RadarResolution) * sizeX;
                     float h = terrain.SampleHeight(wx, wz);
                     float w = terrain.SampleWaterLevel(wx, wz);
-                    Color c;
-                    if (!float.IsNegativeInfinity(w) && h <= w + 0.05f)
-                    {
-                        c = new Color(0.11f, 0.24f, 0.42f, 1f);
-                    }
-                    else
-                    {
-                        float t = Mathf.Clamp01(h / 18f);
-                        c = Color.Lerp(new Color(0.24f, 0.34f, 0.22f, 1f), new Color(0.50f, 0.48f, 0.44f, 1f), t);
-                    }
+                    Color c = (!float.IsNegativeInfinity(w) && h <= w + 0.05f)
+                        ? new Color(0.11f, 0.24f, 0.42f, 1f)
+                        : Color.Lerp(new Color(0.24f, 0.34f, 0.22f, 1f), new Color(0.50f, 0.48f, 0.44f, 1f), Mathf.Clamp01(h / 18f));
                     _radarBasePixels[y * RadarResolution + x] = c;
                 }
             }
 
-            // Stamp ore nodes onto radar base in warm gold
             var nodes = _world.Map.Spec.GameplayAnchors?.ResourceNodes;
             if (nodes != null)
             {
@@ -269,7 +956,6 @@ namespace Cnc.Rendering
             float sizeX = Mathf.Max(1f, bounds.MaxX - bounds.MinX);
             float sizeZ = Mathf.Max(1f, bounds.MaxZ - bounds.MinZ);
 
-            // 1. Fog of War tint
             bool useFog = _boot != null && _boot.EnforceLocalFogOfWar && _seat.FogState != null;
             if (useFog)
             {
@@ -296,7 +982,6 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 2. Entity blips (respecting Fog-of-War observation when enabled)
             Color32 ownColor = new Color32(
                 (byte)Mathf.Clamp(Mathf.RoundToInt(_factionAccent.r * 255f), 40, 255),
                 (byte)Mathf.Clamp(Mathf.RoundToInt(_factionAccent.g * 255f), 80, 255),
@@ -331,7 +1016,6 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 3. Camera focus indicator box
             if (_camera != null && _camera.Camera != null)
             {
                 Vector3 camPos = _camera.transform.position;
@@ -345,6 +1029,37 @@ namespace Cnc.Rendering
 
             _radarTex.SetPixels32(_radarFramePixels);
             _radarTex.Apply(false, false);
+        }
+
+        private void HandleRadarInteraction(Rect radarImgRect)
+        {
+            var ev = Event.current;
+            if (ev == null || _world?.Map?.Terrain == null || _camera == null) return;
+
+            if (ev.type == EventType.MouseDown && ev.button == 0 && radarImgRect.Contains(ev.mousePosition))
+            {
+                _radarDragging = true;
+                JumpCameraFromRadar(radarImgRect, ev.mousePosition);
+                ev.Use();
+            }
+            else if (ev.type == EventType.MouseDrag && _radarDragging)
+            {
+                JumpCameraFromRadar(radarImgRect, ev.mousePosition);
+                ev.Use();
+            }
+            else if (ev.type == EventType.MouseUp && _radarDragging)
+            {
+                _radarDragging = false;
+                ev.Use();
+            }
+        }
+
+        private void JumpCameraFromRadar(Rect radarRect, Vector2 guiMouse)
+        {
+            float nx = Mathf.Clamp01((guiMouse.x - radarRect.x) / Mathf.Max(1f, radarRect.width));
+            float nz = 1f - Mathf.Clamp01((guiMouse.y - radarRect.y) / Mathf.Max(1f, radarRect.height));
+            var bounds = _world.Map.Terrain.PlayableBounds;
+            _camera.FocusOn(new Vector3(Mathf.Lerp(bounds.MinX, bounds.MaxX, nx), 0f, Mathf.Lerp(bounds.MinZ, bounds.MaxZ, nz)));
         }
 
         private static void StampDot(Color32[] pixels, int cx, int cy, int r, Color32 color)
@@ -380,549 +1095,6 @@ namespace Cnc.Rendering
                     if (x0 + w >= 0 && x0 + w < RadarResolution) pixels[y * RadarResolution + (x0 + w)] = color;
                 }
             }
-        }
-
-        private static float GetUiScale()
-        {
-            return Mathf.Clamp(Screen.height / 1080f, 1.0f, 2.2f);
-        }
-
-        private Rect GetSidebarLogicalRect(float scale)
-        {
-            float vw = Screen.width / scale;
-            float vh = Screen.height / scale;
-            return new Rect(vw - ReferenceWidth, 0f, ReferenceWidth, vh);
-        }
-
-        private void Update()
-        {
-            if (_world == null || _seat == null) return;
-
-            float s = GetUiScale();
-            Rect log = GetSidebarLogicalRect(s);
-            CncInputReader.RegisterUiBlockingRect("CncClassicSidebar", new Rect(log.x * s, log.y * s, log.width * s, log.height * s));
-
-            if (Time.unscaledTime >= _nextRadarRefreshTime)
-            {
-                _nextRadarRefreshTime = Time.unscaledTime + 0.16f;
-                RefreshRadarFrame();
-            }
-        }
-
-        private void LateUpdate()
-        {
-            if (_world == null || _seat == null) return;
-
-            if (CncInputReader.WasKeyPressed(Key.Escape))
-            {
-                bool consumedByOrder = _humanInput != null && _humanInput.WasEscapeConsumedThisFrame;
-                if (!consumedByOrder)
-                {
-                    _escMenuOpen = !_escMenuOpen;
-                }
-            }
-
-            if (_escMenuOpen)
-            {
-                CncInputReader.RegisterUiBlockingRect("CncEscMenu", new Rect(0f, 0f, Screen.width, Screen.height));
-            }
-            else
-            {
-                CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
-            }
-        }
-
-        private void OnDisable()
-        {
-            CncInputReader.UnregisterUiBlockingRect("CncClassicSidebar");
-            CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
-            _escMenuOpen = false;
-        }
-
-        private void EnsureStyles()
-        {
-            if (_stylesBuilt) return;
-            _stylesBuilt = true;
-
-            _headerStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 14,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
-            };
-            _headerStyle.normal.textColor = new Color(0.92f, 0.95f, 1f, 1f);
-
-            _fundsStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleRight
-            };
-            _fundsStyle.normal.textColor = new Color(1f, 0.84f, 0.28f, 1f);
-
-            _smallLabelStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11,
-                alignment = TextAnchor.MiddleLeft
-            };
-            _smallLabelStyle.normal.textColor = new Color(0.76f, 0.82f, 0.88f, 1f);
-
-            _cardTitleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.UpperLeft,
-                wordWrap = true
-            };
-            _cardTitleStyle.normal.textColor = Color.white;
-
-            _cardCostStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.LowerRight
-            };
-            _cardCostStyle.normal.textColor = new Color(1f, 0.84f, 0.30f, 1f);
-
-            _feedbackStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11,
-                wordWrap = true,
-                alignment = TextAnchor.MiddleLeft
-            };
-        }
-
-        private void OnGUI()
-        {
-            if (_world == null || _seat == null || _humanInput == null || _pixel == null) return;
-            EnsureStyles();
-
-            var obs = _humanInput.CachedObservation;
-            if (obs == null) return;
-
-            float s = GetUiScale();
-            var prevMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1f));
-
-            Rect bar = GetSidebarLogicalRect(s);
-            CncInputReader.RegisterUiBlockingRect("CncClassicSidebar", new Rect(bar.x * s, bar.y * s, bar.width * s, bar.height * s));
-
-            // 1. Metallic dark-steel sidebar shell + faction accent left trim
-            DrawSolid(bar, new Color(0.08f, 0.10f, 0.13f, 0.94f));
-            DrawSolid(new Rect(bar.x, bar.y, 3f, bar.height), _factionAccent);
-            DrawSolid(new Rect(bar.x + 3f, bar.y, bar.width - 3f, 2f), new Color(0.30f, 0.36f, 0.44f, 0.9f));
-
-            float pad = 10f;
-            float innerX = bar.x + pad + 2f;
-            float innerW = bar.width - pad * 2f - 2f;
-            float y = 8f;
-
-            // 2. Top Header: Faction + Funds + Power readout
-            Rect headerRect = new Rect(innerX, y, innerW, 44f);
-            DrawSolid(headerRect, new Color(0.05f, 0.06f, 0.08f, 0.95f));
-            DrawBorder(headerRect, new Color(0.28f, 0.34f, 0.42f, 1f));
-
-            GUI.Label(new Rect(headerRect.x + 8f, headerRect.y + 3f, 175f, 20f), _factionDisplayName.ToUpperInvariant(), _headerStyle);
-            string powerText = obs.Economy.IsLowPower
-                ? $"LOW POWER {obs.Economy.PowerProduced}/{obs.Economy.PowerConsumed}"
-                : $"POWER {obs.Economy.PowerProduced}/{obs.Economy.PowerConsumed}";
-            _smallLabelStyle.normal.textColor = obs.Economy.IsLowPower
-                ? new Color(1f, 0.32f, 0.28f, 1f)
-                : new Color(0.35f, 0.92f, 0.48f, 1f);
-            GUI.Label(new Rect(headerRect.x + 8f, headerRect.y + 23f, 185f, 18f), powerText, _smallLabelStyle);
-            GUI.Label(new Rect(headerRect.x + 170f, headerRect.y + 4f, headerRect.width - 178f, 36f), $"${obs.Economy.Funds}", _fundsStyle);
-            y += 50f;
-
-            // 3. Radar / Minimap Module
-            float radarH = 216f;
-            Rect radarOuter = new Rect(innerX, y, innerW, radarH);
-            DrawSolid(radarOuter, new Color(0.03f, 0.04f, 0.06f, 1f));
-            DrawBorder(radarOuter, _factionAccent * 0.85f);
-
-            Rect radarImg = new Rect(radarOuter.x + 4f, radarOuter.y + 4f, radarOuter.width - 8f, radarOuter.height - 8f);
-            if (_radarTex != null)
-            {
-                GUI.DrawTexture(radarImg, _radarTex, ScaleMode.StretchToFill);
-            }
-            HandleRadarInteraction(radarImg);
-            y += radarH + 8f;
-
-            // 4. Category Tabs (6 classic CNC tabs)
-            float tabW = innerW / TabLabels.Length;
-            for (int i = 0; i < TabLabels.Length; i++)
-            {
-                Rect tr = new Rect(innerX + i * tabW, y, tabW - 2f, 28f);
-                bool active = (int)_activeTab == i;
-                bool hasItems = _tabEntities[i] != null && _tabEntities[i].Count > 0;
-                Color bg = active
-                    ? Color.Lerp(new Color(0.16f, 0.22f, 0.30f, 1f), _factionAccent, 0.45f)
-                    : (hasItems ? new Color(0.13f, 0.16f, 0.21f, 1f) : new Color(0.09f, 0.10f, 0.12f, 0.8f));
-                DrawSolid(tr, bg);
-                DrawBorder(tr, active ? _factionAccent : new Color(0.26f, 0.30f, 0.36f, 1f));
-                if (GUI.Button(tr, TabLabels[i], GUIStyle.none))
-                {
-                    _activeTab = (CncSidebarTab)i;
-                }
-                _smallLabelStyle.alignment = TextAnchor.MiddleCenter;
-                _smallLabelStyle.normal.textColor = active ? Color.white : (hasItems ? new Color(0.82f, 0.86f, 0.90f, 1f) : new Color(0.45f, 0.48f, 0.52f, 1f));
-                GUI.Label(tr, TabLabels[i], _smallLabelStyle);
-            }
-            _smallLabelStyle.alignment = TextAnchor.MiddleLeft;
-            y += 34f;
-
-            // Reserve bottom space for Selection Command Card + Feedback Strip
-            bool hasSelection = _humanInput.SelectedEntityIds.Count > 0;
-            float selectionH = hasSelection ? 148f : 0f;
-            float feedbackH = 38f;
-            float catalogH = Mathf.Max(140f, bar.height - y - selectionH - feedbackH - 16f);
-
-            // 5. Left Vertical Power Bar + Right 2-Column Build/Production Grid
-            float pwrW = 14f;
-            Rect pwrRect = new Rect(innerX, y, pwrW, catalogH);
-            DrawVerticalPowerBar(pwrRect, obs.Economy);
-
-            Rect gridOuter = new Rect(innerX + pwrW + 6f, y, innerW - pwrW - 6f, catalogH);
-            DrawSolid(gridOuter, new Color(0.05f, 0.07f, 0.09f, 0.92f));
-            DrawBorder(gridOuter, new Color(0.24f, 0.29f, 0.36f, 1f));
-            DrawCatalogGrid(gridOuter, obs.Economy.Funds);
-            y += catalogH + 6f;
-
-            // 6. Selection & Tactical Command Module (only shown when units/structures are selected)
-            if (hasSelection)
-            {
-                Rect selRect = new Rect(innerX, y, innerW, selectionH - 4f);
-                DrawSelectionCommandCard(selRect);
-                y += selectionH;
-            }
-
-            // 7. Bottom Feedback Strip
-            Rect fbRect = new Rect(innerX, bar.height - feedbackH - 6f, innerW, feedbackH);
-            DrawSolid(fbRect, new Color(0.04f, 0.05f, 0.07f, 0.95f));
-            DrawBorder(fbRect, _humanInput.LastAckIsError ? new Color(0.90f, 0.25f, 0.22f, 1f) : new Color(0.24f, 0.30f, 0.38f, 1f));
-            _feedbackStyle.normal.textColor = _humanInput.LastAckIsError
-                ? new Color(1f, 0.42f, 0.38f, 1f)
-                : new Color(0.74f, 0.90f, 0.78f, 1f);
-            GUI.Label(new Rect(fbRect.x + 8f, fbRect.y + 2f, fbRect.width - 16f, fbRect.height - 4f), _humanInput.LastAckStatus ?? string.Empty, _feedbackStyle);
-
-            if (_escMenuOpen)
-            {
-                DrawEscSystemMenu(Screen.width / s, Screen.height / s);
-            }
-
-            GUI.matrix = prevMatrix;
-        }
-
-        private void DrawEscSystemMenu(float vw, float vh)
-        {
-            // Dim full-screen backdrop
-            DrawSolid(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, 0.58f));
-
-            float mw = 300f;
-            float mh = 228f;
-            Rect modal = new Rect((vw - mw) * 0.5f, (vh - mh) * 0.5f, mw, mh);
-            DrawSolid(modal, new Color(0.08f, 0.10f, 0.14f, 0.98f));
-            DrawSolid(new Rect(modal.x, modal.y, modal.width, 4f), _factionAccent);
-            DrawBorder(modal, _factionAccent);
-
-            var prevAlign = _headerStyle.alignment;
-            _headerStyle.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(modal.x, modal.y + 14f, modal.width, 28f), "SYSTEM MENU", _headerStyle);
-            _headerStyle.alignment = prevAlign;
-
-            float bx = modal.x + 24f;
-            float bw = modal.width - 48f;
-            float bh = 42f;
-
-            if (DrawCommandButton(new Rect(bx, modal.y + 56f, bw, bh), "Resume Game (Esc)", true))
-            {
-                _escMenuOpen = false;
-            }
-
-            if (DrawCommandButton(new Rect(bx, modal.y + 108f, bw, bh), "Restart Match", false))
-            {
-                _escMenuOpen = false;
-                if (_boot != null)
-                {
-                    _ = _boot.BootMatchAsync(_boot.DefaultMapId);
-                }
-            }
-
-            if (DrawCommandButton(new Rect(bx, modal.y + 160f, bw, bh), "Quit Game", false))
-            {
-                _escMenuOpen = false;
-#if UNITY_EDITOR
-                UnityEditor.EditorApplication.isPlaying = false;
-#else
-                Application.Quit();
-#endif
-            }
-        }
-
-        private void HandleRadarInteraction(Rect radarImgRect)
-        {
-            var ev = Event.current;
-            if (ev == null || _world?.Map?.Terrain == null || _camera == null) return;
-
-            if (ev.type == EventType.MouseDown && ev.button == 0 && radarImgRect.Contains(ev.mousePosition))
-            {
-                _radarDragging = true;
-                JumpCameraFromRadar(radarImgRect, ev.mousePosition);
-                ev.Use();
-            }
-            else if (ev.type == EventType.MouseDrag && _radarDragging)
-            {
-                JumpCameraFromRadar(radarImgRect, ev.mousePosition);
-                ev.Use();
-            }
-            else if (ev.type == EventType.MouseUp && _radarDragging)
-            {
-                _radarDragging = false;
-                ev.Use();
-            }
-        }
-
-        private void JumpCameraFromRadar(Rect radarRect, Vector2 guiMouse)
-        {
-            float nx = Mathf.Clamp01((guiMouse.x - radarRect.x) / Mathf.Max(1f, radarRect.width));
-            // IMGUI y=0 is top; terrain z=MaxZ is top of minimap
-            float nz = 1f - Mathf.Clamp01((guiMouse.y - radarRect.y) / Mathf.Max(1f, radarRect.height));
-
-            var bounds = _world.Map.Terrain.PlayableBounds;
-            float wx = Mathf.Lerp(bounds.MinX, bounds.MaxX, nx);
-            float wz = Mathf.Lerp(bounds.MinZ, bounds.MaxZ, nz);
-            _camera.FocusOn(new Vector3(wx, 0f, wz));
-        }
-
-        private void DrawVerticalPowerBar(Rect rect, SeatEconomyState econ)
-        {
-            DrawSolid(rect, new Color(0.04f, 0.05f, 0.07f, 1f));
-            DrawBorder(rect, new Color(0.28f, 0.33f, 0.40f, 1f));
-
-            float maxScale = Mathf.Max(100f, econ.PowerProduced, econ.PowerConsumed);
-            float fillRatio = Mathf.Clamp01(econ.PowerProduced / maxScale);
-            float fillH = (rect.height - 4f) * fillRatio;
-
-            Color barCol = econ.IsLowPower
-                ? new Color(0.95f, 0.24f, 0.22f, 1f)
-                : (econ.PowerConsumed > econ.PowerProduced * 0.8f
-                    ? new Color(0.98f, 0.78f, 0.22f, 1f)
-                    : new Color(0.22f, 0.88f, 0.38f, 1f));
-
-            DrawSolid(new Rect(rect.x + 2f, rect.yMax - 2f - fillH, rect.width - 4f, fillH), barCol);
-
-            // Demand notch line
-            float demandRatio = Mathf.Clamp01(econ.PowerConsumed / maxScale);
-            float notchY = rect.yMax - 2f - (rect.height - 4f) * demandRatio;
-            DrawSolid(new Rect(rect.x + 1f, notchY - 1f, rect.width - 2f, 2f), Color.white);
-        }
-
-        private void DrawCatalogGrid(Rect outer, int funds)
-        {
-            var list = _tabEntities[(int)_activeTab];
-            if (list == null || list.Count == 0)
-            {
-                _smallLabelStyle.alignment = TextAnchor.MiddleCenter;
-                _smallLabelStyle.normal.textColor = new Color(0.50f, 0.54f, 0.60f, 1f);
-                GUI.Label(outer, "No buildable items in this tab", _smallLabelStyle);
-                _smallLabelStyle.alignment = TextAnchor.MiddleLeft;
-                return;
-            }
-
-            float pad = 6f;
-            float cardW = (outer.width - pad * 3f - 14f) * 0.5f;
-            float cardH = 74f;
-            int rows = (list.Count + 1) / 2;
-            float contentH = rows * (cardH + pad) + pad;
-
-            Rect viewRect = new Rect(0f, 0f, outer.width - 16f, Mathf.Max(outer.height - 4f, contentH));
-            _catalogScroll = GUI.BeginScrollView(new Rect(outer.x + 2f, outer.y + 2f, outer.width - 4f, outer.height - 4f), _catalogScroll, viewRect);
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var spec = list[i];
-                int col = i % 2;
-                int row = i / 2;
-                Rect card = new Rect(pad + col * (cardW + pad), pad + row * (cardH + pad), cardW, cardH);
-
-                bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
-                bool isActivePlacement = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
-                bool canAfford = funds >= spec.Cost;
-
-                GetQueueInfo(spec.Id, out int queuedCount, out float activeProgress);
-
-                Color bg = isActivePlacement
-                    ? Color.Lerp(new Color(0.14f, 0.28f, 0.20f, 1f), _factionAccent, 0.35f)
-                    : (canAfford ? new Color(0.13f, 0.16f, 0.21f, 0.96f) : new Color(0.11f, 0.11f, 0.13f, 0.85f));
-                DrawSolid(card, bg);
-                DrawSolid(new Rect(card.x, card.y, card.width, 3f), isActivePlacement ? new Color(0.25f, 0.95f, 0.45f, 1f) : _factionAccent * 0.75f);
-                DrawBorder(card, isActivePlacement ? new Color(0.25f, 0.95f, 0.45f, 1f) : new Color(0.28f, 0.33f, 0.40f, 1f));
-
-                if (GUI.Button(card, GUIContent.none, GUIStyle.none))
-                {
-                    if (isStruct)
-                    {
-                        _humanInput.BeginBuildPlacement(spec.Id);
-                    }
-                    else
-                    {
-                        _humanInput.SubmitProduce(spec.Id);
-                    }
-                }
-
-                // Title
-                string title = string.IsNullOrWhiteSpace(spec.DisplayName) ? spec.Id : spec.DisplayName;
-                GUI.Label(new Rect(card.x + 6f, card.y + 6f, card.width - 12f, 36f), title, _cardTitleStyle);
-
-                // Tag / Power badge at bottom-left
-                _smallLabelStyle.normal.textColor = new Color(0.68f, 0.78f, 0.88f, 1f);
-                string sub = isStruct && spec.PowerDelta != 0
-                    ? (spec.PowerDelta > 0 ? $"+{spec.PowerDelta} PWR" : $"{spec.PowerDelta} PWR")
-                    : (queuedCount > 0 ? $"Q:{queuedCount}" : (isStruct ? "PLACE" : "BUILD"));
-                GUI.Label(new Rect(card.x + 6f, card.yMax - 22f, card.width * 0.55f, 18f), sub, _smallLabelStyle);
-
-                // Cost at bottom-right
-                _cardCostStyle.normal.textColor = canAfford ? new Color(1f, 0.84f, 0.30f, 1f) : new Color(0.95f, 0.35f, 0.32f, 1f);
-                GUI.Label(new Rect(card.x + 6f, card.yMax - 24f, card.width - 12f, 20f), $"${spec.Cost}", _cardCostStyle);
-
-                // Live production progress overlay bar
-                if (activeProgress > 0.001f)
-                {
-                    DrawSolid(new Rect(card.x + 2f, card.yMax - 4f, (card.width - 4f) * Mathf.Clamp01(activeProgress), 3f), new Color(0.25f, 0.95f, 0.48f, 1f));
-                }
-            }
-
-            GUI.EndScrollView();
-        }
-
-        private void GetQueueInfo(string defId, out int count, out float progress)
-        {
-            count = 0;
-            progress = 0f;
-            var ents = _world.Entities;
-            for (int i = 0; i < ents.Count; i++)
-            {
-                var e = ents[i];
-                if (!e.IsAlive || e.OwnerSeatId != _seat.SeatId || e.ProductionQueue.Count == 0) continue;
-                bool first = true;
-                foreach (var item in e.ProductionQueue)
-                {
-                    if (string.Equals(item.DefId, defId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        count++;
-                        if (first)
-                        {
-                            progress = Mathf.Clamp01(1f - item.RemainingSec / Mathf.Max(0.05f, item.TotalSec));
-                        }
-                    }
-                    first = false;
-                }
-            }
-        }
-
-        private void DrawSelectionCommandCard(Rect rect)
-        {
-            DrawSolid(rect, new Color(0.06f, 0.08f, 0.11f, 0.96f));
-            DrawBorder(rect, _factionAccent * 0.85f);
-
-            var selIds = _humanInput.SelectedEntityIds;
-            SimEntity primary = null;
-            float totalHp = 0f;
-            float totalMaxHp = 0f;
-            bool hasDeployOrPack = false;
-            bool deployTargetIsStruct = false;
-
-            var ents = _world.Entities;
-            for (int i = 0; i < ents.Count; i++)
-            {
-                var e = ents[i];
-                if (!e.IsAlive) continue;
-                bool matched = false;
-                for (int j = 0; j < selIds.Count; j++)
-                {
-                    if (selIds[j] == e.EntityId) { matched = true; break; }
-                }
-                if (!matched) continue;
-
-                primary ??= e;
-                totalHp += e.Hp;
-                totalMaxHp += e.MaxHp;
-
-                if (!string.IsNullOrEmpty(e.Spec.DeployIntoEntityId))
-                {
-                    hasDeployOrPack = true;
-                    if (_world.Database.Entities.TryGetById(e.Spec.DeployIntoEntityId, out var tDef))
-                    {
-                        deployTargetIsStruct = string.Equals(tDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
-                    }
-                }
-            }
-
-            string title = primary != null
-                ? (selIds.Count > 1 ? $"{primary.Spec.DisplayName}  (x{selIds.Count})" : primary.Spec.DisplayName)
-                : $"Selected ({selIds.Count})";
-
-            GUI.Label(new Rect(rect.x + 8f, rect.y + 6f, rect.width - 16f, 20f), title, _headerStyle);
-
-            // Aggregate HP bar
-            float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
-            Rect hpBg = new Rect(rect.x + 8f, rect.y + 28f, rect.width - 16f, 10f);
-            DrawSolid(hpBg, new Color(0.02f, 0.03f, 0.04f, 1f));
-            DrawSolid(new Rect(hpBg.x + 1f, hpBg.y + 1f, (hpBg.width - 2f) * hpRatio, hpBg.height - 2f),
-                Color.Lerp(new Color(0.95f, 0.25f, 0.22f, 1f), new Color(0.24f, 0.90f, 0.40f, 1f), hpRatio));
-
-            // 2x2 Tactical Command Buttons
-            float btnY = rect.y + 46f;
-            float btnW = (rect.width - 24f) * 0.5f;
-            float btnH = 40f;
-
-            // 1. Attack-Move (A)
-            Rect b1 = new Rect(rect.x + 8f, btnY, btnW, btnH);
-            if (DrawCommandButton(b1, "Attack-Move (A)", _humanInput.IsAttackMoveArmed))
-            {
-                _humanInput.ArmAttackMove();
-            }
-
-            // 2. Stop (S)
-            Rect b2 = new Rect(rect.x + 16f + btnW, btnY, btnW, btnH);
-            if (DrawCommandButton(b2, "Stop (S)", false))
-            {
-                _humanInput.IssueStop();
-            }
-
-            // 3. Active Ability / Deploy-Pack (F)
-            string fLabel = hasDeployOrPack
-                ? (deployTargetIsStruct ? "Deploy (F)" : "Pack to MCV (F)")
-                : "Ability (F)";
-            Rect b3 = new Rect(rect.x + 8f, btnY + btnH + 6f, btnW, btnH);
-            if (DrawCommandButton(b3, fLabel, hasDeployOrPack))
-            {
-                _humanInput.TriggerActiveAbility();
-            }
-
-            // 4. Force-Attack hint badge (Ctrl+LMB)
-            Rect b4 = new Rect(rect.x + 16f + btnW, btnY + btnH + 6f, btnW, btnH);
-            DrawSolid(b4, new Color(0.10f, 0.12f, 0.16f, 0.9f));
-            DrawBorder(b4, new Color(0.25f, 0.29f, 0.35f, 1f));
-            _smallLabelStyle.alignment = TextAnchor.MiddleCenter;
-            _smallLabelStyle.normal.textColor = new Color(0.86f, 0.72f, 0.56f, 1f);
-            GUI.Label(b4, "Force-Atk\nCtrl + LMB", _smallLabelStyle);
-            _smallLabelStyle.alignment = TextAnchor.MiddleLeft;
-        }
-
-        private bool DrawCommandButton(Rect rect, string label, bool highlight)
-        {
-            Color bg = highlight
-                ? Color.Lerp(new Color(0.18f, 0.26f, 0.34f, 1f), _factionAccent, 0.45f)
-                : new Color(0.14f, 0.18f, 0.24f, 0.95f);
-            DrawSolid(rect, bg);
-            DrawBorder(rect, highlight ? _factionAccent : new Color(0.30f, 0.36f, 0.44f, 1f));
-
-            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
-            _smallLabelStyle.alignment = TextAnchor.MiddleCenter;
-            _smallLabelStyle.normal.textColor = Color.white;
-            GUI.Label(rect, label, _smallLabelStyle);
-            _smallLabelStyle.alignment = TextAnchor.MiddleLeft;
-            return clicked;
         }
 
         private void DrawSolid(Rect r, Color c)
