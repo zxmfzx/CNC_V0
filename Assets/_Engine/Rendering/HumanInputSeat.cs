@@ -41,6 +41,7 @@ namespace Cnc.Rendering
 
         private Texture2D _whitePixel;
         private bool _attackMoveArmed;
+        private int _escapeConsumedFrame = -1;
         private string _lastAckStatus = "Ready.";
         private bool _lastAckIsError;
 
@@ -50,6 +51,7 @@ namespace Cnc.Rendering
         public bool LastAckIsError => _lastAckIsError;
         public bool IsAttackMoveArmed => _attackMoveArmed;
         public string ActiveBuildStructureId => _activeBuildStructureId;
+        public bool WasEscapeConsumedThisFrame => _escapeConsumedFrame == Time.frameCount;
 
         public void BeginBuildPlacement(string structureDefId)
         {
@@ -224,6 +226,7 @@ namespace Cnc.Rendering
             // Cancel armed Attack-Move on RMB or Esc
             if (_attackMoveArmed && (CncInputReader.WasKeyPressed(Key.Escape) || CncInputReader.RightMouseDown))
             {
+                if (CncInputReader.WasKeyPressed(Key.Escape)) _escapeConsumedFrame = Time.frameCount;
                 _attackMoveArmed = false;
                 _lastAckStatus = "Attack-Move cancelled.";
                 return true;
@@ -284,6 +287,7 @@ namespace Cnc.Rendering
         {
             if (CncInputReader.WasKeyPressed(Key.Escape) || CncInputReader.RightMouseDown)
             {
+                if (CncInputReader.WasKeyPressed(Key.Escape)) _escapeConsumedFrame = Time.frameCount;
                 CancelPlacementGhost();
                 _lastAckStatus = "Placement cancelled.";
                 return;

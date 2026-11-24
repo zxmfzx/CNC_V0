@@ -4,6 +4,7 @@ using Cnc.Core;
 using Cnc.MapData;
 using Cnc.Simulation;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Cnc.Rendering
 {
@@ -52,6 +53,7 @@ namespace Cnc.Rendering
         private Color32[] _radarFramePixels;
         private float _nextRadarRefreshTime;
         private bool _radarDragging;
+        private bool _escMenuOpen;
 
         private GUIStyle _headerStyle;
         private GUIStyle _fundsStyle;
@@ -407,9 +409,34 @@ namespace Cnc.Rendering
             }
         }
 
+        private void LateUpdate()
+        {
+            if (_world == null || _seat == null) return;
+
+            if (CncInputReader.WasKeyPressed(Key.Escape))
+            {
+                bool consumedByOrder = _humanInput != null && _humanInput.WasEscapeConsumedThisFrame;
+                if (!consumedByOrder)
+                {
+                    _escMenuOpen = !_escMenuOpen;
+                }
+            }
+
+            if (_escMenuOpen)
+            {
+                CncInputReader.RegisterUiBlockingRect("CncEscMenu", new Rect(0f, 0f, Screen.width, Screen.height));
+            }
+            else
+            {
+                CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
+            }
+        }
+
         private void OnDisable()
         {
             CncInputReader.UnregisterUiBlockingRect("CncClassicSidebar");
+            CncInputReader.UnregisterUiBlockingRect("CncEscMenu");
+            _escMenuOpen = false;
         }
 
         private void EnsureStyles()
@@ -577,7 +604,58 @@ namespace Cnc.Rendering
                 : new Color(0.74f, 0.90f, 0.78f, 1f);
             GUI.Label(new Rect(fbRect.x + 8f, fbRect.y + 2f, fbRect.width - 16f, fbRect.height - 4f), _humanInput.LastAckStatus ?? string.Empty, _feedbackStyle);
 
+            if (_escMenuOpen)
+            {
+                DrawEscSystemMenu(Screen.width / s, Screen.height / s);
+            }
+
             GUI.matrix = prevMatrix;
+        }
+
+        private void DrawEscSystemMenu(float vw, float vh)
+        {
+            // Dim full-screen backdrop
+            DrawSolid(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, 0.58f));
+
+            float mw = 300f;
+            float mh = 228f;
+            Rect modal = new Rect((vw - mw) * 0.5f, (vh - mh) * 0.5f, mw, mh);
+            DrawSolid(modal, new Color(0.08f, 0.10f, 0.14f, 0.98f));
+            DrawSolid(new Rect(modal.x, modal.y, modal.width, 4f), _factionAccent);
+            DrawBorder(modal, _factionAccent);
+
+            var prevAlign = _headerStyle.alignment;
+            _headerStyle.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(modal.x, modal.y + 14f, modal.width, 28f), "SYSTEM MENU", _headerStyle);
+            _headerStyle.alignment = prevAlign;
+
+            float bx = modal.x + 24f;
+            float bw = modal.width - 48f;
+            float bh = 42f;
+
+            if (DrawCommandButton(new Rect(bx, modal.y + 56f, bw, bh), "Resume Game (Esc)", true))
+            {
+                _escMenuOpen = false;
+            }
+
+            if (DrawCommandButton(new Rect(bx, modal.y + 108f, bw, bh), "Restart Match", false))
+            {
+                _escMenuOpen = false;
+                if (_boot != null)
+                {
+                    _ = _boot.BootMatchAsync(_boot.DefaultMapId);
+                }
+            }
+
+            if (DrawCommandButton(new Rect(bx, modal.y + 160f, bw, bh), "Quit Game", false))
+            {
+                _escMenuOpen = false;
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
+            }
         }
 
         private void HandleRadarInteraction(Rect radarImgRect)
