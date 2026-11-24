@@ -4,8 +4,11 @@
   "displayName": "Allied Construction Yard",
   "factionId": "faction_allies",
   "category": "Structure",
-  "tags": ["ConstructionYard", "Hub"],
-  "modelId": "model_allied_airfield",
+  "tags": [
+    "ConstructionYard",
+    "Hub"
+  ],
+  "modelId": "model_hd_conyard",
   "cost": 2500,
   "buildTimeSec": 20.0,
   "deployIntoEntityId": "unit_allied_mcv",
@@ -13,10 +16,15 @@
   "providesBuildRadiusMeters": 65.0,
   "maxHp": 3000.0,
   "armorType": "Structure",
-  "buildingGridSize": [4, 4],
+  "buildingGridSize": [
+    4,
+    4
+  ],
   "visionRadiusMeters": 55.0,
   "aiCard": {
     "role": "BaseHub",
     "aiUsageHint": "Primary construction hub providing 65m build radius and baseline power."
-  }
+  },
+  "iconUri": "pack://ui/cards/allied_conyard_card.png",
+  "portraitUri": "pack://ui/cards/allied_conyard_portrait.png"
 }

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_hd_infantry",
+  "category": "Unit",
+  "meshUri": "pack://models/hd_v2/hd_infantry.glb",
+  "transform": {
+    "uniformScale": 4.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true,
+    "lodScreenHeights": [
+      0.4,
+      0.15,
+      0.04
+    ],
+    "visualBoundsRadius": 1.2
+  },
+  "materialSlots": {
+    "*": "mat_unit_metallic_pbr"
+  }
+}

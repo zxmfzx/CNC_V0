@@ -4,8 +4,11 @@
   "displayName": "Allied Ore Collector",
   "factionId": "faction_allies",
   "category": "Vehicle",
-  "tags": ["Harvester", "Economy"],
-  "modelId": "model_allied_guardian_tank",
+  "tags": [
+    "Harvester",
+    "Economy"
+  ],
+  "modelId": "model_hd_harvester",
   "cost": 1400,
   "buildTimeSec": 12.0,
   "harvester": {
@@ -26,7 +29,12 @@
   },
   "aiCard": {
     "role": "Economy",
-    "weakTo": ["Armor", "Aircraft"],
+    "weakTo": [
+      "Armor",
+      "Aircraft"
+    ],
     "aiUsageHint": "Automatically gathers ore and returns to nearest Refinery; protect from raids."
-  }
+  },
+  "iconUri": "pack://ui/cards/allied_harvester_card.png",
+  "portraitUri": "pack://ui/cards/allied_harvester_portrait.png"
 }

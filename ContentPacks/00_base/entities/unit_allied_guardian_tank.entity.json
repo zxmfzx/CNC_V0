@@ -4,14 +4,21 @@
   "displayName": "Guardian Tank",
   "factionId": "faction_allies",
   "category": "Vehicle",
-  "tags": ["Armor", "MainBattleTank"],
-  "modelId": "model_allied_guardian_tank",
+  "tags": [
+    "Armor",
+    "MainBattleTank"
+  ],
+  "modelId": "model_hd_tank",
   "cost": 950,
   "buildTimeSec": 9.0,
   "powerDelta": 0,
   "maxHp": 480.0,
   "armorType": "MediumArmor",
-  "directionalArmor": { "frontMul": 0.85, "sideMul": 1.05, "rearMul": 1.40 },
+  "directionalArmor": {
+    "frontMul": 0.85,
+    "sideMul": 1.05,
+    "rearMul": 1.4
+  },
   "footprintRadiusMeters": 2.2,
   "visionRadiusMeters": 46.0,
   "locomotor": {
@@ -23,11 +30,21 @@
     "crushLevel": 2,
     "crushableLevel": 3
   },
-  "weaponIds": ["wpn_tank_cannon_120mm"],
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
   "aiCard": {
     "role": "AntiArmor",
-    "counters": ["MediumArmor", "LightArmor"],
-    "weakTo": ["Aircraft", "AntiTankInfantry"],
+    "counters": [
+      "MediumArmor",
+      "LightArmor"
+    ],
+    "weakTo": [
+      "Aircraft",
+      "AntiTankInfantry"
+    ],
     "aiUsageHint": "Core front-line Allied MBT; kite heavy tanks and pair with anti-air escort."
-  }
+  },
+  "iconUri": "pack://ui/cards/allied_tank_card.png",
+  "portraitUri": "pack://ui/cards/allied_tank_portrait.png"
 }

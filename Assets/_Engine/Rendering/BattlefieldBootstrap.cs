@@ -212,7 +212,7 @@ namespace Cnc.Rendering
 
             _sidebar = gameObject.GetComponent<CncClassicSidebar>();
             if (_sidebar == null) _sidebar = gameObject.AddComponent<CncClassicSidebar>();
-            _sidebar.Bind(this, _world, _humanSeat, _humanInput, _cameraController, _matchScope);
+            _sidebar.Bind(this, _world, _humanSeat, _humanInput, _cameraController, _assets, _matchScope);
 
             RefreshCachedVisibilityFilter();
 

@@ -42,11 +42,14 @@ namespace Cnc.Rendering
         private IPlayerSeat _seat;
         private HumanInputSeat _humanInput;
         private RtsCameraController _camera;
+        private AssetProvider _assets;
         private DisposableScope _scope;
 
         private CncSidebarTab _activeTab = CncSidebarTab.Buildings;
         private bool _catalogExpanded = true;
         private readonly List<EntitySpec>[] _tabEntities = new List<EntitySpec>[6];
+        private readonly Dictionary<string, Texture2D> _uiTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _uiTexturesPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Vector2 _catalogScroll;
 
         // Reusable textures & styles (0 per-frame allocations)
@@ -80,6 +83,7 @@ namespace Cnc.Rendering
             IPlayerSeat seat,
             HumanInputSeat humanInput,
             RtsCameraController cameraController,
+            AssetProvider assets,
             DisposableScope scope)
         {
             _boot = boot;
@@ -87,7 +91,10 @@ namespace Cnc.Rendering
             _seat = seat;
             _humanInput = humanInput;
             _camera = cameraController;
+            _assets = assets;
             _scope = scope;
+            _uiTextures.Clear();
+            _uiTexturesPending.Clear();
 
             for (int i = 0; i < _tabEntities.Length; i++)
             {
@@ -563,8 +570,25 @@ namespace Cnc.Rendering
                     else _humanInput.SubmitProduce(spec.Id);
                 }
 
+                // Draw HD Card Art from ContentPacks if configured via EntitySpec.IconUri
+                var cardTex = TryGetUiTexture(spec.IconUri);
+                if (cardTex != null)
+                {
+                    Rect imgRect = new Rect(card.x + 3f, card.y + 4f, card.width - 6f, card.height - 8f);
+                    GUI.DrawTexture(imgRect, cardTex, ScaleMode.ScaleAndCrop);
+                    if (!canAfford)
+                    {
+                        DrawSolid(imgRect, new Color(0f, 0f, 0f, 0.48f));
+                    }
+                    // Compact dark footer strip so title & cost remain 100% legible over HD art
+                    DrawSolid(new Rect(card.x + 2f, card.yMax - 36f, card.width - 4f, 34f), new Color(0.03f, 0.04f, 0.06f, 0.80f));
+                }
+
                 string title = string.IsNullOrWhiteSpace(spec.DisplayName) ? spec.Id : spec.DisplayName;
-                GUI.Label(new Rect(card.x + 6f, card.y + 8f, card.width - 12f, 52f), title, _cardTitleStyle);
+                Rect titleRect = cardTex != null
+                    ? new Rect(card.x + 5f, card.yMax - 35f, card.width - 10f, 18f)
+                    : new Rect(card.x + 6f, card.y + 8f, card.width - 12f, 52f);
+                GUI.Label(titleRect, title, _cardTitleStyle);
 
                 if (queuedCount > 0)
                 {
@@ -693,20 +717,33 @@ namespace Cnc.Rendering
             DrawSolid(new Rect(portrait.x, portrait.y, portrait.width, 3f), _factionAccent);
             DrawBorder(portrait, _factionAccent * 0.85f);
 
+            string portraitUri = primary != null
+                ? (!string.IsNullOrEmpty(primary.Spec.PortraitUri) ? primary.Spec.PortraitUri : primary.Spec.IconUri)
+                : null;
+            var pTex = TryGetUiTexture(portraitUri);
+            if (pTex != null)
+            {
+                Rect pImg = new Rect(portrait.x + 6f, portrait.y + 6f, 96f, 96f);
+                GUI.DrawTexture(pImg, pTex, ScaleMode.ScaleToFit);
+            }
+
+            float infoX = pTex != null ? portrait.x + 106f : portrait.x + 8f;
+            float infoW = pTex != null ? portrait.width - 114f : portrait.width - 16f;
+
             string role = primary?.Spec.AiCard?.Role ?? primary?.Spec.Category ?? "Unit";
-            GUI.Label(new Rect(portrait.x + 8f, portrait.y + 12f, portrait.width - 16f, 26f), role.ToUpperInvariant(), _centerBoldStyle);
+            GUI.Label(new Rect(infoX, portrait.y + 10f, infoW, 24f), role.ToUpperInvariant(), _centerBoldStyle);
 
             float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
             _smallStyle.normal.textColor = Color.white;
-            GUI.Label(new Rect(portrait.x + 8f, portrait.y + 44f, portrait.width - 16f, 20f), $"HP  {totalHp:F0} / {totalMaxHp:F0}", _smallStyle);
+            GUI.Label(new Rect(infoX, portrait.y + 38f, infoW, 20f), $"HP {totalHp:F0}/{totalMaxHp:F0}", _smallStyle);
 
-            Rect hpBg = new Rect(portrait.x + 12f, portrait.y + 70f, portrait.width - 24f, 14f);
+            Rect hpBg = new Rect(infoX + 4f, portrait.y + 62f, infoW - 8f, 14f);
             DrawSolid(hpBg, new Color(0.02f, 0.03f, 0.04f, 1f));
             DrawSolid(new Rect(hpBg.x + 1f, hpBg.y + 1f, (hpBg.width - 2f) * hpRatio, hpBg.height - 2f),
                 Color.Lerp(new Color(0.95f, 0.24f, 0.22f, 1f), new Color(0.24f, 0.90f, 0.40f, 1f), hpRatio));
 
             _smallStyle.normal.textColor = new Color(0.86f, 0.72f, 0.56f, 1f);
-            GUI.Label(new Rect(portrait.x + 8f, portrait.y + 88f, portrait.width - 16f, 16f), "Ctrl+LMB: 强制攻击", _smallStyle);
+            GUI.Label(new Rect(infoX, portrait.y + 84f, infoW, 18f), "Ctrl+LMB 强攻", _smallStyle);
 
             // 4. Lower Row: 3 Equal 108x108 Square Skill/Command Slots (Slot 0 strictly bound to F!)
             float skillY = sel.y + 156f;
@@ -1094,6 +1131,26 @@ namespace Cnc.Rendering
                     if (x0 >= 0 && x0 < RadarResolution) pixels[y * RadarResolution + x0] = color;
                     if (x0 + w >= 0 && x0 + w < RadarResolution) pixels[y * RadarResolution + (x0 + w)] = color;
                 }
+            }
+        }
+
+        private Texture2D TryGetUiTexture(string uri)
+        {
+            if (string.IsNullOrWhiteSpace(uri) || _assets == null) return null;
+            if (_uiTextures.TryGetValue(uri, out var tex)) return tex;
+            if (_uiTexturesPending.Add(uri))
+            {
+                _ = LoadUiTextureAsync(uri);
+            }
+            return null;
+        }
+
+        private async System.Threading.Tasks.Task LoadUiTextureAsync(string uri)
+        {
+            var tex = await _assets.LoadTextureAsync(uri, srgb: true, TextureFallbackKind.White);
+            if (_scope != null && !_scope.IsDisposed && tex != null)
+            {
+                _uiTextures[uri] = tex;
             }
         }
 

@@ -440,6 +440,8 @@ namespace Cnc.Core
         [JsonProperty("category")] public string Category { get; init; } = "Vehicle";
         [JsonProperty("tags")] public List<string> Tags { get; init; } = new List<string>();
         [JsonProperty("modelId")] public string ModelId { get; init; } = string.Empty;
+        [JsonProperty("iconUri")] public string IconUri { get; init; }
+        [JsonProperty("portraitUri")] public string PortraitUri { get; init; }
         [JsonProperty("cost")] public int Cost { get; init; } = 800;
         [JsonProperty("buildTimeSec")] public float BuildTimeSec { get; init; } = 8f;
         [JsonProperty("powerDelta")] public int PowerDelta { get; init; } = 0;

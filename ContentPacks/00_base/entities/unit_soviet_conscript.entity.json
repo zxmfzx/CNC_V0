@@ -4,8 +4,10 @@
   "displayName": "Conscript Infantry",
   "factionId": "faction_soviet",
   "category": "Infantry",
-  "tags": ["Infantry"],
-  "modelId": "model_soviet_hammer_tank",
+  "tags": [
+    "Infantry"
+  ],
+  "modelId": "model_hd_infantry",
   "cost": 100,
   "buildTimeSec": 2.5,
   "maxHp": 100.0,
@@ -21,7 +23,13 @@
   },
   "aiCard": {
     "role": "LightInfantry",
-    "weakTo": ["SmallArms", "HighExplosive", "HeavyVehicles"],
+    "weakTo": [
+      "SmallArms",
+      "HighExplosive",
+      "HeavyVehicles"
+    ],
     "aiUsageHint": "Cheap garrison/scout infantry; vulnerable to tank crush (crushableLevel=1)."
-  }
+  },
+  "iconUri": "pack://ui/cards/soviet_conscript_card.png",
+  "portraitUri": "pack://ui/cards/soviet_conscript_card.png"
 }
