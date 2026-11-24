@@ -137,6 +137,21 @@ namespace Cnc.Core
                         AuditUnknownKeys(memberType, nestedObj, source, fullPath, diagnostics);
                     }
                 }
+                else if (prop.Value is JArray nestedArr)
+                {
+                    Type memberType = GetMemberType(targetType, prop.Name);
+                    Type elemType = GetCollectionElementType(memberType);
+                    if (elemType != null && elemType.IsClass && elemType != typeof(string) && !IsDictionaryType(elemType))
+                    {
+                        for (int i = 0; i < nestedArr.Count; i++)
+                        {
+                            if (nestedArr[i] is JObject itemObj)
+                            {
+                                AuditUnknownKeys(elemType, itemObj, source, $"{fullPath}[{i}]", diagnostics);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -226,6 +241,27 @@ namespace Cnc.Core
             }
 
             return false;
+        }
+
+        private static Type GetCollectionElementType(Type type)
+        {
+            if (type == null || type == typeof(string)) return null;
+            if (type.IsArray) return type.GetElementType();
+            if (type.IsGenericType)
+            {
+                var args = type.GetGenericArguments();
+                if (args.Length == 1) return args[0];
+            }
+
+            foreach (var iface in type.GetInterfaces())
+            {
+                if (iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                {
+                    return iface.GetGenericArguments()[0];
+                }
+            }
+
+            return null;
         }
     }
 }

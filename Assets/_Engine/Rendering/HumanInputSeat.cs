@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cnc.Core;
 using Cnc.Simulation;
@@ -8,8 +9,8 @@ namespace Cnc.Rendering
 {
     /// <summary>
     /// Human player seat adapter powered by Unity.InputSystem and wired strictly into IPlayerSeat.
-    /// Provides box/click selection, overhead HP bars &amp; selection brackets, MCV deployment (Key G),
-    /// unit production (Key 1 / Key 2), and interactive green/red 3D building placement ghost (Key B).
+    /// Zero hardcoded faction or entity IDs: build/produce options are resolved dynamically from ContentDatabase.
+    /// Caches SeatObservationSnapshot per 20Hz simulation tick to avoid per-frame / OnGUI GC allocations.
     /// </summary>
     public sealed class HumanInputSeat : MonoBehaviour
     {
@@ -18,12 +19,18 @@ namespace Cnc.Rendering
         private Camera _camera;
         private DisposableScope _scope;
 
+        private SeatObservationSnapshot _cachedObservation;
         private readonly List<int> _selectedIds = new List<int>();
         private readonly HashSet<int> _selectedLookup = new HashSet<int>();
         private bool _isDragging;
         private Vector2 _dragStartScreen;
         private Vector2 _dragCurrentScreen;
         private int _cmdCounter;
+
+        // Dynamically resolved faction entity IDs from ContentDatabase (zero hardcoding!)
+        private string _primaryCombatUnitId;
+        private string _harvesterUnitId;
+        private string _primaryStructureId;
 
         // Interactive Building Placement Ghost
         private string _activeBuildStructureId;
@@ -33,7 +40,7 @@ namespace Cnc.Rendering
         private Float3 _ghostSnappedPos;
 
         private Texture2D _whitePixel;
-        private string _lastAckStatus = "LMB/Drag: Select | RMB: Move/Attack | G: Deploy MCV | B: Build Refinery | 1: Tank | 2: Harvester";
+        private string _lastAckStatus = "LMB/Drag: Select | RMB: Move/Attack | G: Deploy | B: Build | 1: Unit | 2: Harvester";
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
 
@@ -43,6 +50,9 @@ namespace Cnc.Rendering
             _seat = seat;
             _camera = cam;
             _scope = scope;
+
+            ResolveFactionCatalog();
+            RefreshObservationCache();
 
             if (_whitePixel == null && _scope != null)
             {
@@ -54,6 +64,51 @@ namespace Cnc.Rendering
                 var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
                 _ghostMaterial = new Material(shader) { name = "CNC_BuildPlacementGhostMat" };
                 _scope.Track(_ghostMaterial, UnityObjectReleaser.Release);
+            }
+        }
+
+        public void RefreshObservationCache()
+        {
+            if (_seat != null)
+            {
+                _cachedObservation = _seat.CaptureObservation();
+            }
+        }
+
+        public void ResolveFactionCatalog()
+        {
+            _primaryCombatUnitId = null;
+            _harvesterUnitId = null;
+            _primaryStructureId = null;
+            if (_world?.Database == null || _seat == null) return;
+
+            var entities = _world.Database.Entities;
+            for (int i = 0; i < entities.Count; i++)
+            {
+                var e = entities[i];
+                bool sameFaction = string.IsNullOrEmpty(e.FactionId) ||
+                                   string.Equals(e.FactionId, _seat.FactionId, StringComparison.OrdinalIgnoreCase);
+                if (!sameFaction) continue;
+
+                if (string.Equals(e.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (e.IsRefinery || _primaryStructureId == null)
+                    {
+                        _primaryStructureId = e.Id;
+                    }
+                    continue;
+                }
+
+                if (e.Harvester != null)
+                {
+                    _harvesterUnitId ??= e.Id;
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(e.DeployIntoEntityId) && _primaryCombatUnitId == null)
+                {
+                    _primaryCombatUnitId = e.Id;
+                }
             }
         }
 
@@ -121,6 +176,7 @@ namespace Cnc.Rendering
                     if (ack.Code == CommandResultCode.Ok)
                     {
                         CancelPlacementGhost();
+                        RefreshObservationCache();
                     }
                 }
             }
@@ -159,6 +215,11 @@ namespace Cnc.Rendering
                 UnityObjectReleaser.Release(_placementGhost);
                 _placementGhost = null;
             }
+        }
+
+        private void OnDisable()
+        {
+            CancelPlacementGhost();
         }
 
         private void HandleSelectionInput()
@@ -268,27 +329,27 @@ namespace Cnc.Rendering
 
         private void HandleHotkeys()
         {
-            if (CncInputReader.WasKeyPressed(Key.Digit1))
+            if (CncInputReader.WasKeyPressed(Key.Digit1) && !string.IsNullOrEmpty(_primaryCombatUnitId))
             {
                 var ack = _seat.SubmitCommand(new SeatCommand
                 {
                     CommandId = $"h_{++_cmdCounter}",
                     SeatId = _seat.SeatId,
                     Kind = SeatCommandKind.ProduceEntity,
-                    DefId = "unit_allied_guardian_tank"
+                    DefId = _primaryCombatUnitId
                 });
-                _lastAckStatus = $"[{ack.Code}] Produce Guardian Tank -> {ack.Message}";
+                _lastAckStatus = $"[{ack.Code}] Produce {_primaryCombatUnitId} -> {ack.Message}";
             }
-            else if (CncInputReader.WasKeyPressed(Key.Digit2))
+            else if (CncInputReader.WasKeyPressed(Key.Digit2) && !string.IsNullOrEmpty(_harvesterUnitId))
             {
                 var ack = _seat.SubmitCommand(new SeatCommand
                 {
                     CommandId = $"h_{++_cmdCounter}",
                     SeatId = _seat.SeatId,
                     Kind = SeatCommandKind.ProduceEntity,
-                    DefId = "unit_allied_harvester"
+                    DefId = _harvesterUnitId
                 });
-                _lastAckStatus = $"[{ack.Code}] Produce Harvester -> {ack.Message}";
+                _lastAckStatus = $"[{ack.Code}] Produce {_harvesterUnitId} -> {ack.Message}";
             }
             else if (CncInputReader.WasKeyPressed(Key.G) && _selectedIds.Count > 0)
             {
@@ -300,22 +361,23 @@ namespace Cnc.Rendering
                     EntityIds = new List<int>(_selectedIds)
                 });
                 _lastAckStatus = $"[{ack.Code}] Deploy Selected -> {ack.Message}";
+                RefreshObservationCache();
             }
-            else if (CncInputReader.WasKeyPressed(Key.B))
+            else if (CncInputReader.WasKeyPressed(Key.B) && !string.IsNullOrEmpty(_primaryStructureId))
             {
-                _activeBuildStructureId = "struct_allied_refinery";
-                _lastAckStatus = "Build Mode: Allied Ore Refinery (LMB Place, RMB/Esc Cancel)";
+                _activeBuildStructureId = _primaryStructureId;
+                _lastAckStatus = $"Build Mode: {_primaryStructureId} (LMB Place, RMB/Esc Cancel)";
             }
         }
 
         private int FindEnemyNearPoint(Vector3 point, float radius)
         {
-            var obs = _seat.CaptureObservation();
+            if (_cachedObservation == null) return -1;
             int bestId = -1;
             float bestDist = radius;
-            for (int i = 0; i < obs.VisibleEntities.Count; i++)
+            for (int i = 0; i < _cachedObservation.VisibleEntities.Count; i++)
             {
-                var e = obs.VisibleEntities[i];
+                var e = _cachedObservation.VisibleEntities[i];
                 if (e.OwnerSeatId == _seat.SeatId || e.IsStaleGhost) continue;
                 float d = Vector2.Distance(new Vector2(point.x, point.z), new Vector2(e.Position.X, e.Position.Z));
                 if (d < bestDist)
@@ -329,9 +391,9 @@ namespace Cnc.Rendering
 
         private void OnGUI()
         {
-            if (_world == null || _seat == null || _camera == null) return;
+            if (_world == null || _seat == null || _camera == null || _cachedObservation == null) return;
 
-            var obs = _seat.CaptureObservation();
+            var obs = _cachedObservation;
 
             // 1. Overhead HP bars & Selection brackets
             for (int i = 0; i < obs.VisibleEntities.Count; i++)

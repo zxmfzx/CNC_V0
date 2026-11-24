@@ -10,9 +10,8 @@ namespace Cnc.Rendering
 {
     /// <summary>
     /// End-to-end runtime entry point for the &lt;30KB Battlefield.unity shell scene.
-    /// Wires MapViewAssembler (chunks + water + roads + GPU instanced scatter), FogOfWarOverlay,
-    /// StyleDirector, 20Hz SimulationWorld, EntityViewSync, DataDrivenFxAndAudioSystem,
-    /// RtsCameraController, HumanInputSeat, and full ContentDatabase HotReloadBus.
+    /// Zero hardcoded faction or unit IDs: seats and starting forces are driven 100% by
+    /// ContentDatabase.Factions and MapSpec.GameplayAnchors.
     /// </summary>
     public sealed class BattlefieldBootstrap : MonoBehaviour
     {
@@ -37,6 +36,7 @@ namespace Cnc.Rendering
 
         private IPlayerSeat _humanSeat;
         private IPlayerSeat _aiSeat;
+        private readonly HashSet<int> _cachedVisibleEntityIds = new HashSet<int>(128);
         private float _simAccumulator;
         private bool _isReady;
 
@@ -81,8 +81,8 @@ namespace Cnc.Rendering
                 ? _map.Spec.StyleOverrideId
                 : (_db.Biomes.TryGetById(_map.Spec.BiomeId, out var biome) && !string.IsNullOrEmpty(biome.DefaultStyleId)
                     ? biome.DefaultStyleId
-                    : "modern_tactical_bright");
-            if (_db.Styles.TryGetById(styleId, out var styleSpec))
+                    : (_db.Styles.Count > 0 ? _db.Styles[0].Id : string.Empty));
+            if (!string.IsNullOrEmpty(styleId) && _db.Styles.TryGetById(styleId, out var styleSpec))
             {
                 await _styleDirector.ApplyStyleAsync(styleSpec);
             }
@@ -90,8 +90,24 @@ namespace Cnc.Rendering
             MapView = await MapViewAssembler.AssembleAsync(_map, _db, _assets, _materials, transform, _matchScope);
 
             _world = new SimulationWorld(_db, _map);
-            _humanSeat = _world.RegisterSeat(seatId: 1, factionId: "faction_allies", houseColorSlot: 1, isHuman: true, startingFunds: 5000);
-            _aiSeat = _world.RegisterSeat(seatId: 2, factionId: "faction_soviet", houseColorSlot: 2, isHuman: false, startingFunds: 5000);
+
+            // Resolve Seat 1 & Seat 2 factions dynamically from ContentDatabase.Factions (zero hardcoding!).
+            var fac1 = _db.Factions.Count > 0 ? _db.Factions[0] : null;
+            var fac2 = _db.Factions.Count > 1 ? _db.Factions[1] : fac1;
+
+            _humanSeat = _world.RegisterSeat(
+                seatId: 1,
+                factionId: fac1?.Id ?? "seat_1",
+                houseColorSlot: fac1?.DefaultColorSlot ?? 1,
+                isHuman: true,
+                startingFunds: 5000);
+
+            _aiSeat = _world.RegisterSeat(
+                seatId: 2,
+                factionId: fac2?.Id ?? "seat_2",
+                houseColorSlot: fac2?.DefaultColorSlot ?? 2,
+                isHuman: false,
+                startingFunds: 5000);
 
             Vector3 initialCamFocus = Vector3.zero;
             var spawns = _map.Spec.GameplayAnchors?.SpawnPoints;
@@ -103,11 +119,23 @@ namespace Cnc.Rendering
                     float px = sp.PositionXZ != null && sp.PositionXZ.Length >= 1 ? sp.PositionXZ[0] : 0f;
                     float pz = sp.PositionXZ != null && sp.PositionXZ.Length >= 2 ? sp.PositionXZ[1] : 0f;
                     int seatOwner = sp.SeatIndex > 0 ? sp.SeatIndex : 1;
-                    string defId = !string.IsNullOrEmpty(sp.EntityId) ? sp.EntityId : "unit_allied_guardian_tank";
-                    _world.SpawnEntity(defId, seatOwner, new Float3(px, 0f, pz), sp.YawDeg);
+                    var seatFaction = seatOwner == 1 ? fac1 : fac2;
+
+                    string defId = !string.IsNullOrEmpty(sp.EntityId) ? sp.EntityId : seatFaction?.StartingEntityId;
+                    if (!string.IsNullOrEmpty(defId))
+                    {
+                        _world.SpawnEntity(defId, seatOwner, new Float3(px, 0f, pz), sp.YawDeg);
+                    }
+
+                    // Also spawn faction's deployable builder (MCV) if defined in ContentDatabase.
+                    string builderId = FindDeployableBuilderId(seatFaction?.Id);
+                    if (!string.IsNullOrEmpty(builderId) && !string.Equals(builderId, defId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _world.SpawnEntity(builderId, seatOwner, new Float3(px + 8f, 0f, pz), sp.YawDeg);
+                    }
+
                     if (seatOwner == 1)
                     {
-                        _world.SpawnEntity("unit_allied_mcv", 1, new Float3(px + 8f, 0f, pz), sp.YawDeg);
                         initialCamFocus = new Vector3(px, 0f, pz);
                     }
                 }
@@ -134,6 +162,8 @@ namespace Cnc.Rendering
             _humanInput = gameObject.GetComponent<HumanInputSeat>() ?? gameObject.AddComponent<HumanInputSeat>();
             _humanInput.Bind(_world, _humanSeat, _cameraController.Camera, _matchScope);
 
+            RefreshCachedVisibilityFilter();
+
             _hotReload = new HotReloadBus(packsRoot, debounceMs: 20);
             _hotReload.Start();
             _matchScope.Track(_hotReload);
@@ -151,29 +181,51 @@ namespace Cnc.Rendering
 
             float fixedStep = 1f / Mathf.Max(1, _db.GlobalRules.SimTickHz);
             _simAccumulator += Mathf.Min(Time.deltaTime, 0.25f);
+            bool ticked = false;
             while (_simAccumulator >= fixedStep)
             {
                 _simAccumulator -= fixedStep;
                 _world.Step(fixedStep);
                 _viewSync.ConsumeSimEvents();
                 OnAfterSimTick?.Invoke();
+                ticked = true;
             }
 
-            _fogOverlay?.SyncIfDirty();
+            if (ticked)
+            {
+                _fogOverlay?.SyncIfDirty();
+                _humanInput?.RefreshObservationCache();
+                RefreshCachedVisibilityFilter();
+            }
 
             float alpha = _simAccumulator / fixedStep;
-            HashSet<int> visibleFilter = null;
-            if (enforceLocalFogOfWar && _humanSeat != null)
+            _viewSync.SyncInterpolated(alpha, enforceLocalFogOfWar ? _cachedVisibleEntityIds : null);
+        }
+
+        private void RefreshCachedVisibilityFilter()
+        {
+            _cachedVisibleEntityIds.Clear();
+            if (!enforceLocalFogOfWar || _humanSeat == null) return;
+
+            var obs = _humanSeat.CaptureObservation();
+            for (int i = 0; i < obs.VisibleEntities.Count; i++)
             {
-                var obs = _humanSeat.CaptureObservation();
-                visibleFilter = new HashSet<int>(obs.VisibleEntities.Count);
-                for (int i = 0; i < obs.VisibleEntities.Count; i++)
+                _cachedVisibleEntityIds.Add(obs.VisibleEntities[i].EntityId);
+            }
+        }
+
+        private string FindDeployableBuilderId(string factionId)
+        {
+            for (int i = 0; i < _db.Entities.Count; i++)
+            {
+                var e = _db.Entities[i];
+                if (string.IsNullOrEmpty(e.DeployIntoEntityId)) continue;
+                if (string.IsNullOrEmpty(factionId) || string.Equals(e.FactionId, factionId, StringComparison.OrdinalIgnoreCase))
                 {
-                    visibleFilter.Add(obs.VisibleEntities[i].EntityId);
+                    return e.Id;
                 }
             }
-
-            _viewSync.SyncInterpolated(alpha, visibleFilter);
+            return null;
         }
 
         private void ApplyHotReloadIncremental()
@@ -181,6 +233,9 @@ namespace Cnc.Rendering
             _packFs.Rescan(_diagnostics);
             _db = ContentDatabase.Load(_packFs, _diagnostics);
             _world.ReloadDatabase(_db);
+            _materials.UpdateDatabase(_db);
+            _fxAudio.UpdateDatabase(_db);
+            _humanInput?.ResolveFactionCatalog();
 
             if (_styleDirector?.ActiveStyle != null && _db.Styles.TryGetById(_styleDirector.ActiveStyle.Id, out var refreshedStyle))
             {

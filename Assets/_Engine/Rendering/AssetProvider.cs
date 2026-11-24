@@ -177,6 +177,12 @@ namespace Cnc.Rendering
                     byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
                     gltf = new GltfImport();
                     bool ok = await gltf.Load(bytes, new Uri(physicalPath));
+                    if (_scope.IsDisposed || root == null)
+                    {
+                        gltf.Dispose();
+                        if (root != null) UnityObjectReleaser.Release(root);
+                        return null;
+                    }
                     if (!ok)
                     {
                         gltf.Dispose();
@@ -200,6 +206,11 @@ namespace Cnc.Rendering
             meshPivot.transform.SetParent(root.transform, worldPositionStays: false);
 
             bool instantiated = await gltf.InstantiateMainSceneAsync(meshPivot.transform);
+            if (_scope.IsDisposed || root == null)
+            {
+                if (root != null) UnityObjectReleaser.Release(root);
+                return null;
+            }
             if (!instantiated)
             {
                 _diagnostics?.Error(CncErrorCodes.MeshMissing, spec.MeshUri, "glTFast InstantiateMainSceneAsync returned false.");

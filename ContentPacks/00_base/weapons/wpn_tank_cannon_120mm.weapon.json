@@ -13,5 +13,8 @@
   "gravityMul": 0.35,
   "splashRadiusMeters": 1.2,
   "friendlyFireMul": 0.0,
-  "canFireWhileMoving": true
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion",
+  "fireAudioId": "sfx_cannon_fire"
 }

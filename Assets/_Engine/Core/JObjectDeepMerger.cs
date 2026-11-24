@@ -201,6 +201,7 @@ namespace Cnc.Core
                 }
 
                 finalDoc = Merge(parentResolved, entry.Document);
+                StripMergeWrappers(finalDoc);
                 finalDoc["id"] = id;
                 finalDoc["extends"] = parentId;
             }

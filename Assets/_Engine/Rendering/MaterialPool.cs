@@ -12,7 +12,7 @@ namespace Cnc.Rendering
     /// </summary>
     public sealed class MaterialPool
     {
-        private readonly ContentDatabase _db;
+        private ContentDatabase _db;
         private readonly AssetProvider _assets;
         private readonly DisposableScope _scope;
         private readonly DiagnosticSink _diagnostics;
@@ -37,6 +37,11 @@ namespace Cnc.Rendering
             var fallbackShader = Shader.Find(CncShaderIds.ShaderFallbackError) ?? Shader.Find("Universal Render Pipeline/Unlit");
             ErrorFallbackMaterial = new Material(fallbackShader) { name = "CNC_ErrorFallbackMat" };
             _scope.Track(ErrorFallbackMaterial, UnityObjectReleaser.Release);
+        }
+
+        public void UpdateDatabase(ContentDatabase newDb)
+        {
+            if (newDb != null) _db = newDb;
         }
 
         public async Task<Material> GetOrCreateUnitMaterialAsync(string materialId, int houseColorSlot)

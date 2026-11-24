@@ -13,7 +13,7 @@ namespace Cnc.Rendering
     /// </summary>
     public sealed class DataDrivenFxAndAudioSystem
     {
-        private readonly ContentDatabase _db;
+        private ContentDatabase _db;
         private readonly PackFileSystem _fs;
         private readonly DisposableScope _scope;
         private readonly Transform _poolRoot;
@@ -45,6 +45,11 @@ namespace Cnc.Rendering
                 _particlePool.Add(CreatePooledParticle(i));
                 _audioPool.Add(CreatePooledAudio(i));
             }
+        }
+
+        public void UpdateDatabase(ContentDatabase newDb)
+        {
+            if (newDb != null) _db = newDb;
         }
 
         public void TriggerFx(string fxId, Vector3 worldPos)

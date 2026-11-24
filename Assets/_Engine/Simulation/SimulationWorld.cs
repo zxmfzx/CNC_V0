@@ -753,24 +753,24 @@ namespace Cnc.Simulation
 
         private SimEntity ResolveTargetSpatial(SimEntity attacker, WeaponSpec wpn)
         {
-            float maxRange = wpn.MaxRangeMeters;
-            if (attacker.Position.Y > 9f)
-            {
-                maxRange += _db.GlobalRules.ElevationRules?.HighGroundRangeBonusMeters ?? 0f;
-            }
+            float baseMaxRange = wpn.MaxRangeMeters;
+            float highBonus = Math.Max(0f, _db.GlobalRules.ElevationRules?.HighGroundRangeBonusMeters ?? 0f);
+            float elevThreshold = Math.Max(0.5f, _db.GlobalRules.ElevationRules?.ElevationThresholdMeters ?? 3.0f);
+            float searchRadius = baseMaxRange + highBonus;
 
             if (attacker.TargetEntityId > 0 && _entityById.TryGetValue(attacker.TargetEntityId, out var explicitTarget) && explicitTarget.IsAlive)
             {
+                float effRange = baseMaxRange + ((attacker.Position.Y - explicitTarget.Position.Y >= elevThreshold) ? highBonus : 0f);
                 float d = DistanceXZ(attacker.Position, explicitTarget.Position);
-                if (d <= maxRange && CanWeaponTargetDomain(wpn, explicitTarget.Spec.Locomotor?.Domain))
+                if (d <= effRange && CanWeaponTargetDomain(wpn, explicitTarget.Spec.Locomotor?.Domain))
                 {
                     return explicitTarget;
                 }
             }
 
-            _spatialHash.QueryCircleXZ(attacker.Position, maxRange, _queryScratch);
+            _spatialHash.QueryCircleXZ(attacker.Position, searchRadius, _queryScratch);
             SimEntity best = null;
-            float bestDist = maxRange;
+            float bestDist = searchRadius;
 
             for (int i = 0; i < _queryScratch.Count; i++)
             {
@@ -785,8 +785,9 @@ namespace Cnc.Simulation
                     if (!seat.Fog.IsStealthDetectedAt(cell.X, cell.Y)) continue;
                 }
 
+                float effRange = baseMaxRange + ((attacker.Position.Y - cand.Position.Y >= elevThreshold) ? highBonus : 0f);
                 float d = DistanceXZ(attacker.Position, cand.Position);
-                if (d <= bestDist && d >= wpn.MinRangeMeters)
+                if (d <= effRange && d <= bestDist && d >= wpn.MinRangeMeters)
                 {
                     bestDist = d;
                     best = cand;

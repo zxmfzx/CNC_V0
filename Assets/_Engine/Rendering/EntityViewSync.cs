@@ -62,15 +62,24 @@ namespace Cnc.Rendering
                 var pos = new Vector3(ev.Position.X, ev.Position.Y, ev.Position.Z);
                 if (ev.Kind == SimEventKind.ProjectileImpacted)
                 {
-                    _fxAudio?.TriggerFx(string.IsNullOrEmpty(ev.TagOrAssetId) ? "fx_cannon_explosion" : ev.TagOrAssetId, pos);
+                    string fxId = ev.TagOrAssetId;
+                    if (_world.Database.Weapons.TryGetById(ev.TagOrAssetId, out var wpn) && !string.IsNullOrEmpty(wpn.ImpactFxId))
+                    {
+                        fxId = wpn.ImpactFxId;
+                    }
+                    _fxAudio?.TriggerFx(fxId, pos);
                 }
                 else if (ev.Kind == SimEventKind.WeaponFired)
                 {
-                    _ = _fxAudio?.PlayAudioAsync("sfx_cannon_fire", pos);
+                    if (_world.Database.Weapons.TryGetById(ev.TagOrAssetId, out var wpn))
+                    {
+                        if (!string.IsNullOrEmpty(wpn.FireFxId)) _fxAudio?.TriggerFx(wpn.FireFxId, pos);
+                        if (!string.IsNullOrEmpty(wpn.FireAudioId)) _ = _fxAudio?.PlayAudioAsync(wpn.FireAudioId, pos);
+                    }
                 }
-                else if (ev.Kind == SimEventKind.EntityDestroyed || ev.Kind == SimEventKind.EntityCrushed)
+                else if ((ev.Kind == SimEventKind.EntityDestroyed || ev.Kind == SimEventKind.EntityCrushed) && _world.Database.Fx.Count > 0)
                 {
-                    _fxAudio?.TriggerFx("fx_cannon_explosion", pos);
+                    _fxAudio?.TriggerFx(_world.Database.Fx[0].Id, pos);
                 }
             }
         }
@@ -197,9 +206,9 @@ namespace Cnc.Rendering
             var go = await _assets.InstantiateModelAsync(
                 modelSpec, _materials, houseSlot, _root, $"Entity_{entity.EntityId}_{entity.Spec.Id}");
 
-            if (!entity.IsAlive)
+            if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)
             {
-                UnityObjectReleaser.Release(go);
+                if (go != null) UnityObjectReleaser.Release(go);
                 _pendingSpawns.Remove(entity.EntityId);
                 return;
             }
@@ -218,9 +227,9 @@ namespace Cnc.Rendering
             var go = await _assets.InstantiateModelAsync(
                 wreckModel, _materials, houseSlot, _root, $"WreckProj_{p.ProjectileId}_{wreckModel.Id}");
 
-            if (!p.IsActive)
+            if (_scope.IsDisposed || _root == null || go == null || !p.IsActive)
             {
-                UnityObjectReleaser.Release(go);
+                if (go != null) UnityObjectReleaser.Release(go);
                 _pendingWreckProjectiles.Remove(p.ProjectileId);
                 return;
             }

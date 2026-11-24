@@ -160,5 +160,23 @@ namespace Cnc.Tests.EditMode
                 Assert.IsTrue(File.Exists(Path.Combine(schemasDir, file)), $"Missing JSON Schema: {file}");
             }
         }
+
+        [Test]
+        public void SchemaValidator_FlagsUnknownFieldsInsideArrayElements()
+        {
+            var sink = new DiagnosticSink();
+            var doc = Newtonsoft.Json.Linq.JObject.Parse(@"{
+              ""schemaVersion"": 1,
+              ""id"": ""biome_array_typo"",
+              ""terrainLayers"": [
+                { ""channel"": ""R"", ""matrialId_typo"": ""terrain_snow_alpine"" }
+              ]
+            }");
+
+            var parsed = SchemaValidator.ValidateAndDeserialize<BiomeSpec>(doc, "biome_array_typo.json", sink);
+            Assert.IsNotNull(parsed);
+            Assert.IsTrue(sink.Snapshot().Any(d => d.Code == CncErrorCodes.UnknownJsonField && d.Message.Contains("matrialId_typo")),
+                "SchemaValidator must flag misspelled keys inside array elements.");
+        }
     }
 }

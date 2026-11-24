@@ -105,6 +105,7 @@ namespace Cnc.LookDev
             if (_packFs == null) return;
             _packFs.Rescan(_diagnostics);
             _db = ContentDatabase.Load(_packFs, _diagnostics);
+            _materials.UpdateDatabase(_db);
 
             string currentId = _styleDirector?.ActiveStyle?.Id ?? defaultStyleId;
             await ApplyStyleByIdAsync(currentId);
