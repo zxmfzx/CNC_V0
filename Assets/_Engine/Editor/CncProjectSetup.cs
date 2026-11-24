@@ -95,7 +95,13 @@ namespace Cnc.Editor
                 BuildPipelineAndShellScenes();
             }
             var scene = EditorSceneManager.OpenScene(BattlefieldScenePath, OpenSceneMode.Single);
-            var boot = Object.FindFirstObjectByType<BattlefieldBootstrap>();
+            BattlefieldBootstrap boot = null;
+            var roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                boot = roots[i].GetComponentInChildren<BattlefieldBootstrap>(true);
+                if (boot != null) break;
+            }
             if (boot != null)
             {
                 bool modified = false;
