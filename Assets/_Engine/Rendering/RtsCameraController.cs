@@ -29,16 +29,23 @@ namespace Cnc.Rendering
             _focusXZ = new Vector3(initialFocusXZ.x, 0f, initialFocusXZ.z);
             _height = Mathf.Clamp(46f, _rules.MinHeightMeters, _rules.MaxHeightMeters);
 
-            _camera = GetComponent<Camera>() ?? gameObject.AddComponent<Camera>();
+            _camera = GetComponent<Camera>();
+            if (_camera == null) _camera = gameObject.AddComponent<Camera>();
             _camera.tag = "MainCamera";
             _camera.fieldOfView = 42f;
             _camera.nearClipPlane = 0.5f;
             _camera.farClipPlane = 900f;
 
-            var urpCam = GetComponent<UniversalAdditionalCameraData>() ?? gameObject.AddComponent<UniversalAdditionalCameraData>();
+            var urpCam = GetComponent<UniversalAdditionalCameraData>();
+            if (urpCam == null) urpCam = gameObject.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
             urpCam.requiresDepthOption = CameraOverrideOption.On;
             urpCam.requiresColorOption = CameraOverrideOption.On;
+
+            if (GetComponent<AudioListener>() == null)
+            {
+                gameObject.AddComponent<AudioListener>();
+            }
 
             ApplyTransform();
         }

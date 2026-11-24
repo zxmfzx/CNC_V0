@@ -205,7 +205,8 @@ namespace Cnc.Rendering
             _cameraController.Initialize(_db.GlobalRules.CameraControls, _map.Terrain, initialCamFocus);
             MapView.ScatterInstancer?.SetCullCamera(_cameraController.Camera);
 
-            _humanInput = gameObject.GetComponent<HumanInputSeat>() ?? gameObject.AddComponent<HumanInputSeat>();
+            _humanInput = gameObject.GetComponent<HumanInputSeat>();
+            if (_humanInput == null) _humanInput = gameObject.AddComponent<HumanInputSeat>();
             _humanInput.Bind(_world, _humanSeat, _cameraController.Camera, _matchScope);
 
             RefreshCachedVisibilityFilter();

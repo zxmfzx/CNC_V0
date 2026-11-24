@@ -10,11 +10,23 @@ namespace Cnc.Rendering
         {
             // Editor: Application.dataPath == <ProjectRoot>/Assets
             // Player: Application.dataPath == <ExeDir>/<AppName>_Data
-            // In both cases, parent directory holds external ContentPacks/ cleanly outside Assets.
-            var parent = Directory.GetParent(Application.dataPath);
-            return parent != null
-                ? Path.Combine(parent.FullName, "ContentPacks")
+            // Walk up to 4 parent directories so both shipping builds (<ExeDir>/ContentPacks)
+            // and local dev builds (Builds/CNC_V0_Win64/ -> <ProjectRoot>/ContentPacks) resolve automatically.
+            var dir = Directory.GetParent(Application.dataPath);
+            string fallback = dir != null
+                ? Path.Combine(dir.FullName, "ContentPacks")
                 : Path.Combine(Application.dataPath, "..", "ContentPacks");
+
+            for (int depth = 0; depth < 4 && dir != null; depth++)
+            {
+                string candidate = Path.Combine(dir.FullName, "ContentPacks");
+                if (Directory.Exists(candidate))
+                {
+                    return candidate;
+                }
+                dir = dir.Parent;
+            }
+            return fallback;
         }
 
         public static string ResolveMatchLogsDirectory()
