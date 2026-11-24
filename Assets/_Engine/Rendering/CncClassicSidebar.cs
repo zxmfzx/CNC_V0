@@ -365,11 +365,8 @@ namespace Cnc.Rendering
             }
             else
             {
-                var list = _prodTabEntities[(int)_activeTab - 1];
-                if (list == null || list.Count == 0) return 0f;
-                int cards = Mathf.Min(MaxGridSlots, list.Count);
-                int rows = Mathf.Clamp((cards + 2) / 3, 1, 5);
-                return 4f + rows * 88f + 2f;
+                // Production tabs always display the fixed 3x5 = 15-slot Kane's Wrath grid when expanded.
+                return 4f + 5 * 88f + 2f;
             }
         }
 
@@ -721,17 +718,25 @@ namespace Cnc.Rendering
         private void DrawM2ProductionGrid(Rect r, int funds)
         {
             var list = _prodTabEntities[(int)_activeTab - 1];
-            if (list == null || list.Count == 0) return;
+            int itemCount = list?.Count ?? 0;
 
             var selFrameTex = TryGetUiTexture(_activeTheme.Textures?.CardSelectedFrameUri);
-            int maxCards = Mathf.Min(MaxGridSlots, list.Count);
-            for (int i = 0; i < maxCards; i++)
+            for (int i = 0; i < MaxGridSlots; i++)
             {
-                var spec = list[i];
                 int col = i % 3;
                 int row = i / 3;
-                // 3x5 tight Kane's Wrath grid: 86x86 cards, 2px gap
+                // Fixed 3x5 = 15-slot Kane's Wrath grid: 86x86 slots, 2px gap
                 Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
+
+                if (i >= itemCount)
+                {
+                    // Empty fixed slot: subtle translucent dark glass socket
+                    DrawSolid(card, _colCardDisabledBg);
+                    DrawBorder(card, _colBorder * 0.55f);
+                    continue;
+                }
+
+                var spec = list[i];
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                 bool isActivePlace = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
