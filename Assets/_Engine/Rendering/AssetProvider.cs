@@ -353,8 +353,18 @@ namespace Cnc.Rendering
                 return null;
             }
 
-            // Upload mipmaps to GPU and immediately discard CPU-side duplicate pixel buffer.
-            tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            // Generate mipmaps, apply fast GPU DXT block compression on sRGB color/UI textures (4x-8x less VRAM),
+            // and immediately discard the CPU-side duplicate pixel buffer.
+            if (srgb && tex.width >= 64 && tex.height >= 64 && (tex.width % 4 == 0) && (tex.height % 4 == 0))
+            {
+                tex.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+                tex.Compress(highQuality: false);
+                tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            }
+            else
+            {
+                tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            }
             return tex;
         }
 

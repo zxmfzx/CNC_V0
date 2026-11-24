@@ -130,38 +130,54 @@ Shader "CNC/TerrainPbr"
                 half heightSharp = (half)_AntiTilingParams.z;
                 half aoStrength = (half)_AntiTilingParams.w;
 
-                half4 h;
-                h.r = SAMPLE_TEXTURE2D(_Layer0Height, sampler_CncLinearRepeat, uv0).r;
-                h.g = SAMPLE_TEXTURE2D(_Layer1Height, sampler_CncLinearRepeat, uv1).r;
-                h.b = SAMPLE_TEXTURE2D(_Layer2Height, sampler_CncLinearRepeat, uv2).r;
-                h.a = SAMPLE_TEXTURE2D(_Layer3Height, sampler_CncLinearRepeat, uv3).r;
+                half4 h = half4(0.0h, 0.0h, 0.0h, 0.0h);
+                UNITY_BRANCH if (splat.r > 0.005h) h.r = SAMPLE_TEXTURE2D(_Layer0Height, sampler_CncLinearRepeat, uv0).r;
+                UNITY_BRANCH if (splat.g > 0.005h) h.g = SAMPLE_TEXTURE2D(_Layer1Height, sampler_CncLinearRepeat, uv1).r;
+                UNITY_BRANCH if (splat.b > 0.005h) h.b = SAMPLE_TEXTURE2D(_Layer2Height, sampler_CncLinearRepeat, uv2).r;
+                UNITY_BRANCH if (splat.a > 0.005h) h.a = SAMPLE_TEXTURE2D(_Layer3Height, sampler_CncLinearRepeat, uv3).r;
 
                 half4 w = CncHeightBlend4(splat, h, heightSharp);
 
-                half3 alb0 = CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer0Albedo, sampler_CncLinearRepeat), uv0, rotRad, antiBlend).rgb;
-                half3 alb1 = CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer1Albedo, sampler_CncLinearRepeat), uv1, rotRad, antiBlend).rgb;
-                half3 alb2 = CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer2Albedo, sampler_CncLinearRepeat), uv2, rotRad, antiBlend).rgb;
-                half3 alb3 = CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer3Albedo, sampler_CncLinearRepeat), uv3, rotRad, antiBlend).rgb;
-                half3 albedo = alb0 * w.r + alb1 * w.g + alb2 * w.b + alb3 * w.a;
+                half3 albedo = half3(0.0h, 0.0h, 0.0h);
+                half roughness = 0.0h;
+                half aoAcc = 0.0h;
+                half3 normalTSAcc = half3(0.0h, 0.0h, 0.0h);
 
-                half3 orm0 = SAMPLE_TEXTURE2D(_Layer0Orm, sampler_CncLinearRepeat, uv0).rgb;
-                half3 orm1 = SAMPLE_TEXTURE2D(_Layer1Orm, sampler_CncLinearRepeat, uv1).rgb;
-                half3 orm2 = SAMPLE_TEXTURE2D(_Layer2Orm, sampler_CncLinearRepeat, uv2).rgb;
-                half3 orm3 = SAMPLE_TEXTURE2D(_Layer3Orm, sampler_CncLinearRepeat, uv3).rgb;
+                UNITY_BRANCH if (w.r > 0.005h)
+                {
+                    albedo += CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer0Albedo, sampler_CncLinearRepeat), uv0, rotRad, antiBlend).rgb * w.r;
+                    half3 orm0 = SAMPLE_TEXTURE2D(_Layer0Orm, sampler_CncLinearRepeat, uv0).rgb;
+                    roughness += lerp((half)_LayerRoughnessMin.x, (half)_LayerRoughnessMax.x, orm0.g) * w.r;
+                    aoAcc += orm0.r * w.r;
+                    normalTSAcc += UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer0Normal, sampler_CncLinearRepeat, uv0), (half)_LayerNormalScales.x) * w.r;
+                }
+                UNITY_BRANCH if (w.g > 0.005h)
+                {
+                    albedo += CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer1Albedo, sampler_CncLinearRepeat), uv1, rotRad, antiBlend).rgb * w.g;
+                    half3 orm1 = SAMPLE_TEXTURE2D(_Layer1Orm, sampler_CncLinearRepeat, uv1).rgb;
+                    roughness += lerp((half)_LayerRoughnessMin.y, (half)_LayerRoughnessMax.y, orm1.g) * w.g;
+                    aoAcc += orm1.r * w.g;
+                    normalTSAcc += UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer1Normal, sampler_CncLinearRepeat, uv1), (half)_LayerNormalScales.y) * w.g;
+                }
+                UNITY_BRANCH if (w.b > 0.005h)
+                {
+                    albedo += CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer2Albedo, sampler_CncLinearRepeat), uv2, rotRad, antiBlend).rgb * w.b;
+                    half3 orm2 = SAMPLE_TEXTURE2D(_Layer2Orm, sampler_CncLinearRepeat, uv2).rgb;
+                    roughness += lerp((half)_LayerRoughnessMin.z, (half)_LayerRoughnessMax.z, orm2.g) * w.b;
+                    aoAcc += orm2.r * w.b;
+                    normalTSAcc += UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer2Normal, sampler_CncLinearRepeat, uv2), (half)_LayerNormalScales.z) * w.b;
+                }
+                UNITY_BRANCH if (w.a > 0.005h)
+                {
+                    albedo += CncSampleAntiTiling(TEXTURE2D_ARGS(_Layer3Albedo, sampler_CncLinearRepeat), uv3, rotRad, antiBlend).rgb * w.a;
+                    half3 orm3 = SAMPLE_TEXTURE2D(_Layer3Orm, sampler_CncLinearRepeat, uv3).rgb;
+                    roughness += lerp((half)_LayerRoughnessMin.w, (half)_LayerRoughnessMax.w, orm3.g) * w.a;
+                    aoAcc += orm3.r * w.a;
+                    normalTSAcc += UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer3Normal, sampler_CncLinearRepeat, uv3), (half)_LayerNormalScales.w) * w.a;
+                }
 
-                half r0 = lerp((half)_LayerRoughnessMin.x, (half)_LayerRoughnessMax.x, orm0.g);
-                half r1 = lerp((half)_LayerRoughnessMin.y, (half)_LayerRoughnessMax.y, orm1.g);
-                half r2 = lerp((half)_LayerRoughnessMin.z, (half)_LayerRoughnessMax.z, orm2.g);
-                half r3 = lerp((half)_LayerRoughnessMin.w, (half)_LayerRoughnessMax.w, orm3.g);
-
-                half roughness = r0 * w.r + r1 * w.g + r2 * w.b + r3 * w.a;
-                half ao = lerp(1.0h, orm0.r * w.r + orm1.r * w.g + orm2.r * w.b + orm3.r * w.a, aoStrength);
-
-                half3 n0 = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer0Normal, sampler_CncLinearRepeat, uv0), (half)_LayerNormalScales.x);
-                half3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer1Normal, sampler_CncLinearRepeat, uv1), (half)_LayerNormalScales.y);
-                half3 n2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer2Normal, sampler_CncLinearRepeat, uv2), (half)_LayerNormalScales.z);
-                half3 n3 = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer3Normal, sampler_CncLinearRepeat, uv3), (half)_LayerNormalScales.w);
-                half3 normalTS = normalize(n0 * w.r + n1 * w.g + n2 * w.b + n3 * w.a);
+                half ao = lerp(1.0h, aoAcc, aoStrength);
+                half3 normalTS = normalize(normalTSAcc + half3(0.0h, 0.0h, 1e-4h));
 
                 float3 geomNormal = normalize(input.normalWS);
                 float3 bitangentWS = cross(geomNormal, input.tangentWS.xyz) * input.tangentWS.w;

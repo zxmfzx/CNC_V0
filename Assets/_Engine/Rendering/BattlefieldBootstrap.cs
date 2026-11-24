@@ -96,6 +96,13 @@ namespace Cnc.Rendering
         public event Action<SimulationWorld, IPlayerSeat> OnMatchBooted;
         public event Action OnAfterSimTick;
 
+        private void Awake()
+        {
+            // Prevent uncapped 300-1000+ FPS GPU spin in standalone DX12 fullscreen builds.
+            QualitySettings.vSyncCount = 1;
+            Application.targetFrameRate = 60;
+        }
+
         private async void Start()
         {
             await BootMatchAsync(defaultMapId);

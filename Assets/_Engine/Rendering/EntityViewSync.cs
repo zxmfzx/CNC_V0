@@ -25,6 +25,10 @@ namespace Cnc.Rendering
         private readonly HashSet<int> _pendingSpawns = new HashSet<int>();
         private readonly Dictionary<int, GameObject> _projectileViews = new Dictionary<int, GameObject>(64);
         private readonly HashSet<int> _pendingWreckProjectiles = new HashSet<int>();
+        private readonly HashSet<int> _aliveScratch = new HashSet<int>();
+        private readonly List<int> _deadScratch = new List<int>(16);
+        private readonly HashSet<int> _activeProjScratch = new HashSet<int>();
+        private readonly List<int> _deadProjScratch = new List<int>(16);
         private readonly Material _projectileFallbackMat;
 
         public int ActiveEntityViewCount => _entityViews.Count;
@@ -87,14 +91,14 @@ namespace Cnc.Rendering
         public void SyncInterpolated(float alpha01, HashSet<int> visibleEntityIdsFilter = null)
         {
             float t = Mathf.Clamp01(alpha01);
-            var aliveSet = new HashSet<int>();
+            _aliveScratch.Clear();
 
             var entities = _world.Entities;
             for (int i = 0; i < entities.Count; i++)
             {
                 var e = entities[i];
                 if (!e.IsAlive) continue;
-                aliveSet.Add(e.EntityId);
+                _aliveScratch.Add(e.EntityId);
 
                 if (!_entityViews.TryGetValue(e.EntityId, out var entry))
                 {
@@ -126,29 +130,29 @@ namespace Cnc.Rendering
                 }
             }
 
-            var deadIds = new List<int>();
+            _deadScratch.Clear();
             foreach (var kvp in _entityViews)
             {
-                if (!aliveSet.Contains(kvp.Key))
+                if (!_aliveScratch.Contains(kvp.Key))
                 {
                     UnityObjectReleaser.Release(kvp.Value.Go);
-                    deadIds.Add(kvp.Key);
+                    _deadScratch.Add(kvp.Key);
                 }
             }
-            for (int i = 0; i < deadIds.Count; i++)
+            for (int i = 0; i < _deadScratch.Count; i++)
             {
-                _entityViews.Remove(deadIds[i]);
-                _pendingSpawns.Remove(deadIds[i]);
+                _entityViews.Remove(_deadScratch[i]);
+                _pendingSpawns.Remove(_deadScratch[i]);
             }
 
             // Sync unified projectiles (shells + real .glb falling wrecks!)
-            var activeProjIds = new HashSet<int>();
+            _activeProjScratch.Clear();
             var projs = _world.Projectiles;
             for (int i = 0; i < projs.Count; i++)
             {
                 var p = projs[i];
                 if (!p.IsActive) continue;
-                activeProjIds.Add(p.ProjectileId);
+                _activeProjScratch.Add(p.ProjectileId);
 
                 if (!_projectileViews.TryGetValue(p.ProjectileId, out var pView))
                 {
@@ -182,19 +186,19 @@ namespace Cnc.Rendering
                 }
             }
 
-            var deadProjIds = new List<int>();
+            _deadProjScratch.Clear();
             foreach (var kvp in _projectileViews)
             {
-                if (!activeProjIds.Contains(kvp.Key))
+                if (!_activeProjScratch.Contains(kvp.Key))
                 {
                     UnityObjectReleaser.Release(kvp.Value);
-                    deadProjIds.Add(kvp.Key);
+                    _deadProjScratch.Add(kvp.Key);
                 }
             }
-            for (int i = 0; i < deadProjIds.Count; i++)
+            for (int i = 0; i < _deadProjScratch.Count; i++)
             {
-                _projectileViews.Remove(deadProjIds[i]);
-                _pendingWreckProjectiles.Remove(deadProjIds[i]);
+                _projectileViews.Remove(_deadProjScratch[i]);
+                _pendingWreckProjectiles.Remove(_deadProjScratch[i]);
             }
         }
 
