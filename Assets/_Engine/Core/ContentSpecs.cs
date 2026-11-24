@@ -343,13 +343,10 @@ namespace Cnc.Core
         [JsonProperty("mutedTextHex")] public string MutedTextHex { get; init; } = "#9AA8B8";
         [JsonProperty("powerSupplyHex")] public string PowerSupplyHex { get; init; } = "#2EC747";
         [JsonProperty("powerDemandHex")] public string PowerDemandHex { get; init; } = "#E0332E";
-        [JsonProperty("hotkeyBadgeBgHex")] public string HotkeyBadgeBgHex { get; init; } = "#0D1017";
         [JsonProperty("hotkeyTextHex")] public string HotkeyTextHex { get; init; } = "#FFDB4D";
         [JsonProperty("radarFrustumHex")] public string RadarFrustumHex { get; init; } = "#F5C346";
         [JsonProperty("radarOreHex")] public string RadarOreHex { get; init; } = "#6EF582";
         [JsonProperty("radarEnemyHex")] public string RadarEnemyHex { get; init; } = "#F5413C";
-        [JsonProperty("errorHex")] public string ErrorHex { get; init; } = "#FF6B61";
-        [JsonProperty("successHex")] public string SuccessHex { get; init; } = "#ADE0BC";
         [JsonProperty("progressVeilAlpha")] public float ProgressVeilAlpha { get; init; } = 0.50f;
         [JsonProperty("disabledDimAlpha")] public float DisabledDimAlpha { get; init; } = 0.52f;
     }
@@ -361,10 +358,32 @@ namespace Cnc.Core
 
     public sealed class UiThemeTexturesSpec
     {
+        // Per-module panel plates (support arbitrary shaped armor / rivets / alpha silhouettes)
+        [JsonProperty("m1PanelBgUri")] public string M1PanelBgUri { get; init; }
+        [JsonProperty("m2PanelBgUri")] public string M2PanelBgUri { get; init; }
+        [JsonProperty("m3PanelBgUri")] public string M3PanelBgUri { get; init; }
+        [JsonProperty("m4PanelBgUri")] public string M4PanelBgUri { get; init; }
         [JsonProperty("windowFrameUri")] public string WindowFrameUri { get; init; }
-        [JsonProperty("auxBarFrameUri")] public string AuxBarFrameUri { get; init; }
+        [JsonProperty("tooltipFrameUri")] public string TooltipFrameUri { get; init; }
+        [JsonProperty("modalFrameUri")] public string ModalFrameUri { get; init; }
+
+        // Reusable 3-state metallic button bases (tools, tabs, skills, commands, stances, modal buttons)
+        [JsonProperty("buttonNormalUri")] public string ButtonNormalUri { get; init; }
+        [JsonProperty("buttonHoverUri")] public string ButtonHoverUri { get; init; }
+        [JsonProperty("buttonActiveUri")] public string ButtonActiveUri { get; init; }
+
+        // Recessed instrument wells, gauges, portrait & card sockets
+        [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
+        [JsonProperty("fundsBgUri")] public string FundsBgUri { get; init; }
+        [JsonProperty("powerBarFrameUri")] public string PowerBarFrameUri { get; init; }
+        [JsonProperty("powerBarFillUri")] public string PowerBarFillUri { get; init; }
+        [JsonProperty("titleBarFrameUri")] public string TitleBarFrameUri { get; init; }
+        [JsonProperty("portraitFrameUri")] public string PortraitFrameUri { get; init; }
+        [JsonProperty("emptySlotUri")] public string EmptySlotUri { get; init; }
         [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
+
+        // Faction emblem & icon dictionaries
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

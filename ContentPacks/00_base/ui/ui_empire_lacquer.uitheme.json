@@ -20,13 +20,10 @@
     "mutedTextHex": "#C8B8A2",
     "powerSupplyHex": "#33CC52",
     "powerDemandHex": "#E6362E",
-    "hotkeyBadgeBgHex": "#1A1110",
     "hotkeyTextHex": "#FFE076",
     "radarFrustumHex": "#FFE076",
     "radarOreHex": "#6EF582",
     "radarEnemyHex": "#FF423B",
-    "errorHex": "#FF5C54",
-    "successHex": "#9EE0AE",
     "progressVeilAlpha": 0.5,
     "disabledDimAlpha": 0.52
   },
@@ -34,8 +31,26 @@
     "sliceBorderPx": 16
   },
   "textures": {
+    "m1PanelBgUri": "pack://ui/empire_skin/m1_panel_bg.png",
+    "m2PanelBgUri": "pack://ui/empire_skin/m2_panel_bg.png",
+    "m3PanelBgUri": "pack://ui/empire_skin/m3_panel_bg.png",
+    "m4PanelBgUri": "pack://ui/empire_skin/m4_panel_bg.png",
     "windowFrameUri": "pack://ui/empire_skin/empire_window_frame.png",
+    "tooltipFrameUri": "pack://ui/empire_skin/tooltip_frame.png",
+    "modalFrameUri": "pack://ui/empire_skin/modal_frame.png",
+    "buttonNormalUri": "pack://ui/empire_skin/btn_normal.png",
+    "buttonHoverUri": "pack://ui/empire_skin/btn_hover.png",
+    "buttonActiveUri": "pack://ui/empire_skin/btn_active.png",
+    "radarFrameUri": "pack://ui/empire_skin/radar_frame.png",
+    "fundsBgUri": "pack://ui/empire_skin/funds_bg.png",
+    "powerBarFrameUri": "pack://ui/empire_skin/power_bar_frame.png",
+    "powerBarFillUri": "pack://ui/empire_skin/power_bar_fill.png",
+    "titleBarFrameUri": "pack://ui/empire_skin/title_bar_frame.png",
+    "portraitFrameUri": "pack://ui/empire_skin/portrait_frame.png",
+    "emptySlotUri": "pack://ui/empire_skin/empty_slot.png",
     "cardFrameUri": "pack://ui/empire_skin/empire_card_frame.png",
+    "cardSelectedFrameUri": "pack://ui/empire_skin/empire_card_selected.png",
+    "factionEmblemUri": "pack://ui/empire_skin/empire_emblem.png",
     "categoryIconUris": {
       "Buildings": "pack://ui/empire_skin/tab_buildings.png",
       "Defenses": "pack://ui/empire_skin/tab_defenses.png",
@@ -58,21 +73,14 @@
       "Pack": "pack://ui/empire_skin/skill_pack.png",
       "Ability": "pack://ui/empire_skin/skill_deploy.png",
       "AttackMove": "pack://ui/empire_skin/cmd_attackmove.png",
-      "AttackMoveOn": "pack://ui/empire_skin/cmd_attackmove.png",
-      "Stop": "pack://ui/empire_skin/cmd_stop.png",
-      "Guard": "pack://ui/empire_skin/stance_guard.png",
-      "Help": "pack://ui/empire_skin/empire_emblem.png"
+      "Stop": "pack://ui/empire_skin/cmd_stop.png"
     },
-    "factionEmblemUri": "pack://ui/empire_skin/empire_emblem.png",
-    "cardSelectedFrameUri": "pack://ui/empire_skin/empire_card_selected.png",
-    "auxBarFrameUri": "pack://ui/empire_skin/empire_bottom_bar_frame.png",
     "auxButtonUris": {
       "Aggressive": "pack://ui/empire_skin/stance_aggressive.png",
       "Guard": "pack://ui/empire_skin/stance_guard.png",
       "HoldGround": "pack://ui/empire_skin/stance_hold.png",
       "HoldFire": "pack://ui/empire_skin/stance_evade.png",
       "Stop": "pack://ui/empire_skin/cmd_stop.png",
-      "Waypoint": "pack://ui/empire_skin/cmd_attackmove.png",
       "Planning": "pack://ui/empire_skin/cmd_forceattack.png",
       "Formation": "pack://ui/empire_skin/cmd_formation.png"
     }

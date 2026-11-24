@@ -20,22 +20,37 @@
     "mutedTextHex": "#A6908D",
     "powerSupplyHex": "#30B842",
     "powerDemandHex": "#EB342B",
-    "hotkeyBadgeBgHex": "#120A0A",
     "hotkeyTextHex": "#FFCC3D",
     "radarFrustumHex": "#FFCC3D",
     "radarOreHex": "#6EF582",
     "radarEnemyHex": "#FF423B",
-    "errorHex": "#FF5952",
-    "successHex": "#9ED9AA",
     "progressVeilAlpha": 0.5,
     "disabledDimAlpha": 0.52
   },
   "layout": {
-    "sliceBorderPx": 24
+    "sliceBorderPx": 16
   },
   "textures": {
+    "m1PanelBgUri": null,
+    "m2PanelBgUri": null,
+    "m3PanelBgUri": null,
+    "m4PanelBgUri": null,
     "windowFrameUri": null,
+    "tooltipFrameUri": null,
+    "modalFrameUri": null,
+    "buttonNormalUri": null,
+    "buttonHoverUri": null,
+    "buttonActiveUri": null,
+    "radarFrameUri": null,
+    "fundsBgUri": null,
+    "powerBarFrameUri": null,
+    "powerBarFillUri": null,
+    "titleBarFrameUri": null,
+    "portraitFrameUri": null,
+    "emptySlotUri": null,
     "cardFrameUri": null,
+    "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_hover_soviet.png",
+    "factionEmblemUri": "pack://ui/ra3_hud/soviet_logo.png",
     "categoryIconUris": {
       "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
       "Defenses": "pack://ui/ra3_hud/tab_w_defenses.png",
@@ -58,21 +73,14 @@
       "Pack": "pack://ui/ra3_hud/ability_japan_pack.png",
       "Ability": "pack://ui/ra3_hud/ability_japan_unpack.png",
       "AttackMove": "pack://ui/ra3_hud/sel_btn_attack.png",
-      "AttackMoveOn": "pack://ui/ra3_hud/cmd_attackmove_on.png",
-      "Stop": "pack://ui/ra3_hud/sel_btn_stop.png",
-      "Guard": "pack://ui/ra3_hud/sel_btn_guard.png",
-      "Help": "pack://ui/ra3_hud/sel_btn_help.png"
+      "Stop": "pack://ui/ra3_hud/sel_btn_stop.png"
     },
-    "factionEmblemUri": "pack://ui/ra3_hud/soviet_logo.png",
-    "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_hover_soviet.png",
-    "auxBarFrameUri": null,
     "auxButtonUris": {
       "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
       "Guard": "pack://ui/ra3_hud/adv_guard.png",
       "HoldGround": "pack://ui/ra3_hud/adv_holdground.png",
       "HoldFire": "pack://ui/ra3_hud/adv_holdfire.png",
       "Stop": "pack://ui/ra3_hud/adv_stop.png",
-      "Waypoint": "pack://ui/ra3_hud/adv_waypoint.png",
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
       "Formation": "pack://ui/ra3_hud/adv_formation.png"
     }
