@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_defender_vx",
+  "displayName": "防御者-VX",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Turret"
+  ],
+  "modelId": "model_empire_japanbasedefense",
+  "cost": 800,
+  "buildTimeSec": 10.0,
+  "maxHp": 1200.0,
+  "armorType": "Structure",
+  "footprintRadiusMeters": 2.45,
+  "visionRadiusMeters": 55.0,
+  "aiCard": {
+    "role": "BaseDefense",
+    "aiUsageHint": "RA3 Empire 防御者-VX"
+  },
+  "iconUri": "pack://ui/cameos/JapanBaseDefense.png",
+  "portraitUri": "pack://ui/cameos/JapanBaseDefense.png",
+  "powerDelta": -35,
+  "buildingGridSize": [
+    2,
+    2
+  ],
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ]
+}

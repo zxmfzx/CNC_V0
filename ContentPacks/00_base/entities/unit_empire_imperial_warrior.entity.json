@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_imperial_warrior",
+  "displayName": "帝国武士",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "AntiInfantry"
+  ],
+  "modelId": "model_empire_japanantiinfantryinfantry",
+  "cost": 150,
+  "buildTimeSec": 3.0,
+  "maxHp": 110.0,
+  "armorType": "Infantry",
+  "footprintRadiusMeters": 0.84,
+  "visionRadiusMeters": 42.0,
+  "aiCard": {
+    "role": "Infantry",
+    "aiUsageHint": "RA3 Empire 帝国武士"
+  },
+  "iconUri": "pack://ui/cameos/JapanAntiInfantryInfantry.png",
+  "portraitUri": "pack://ui/cameos/JapanAntiInfantryInfantry.png",
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 5.2,
+    "turnRateDeg": 320.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  }
+}

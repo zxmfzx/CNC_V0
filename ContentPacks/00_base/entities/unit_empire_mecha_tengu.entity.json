@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_mecha_tengu",
+  "displayName": "机甲天狗",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "Scout",
+    "AntiInfantry"
+  ],
+  "modelId": "model_empire_japanantiinfantryvehicle",
+  "cost": 800,
+  "buildTimeSec": 7.0,
+  "maxHp": 380.0,
+  "armorType": "MediumArmor",
+  "footprintRadiusMeters": 1.92,
+  "visionRadiusMeters": 42.0,
+  "aiCard": {
+    "role": "Raider",
+    "aiUsageHint": "RA3 Empire 机甲天狗"
+  },
+  "iconUri": "pack://ui/cameos/JapanAntiInfantryVehicle.png",
+  "portraitUri": "pack://ui/cameos/JapanAntiInfantryVehicle.png",
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 9.2,
+    "turnRateDeg": 180.0,
+    "crushLevel": 1,
+    "crushableLevel": 3
+  }
+}

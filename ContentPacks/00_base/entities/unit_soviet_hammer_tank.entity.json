@@ -4,7 +4,7 @@
   "extends": "unit_allied_guardian_tank",
   "displayName": "Hammer Tank",
   "factionId": "faction_soviet",
-  "modelId": "model_hd_tank",
+  "modelId": "model_soviet_hammer_tank",
   "cost": 1000,
   "maxHp": 540.0,
   "armorType": "HeavyArmor",
@@ -22,7 +22,5 @@
       "LongRangeArtillery"
     ],
     "aiUsageHint": "Durable Soviet main battle tank; excel in sustained armored pushes."
-  },
-  "iconUri": "pack://ui/cards/soviet_tank_card.png",
-  "portraitUri": "pack://ui/cards/soviet_tank_portrait.png"
+  }
 }

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_conyard",
+  "displayName": "帝国建造厂",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "ConstructionYard",
+    "Hub"
+  ],
+  "modelId": "model_empire_japanconstructionyard",
+  "cost": 2500,
+  "buildTimeSec": 20.0,
+  "maxHp": 3200.0,
+  "armorType": "Structure",
+  "footprintRadiusMeters": 5.25,
+  "visionRadiusMeters": 55.0,
+  "aiCard": {
+    "role": "BaseHub",
+    "aiUsageHint": "RA3 Empire 帝国建造厂"
+  },
+  "iconUri": "pack://ui/cameos/JapanConstructionYard.png",
+  "portraitUri": "pack://ui/cameos/JapanConstructionYard.png",
+  "powerDelta": 50,
+  "providesBuildRadiusMeters": 70.0,
+  "buildingGridSize": [
+    4,
+    4
+  ],
+  "deployIntoEntityId": "unit_empire_mcv"
+}

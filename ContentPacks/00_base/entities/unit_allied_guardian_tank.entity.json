@@ -8,7 +8,7 @@
     "Armor",
     "MainBattleTank"
   ],
-  "modelId": "model_hd_tank",
+  "modelId": "model_allied_guardian_tank",
   "cost": 950,
   "buildTimeSec": 9.0,
   "powerDelta": 0,
@@ -44,7 +44,5 @@
       "AntiTankInfantry"
     ],
     "aiUsageHint": "Core front-line Allied MBT; kite heavy tanks and pair with anti-air escort."
-  },
-  "iconUri": "pack://ui/cards/allied_tank_card.png",
-  "portraitUri": "pack://ui/cards/allied_tank_portrait.png"
+  }
 }

@@ -39,7 +39,7 @@
   "placedProps": [],
   "gameplayAnchors": {
     "spawnPoints": [
-      { "id": "spawn_1", "entityId": "unit_allied_guardian_tank", "positionXZ": [-76.0, -72.0], "yawDeg": 45.0, "domain": "Land", "seatIndex": 1 },
+      { "id": "spawn_1", "entityId": "unit_empire_tsunami_tank", "positionXZ": [-76.0, -72.0], "yawDeg": 45.0, "domain": "Land", "seatIndex": 1 },
       { "id": "spawn_2", "entityId": "unit_soviet_hammer_tank",   "positionXZ": [76.0, 72.0],   "yawDeg": 225.0, "domain": "Land", "seatIndex": 2 }
     ],
     "resourceNodes": [

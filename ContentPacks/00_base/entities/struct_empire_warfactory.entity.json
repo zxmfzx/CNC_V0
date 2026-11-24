@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_warfactory",
+  "displayName": "帝国机甲工厂",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Production",
+    "VehicleFactory"
+  ],
+  "modelId": "model_empire_japanwarfactory",
+  "cost": 2000,
+  "buildTimeSec": 15.0,
+  "maxHp": 2600.0,
+  "armorType": "Structure",
+  "footprintRadiusMeters": 4.9,
+  "visionRadiusMeters": 55.0,
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "RA3 Empire 帝国机甲工厂"
+  },
+  "iconUri": "pack://ui/cameos/JapanWarFactory.png",
+  "portraitUri": "pack://ui/cameos/JapanWarFactory.png",
+  "powerDelta": -50,
+  "buildingGridSize": [
+    4,
+    4
+  ]
+}

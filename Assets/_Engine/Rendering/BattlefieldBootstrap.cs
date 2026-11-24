@@ -138,9 +138,9 @@ namespace Cnc.Rendering
 
             _world = new SimulationWorld(_db, _map);
 
-            // Resolve Seat 1 & Seat 2 factions dynamically from ContentDatabase.Factions (zero hardcoding!).
-            var fac1 = _db.Factions.Count > 0 ? _db.Factions[0] : null;
-            var fac2 = _db.Factions.Count > 1 ? _db.Factions[1] : fac1;
+            // Resolve Seat 1 & Seat 2 factions dynamically from map spawnPoints -> ContentDatabase.Factions (zero hardcoding!).
+            var fac1 = ResolveSeatFactionFromMap(1) ?? (_db.Factions.Count > 0 ? _db.Factions[0] : null);
+            var fac2 = ResolveSeatFactionFromMap(2) ?? (_db.Factions.Count > 1 ? _db.Factions[1] : fac1);
 
             _humanSeat = _world.RegisterSeat(
                 seatId: 1,
@@ -264,6 +264,25 @@ namespace Cnc.Rendering
             {
                 _cachedVisibleEntityIds.Add(obs.VisibleEntities[i].EntityId);
             }
+        }
+
+        private FactionSpec ResolveSeatFactionFromMap(int seatIndex)
+        {
+            var spawns = _map?.Spec?.GameplayAnchors?.SpawnPoints;
+            if (spawns == null) return null;
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                var sp = spawns[i];
+                int spSeat = sp.SeatIndex > 0 ? sp.SeatIndex : 1;
+                if (spSeat != seatIndex || string.IsNullOrEmpty(sp.EntityId)) continue;
+                if (_db.Entities.TryGetById(sp.EntityId, out var ent) &&
+                    !string.IsNullOrEmpty(ent.FactionId) &&
+                    _db.Factions.TryGetById(ent.FactionId, out var fac))
+                {
+                    return fac;
+                }
+            }
+            return null;
         }
 
         private string FindDeployableBuilderId(string factionId)

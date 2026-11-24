@@ -7,7 +7,7 @@
   "tags": [
     "Infantry"
   ],
-  "modelId": "model_hd_infantry",
+  "modelId": "model_soviet_hammer_tank",
   "cost": 100,
   "buildTimeSec": 2.5,
   "maxHp": 100.0,
@@ -29,7 +29,5 @@
       "HeavyVehicles"
     ],
     "aiUsageHint": "Cheap garrison/scout infantry; vulnerable to tank crush (crushableLevel=1)."
-  },
-  "iconUri": "pack://ui/cards/soviet_conscript_card.png",
-  "portraitUri": "pack://ui/cards/soviet_conscript_card.png"
+  }
 }

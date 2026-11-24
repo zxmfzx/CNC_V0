@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_tsunami_tank",
+  "displayName": "海啸坦克",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "MainBattleTank",
+    "Amphibious"
+  ],
+  "modelId": "model_empire_japanantivehiclevehicletech1",
+  "cost": 1000,
+  "buildTimeSec": 9.0,
+  "maxHp": 520.0,
+  "armorType": "HeavyArmor",
+  "footprintRadiusMeters": 2.17,
+  "visionRadiusMeters": 42.0,
+  "aiCard": {
+    "role": "MainBattleTank",
+    "aiUsageHint": "RA3 Empire 海啸坦克"
+  },
+  "iconUri": "pack://ui/cameos/JapanAntiVehicleVehicleTech1.png",
+  "portraitUri": "pack://ui/cameos/JapanAntiVehicleVehicleTech1.png",
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 7.5,
+    "turnRateDeg": 150.0,
+    "crushLevel": 2,
+    "crushableLevel": 3
+  }
+}

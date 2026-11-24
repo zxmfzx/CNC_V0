@@ -8,7 +8,7 @@
     "Builder",
     "MCV"
   ],
-  "modelId": "model_hd_mcv",
+  "modelId": "model_allied_guardian_tank",
   "cost": 2500,
   "buildTimeSec": 25.0,
   "deployIntoEntityId": "struct_allied_conyard",
@@ -26,7 +26,5 @@
   "aiCard": {
     "role": "BaseBuilder",
     "aiUsageHint": "Deploy on flat buildable ground near ore nodes to establish Construction Yard."
-  },
-  "iconUri": "pack://ui/cards/allied_mcv_card.png",
-  "portraitUri": "pack://ui/cards/allied_mcv_portrait.png"
+  }
 }

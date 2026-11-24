@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_striker_vx",
+  "displayName": "打击者-VX",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "AntiAir",
+    "Walker"
+  ],
+  "modelId": "model_empire_japanantiairvehicletech1",
+  "cost": 1200,
+  "buildTimeSec": 10.0,
+  "maxHp": 440.0,
+  "armorType": "MediumArmor",
+  "footprintRadiusMeters": 2.1,
+  "visionRadiusMeters": 42.0,
+  "aiCard": {
+    "role": "AntiAir",
+    "aiUsageHint": "RA3 Empire 打击者-VX"
+  },
+  "iconUri": "pack://ui/cameos/JapanAntiAirVehicleTech1.png",
+  "portraitUri": "pack://ui/cameos/JapanAntiAirVehicleTech1.png",
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 8.0,
+    "turnRateDeg": 170.0,
+    "crushLevel": 1,
+    "crushableLevel": 3
+  }
+}

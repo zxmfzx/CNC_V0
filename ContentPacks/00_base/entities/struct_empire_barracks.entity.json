@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_barracks",
+  "displayName": "帝国武士道场",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Production",
+    "InfantryFactory"
+  ],
+  "modelId": "model_empire_japanbarracks",
+  "cost": 500,
+  "buildTimeSec": 8.0,
+  "maxHp": 1600.0,
+  "armorType": "Structure",
+  "footprintRadiusMeters": 3.85,
+  "visionRadiusMeters": 55.0,
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "RA3 Empire 帝国武士道场"
+  },
+  "iconUri": "pack://ui/cameos/JapanBarracks.png",
+  "portraitUri": "pack://ui/cameos/JapanBarracks.png",
+  "powerDelta": -25,
+  "buildingGridSize": [
+    3,
+    3
+  ]
+}

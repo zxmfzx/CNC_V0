@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanantiinfantryinfantry",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanAntiInfantryInfantry.glb",
+  "transform": {
+    "uniformScale": 1.031,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true,
+    "lodScreenHeights": [
+      0.4,
+      0.15,
+      0.04
+    ],
+    "visualBoundsRadius": 1.32
+  },
+  "materialSlots": {
+    "*": "mat_unit_metallic_pbr"
+  }
+}

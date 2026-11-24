@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanantivehiclevehicletech3",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanAntiVehicleVehicleTech3.glb",
+  "transform": {
+    "uniformScale": 1.375,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true,
+    "lodScreenHeights": [
+      0.4,
+      0.15,
+      0.04
+    ],
+    "visualBoundsRadius": 4.29
+  },
+  "materialSlots": {
+    "*": "mat_unit_metallic_pbr"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_miner",
+  "displayName": "帝国采矿车",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "Harvester",
+    "Economy"
+  ],
+  "modelId": "model_empire_japanminer",
+  "cost": 1400,
+  "buildTimeSec": 12.0,
+  "maxHp": 1500.0,
+  "armorType": "HeavyArmor",
+  "footprintRadiusMeters": 2.27,
+  "visionRadiusMeters": 42.0,
+  "aiCard": {
+    "role": "Economy",
+    "aiUsageHint": "RA3 Empire 帝国采矿车"
+  },
+  "iconUri": "pack://ui/cameos/JapanMiner.png",
+  "portraitUri": "pack://ui/cameos/JapanMiner.png",
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 6.2,
+    "turnRateDeg": 120.0,
+    "crushLevel": 2,
+    "crushableLevel": 4
+  },
+  "harvester": {
+    "carryCapacity": 1000.0,
+    "harvestRatePerSec": 180.0,
+    "unloadRatePerSec": 360.0
+  }
+}

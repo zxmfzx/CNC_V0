@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_refinery",
+  "displayName": "帝国精炼厂",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Refinery",
+    "Economy"
+  ],
+  "modelId": "model_empire_japanrefinery",
+  "cost": 2000,
+  "buildTimeSec": 15.0,
+  "maxHp": 2400.0,
+  "armorType": "Structure",
+  "footprintRadiusMeters": 4.55,
+  "visionRadiusMeters": 55.0,
+  "aiCard": {
+    "role": "Economy",
+    "aiUsageHint": "RA3 Empire 帝国精炼厂"
+  },
+  "iconUri": "pack://ui/cameos/JapanRefinery.png",
+  "portraitUri": "pack://ui/cameos/JapanRefinery.png",
+  "powerDelta": -30,
+  "isRefinery": true,
+  "buildingGridSize": [
+    3,
+    3
+  ]
+}

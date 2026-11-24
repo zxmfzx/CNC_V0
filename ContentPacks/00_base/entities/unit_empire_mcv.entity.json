@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_mcv",
+  "displayName": "帝国基地车 (MCV)",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "Builder",
+    "MCV"
+  ],
+  "modelId": "model_empire_japanmcv",
+  "cost": 2500,
+  "buildTimeSec": 25.0,
+  "maxHp": 2200.0,
+  "armorType": "HeavyArmor",
+  "footprintRadiusMeters": 2.8,
+  "visionRadiusMeters": 42.0,
+  "aiCard": {
+    "role": "BaseBuilder",
+    "aiUsageHint": "RA3 Empire 帝国基地车 (MCV)"
+  },
+  "iconUri": "pack://ui/cameos/JapanMCV.png",
+  "portraitUri": "pack://ui/cameos/JapanMCV.png",
+  "deployIntoEntityId": "struct_empire_conyard",
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 5.0,
+    "turnRateDeg": 95.0,
+    "crushLevel": 3,
+    "crushableLevel": 4
+  }
+}
