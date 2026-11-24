@@ -11,7 +11,7 @@ namespace Cnc.Editor
 {
     public static class CncEditorMenu
     {
-        [MenuItem("CNC/Validate ContentPacks")]
+        [MenuItem("CNC/Validate ContentPacks", priority = 20)]
         public static void ValidateContentPacks()
         {
             string root = ContentPacksPathResolver.ResolveDefaultRoot();

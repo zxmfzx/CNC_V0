@@ -19,14 +19,7 @@ namespace Cnc.Editor
         private const string LookDevScenePath = ScenesDir + "/LookDev_Benchmark.unity";
         private const string BattlefieldScenePath = ScenesDir + "/Battlefield.unity";
 
-        [MenuItem("CNC/Play Battlefield (All-in-One)", priority = 1)]
-        public static void PlayBattlefield()
-        {
-            OpenBattlefield();
-            EditorApplication.isPlaying = true;
-        }
-
-        [MenuItem("CNC/Build and Run Borderless Fullscreen (Win64)", priority = 5)]
+        [MenuItem("CNC/Run Game (Borderless Fullscreen)", priority = 1)]
         public static void BuildAndRunBorderlessFullscreen()
         {
             OpenBattlefield();
@@ -48,6 +41,13 @@ namespace Cnc.Editor
             };
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"[CNC-BUILD] Borderless Fullscreen build finished: {report.summary.result} ({exePath})");
+        }
+
+        [MenuItem("CNC/Play in Editor", priority = 2)]
+        public static void PlayBattlefield()
+        {
+            OpenBattlefield();
+            EditorApplication.isPlaying = true;
         }
 
         public static void EnsureAlwaysIncludedShaders()
@@ -105,7 +105,6 @@ namespace Cnc.Editor
             }
         }
 
-        [MenuItem("CNC/Open Battlefield (All-in-One)", priority = 2)]
         public static void OpenBattlefield()
         {
             if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
@@ -141,15 +140,6 @@ namespace Cnc.Editor
             }
         }
 
-        [MenuItem("CNC/Open LookDev Benchmark", priority = 20)]
-        public static void OpenLookDevBenchmark()
-        {
-            if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
-            if (!File.Exists(LookDevScenePath)) BuildPipelineAndShellScenes();
-            EditorSceneManager.OpenScene(LookDevScenePath, OpenSceneMode.Single);
-        }
-
-        [MenuItem("CNC/Setup URP Pipeline and Shell Scenes", priority = 50)]
         public static void BuildPipelineAndShellScenes()
         {
             Directory.CreateDirectory(SettingsDir);
