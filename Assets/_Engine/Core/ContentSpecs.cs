@@ -327,12 +327,18 @@ namespace Cnc.Core
     public sealed class UiThemeColorsSpec
     {
         [JsonProperty("panelBgHex")] public string PanelBgHex { get; init; } = "#141921";
-        [JsonProperty("panelBgAlpha")] public float PanelBgAlpha { get; init; } = 0.95f;
+        [JsonProperty("panelBgAlpha")] public float PanelBgAlpha { get; init; } = 0.84f;
         [JsonProperty("instrumentBgHex")] public string InstrumentBgHex { get; init; } = "#080A0F";
         [JsonProperty("cardBgHex")] public string CardBgHex { get; init; } = "#212938";
         [JsonProperty("cardDisabledBgHex")] public string CardDisabledBgHex { get; init; } = "#19191E";
         [JsonProperty("borderHex")] public string BorderHex { get; init; } = "#47576B";
         [JsonProperty("accentHex")] public string AccentHex { get; init; } = "#388FF5";
+        [JsonProperty("buttonHighlightHex")] public string ButtonHighlightHex { get; init; } = "#3B5980";
+        [JsonProperty("buttonHighlightBorderHex")] public string ButtonHighlightBorderHex { get; init; } = "#FFDB4D";
+        [JsonProperty("selectionTabActiveHex")] public string SelectionTabActiveHex { get; init; } = "#E0A324";
+        [JsonProperty("selectionCardBorderHex")] public string SelectionCardBorderHex { get; init; } = "#FFDB4D";
+        [JsonProperty("stanceActiveBgHex")] public string StanceActiveBgHex { get; init; } = "#388FF5";
+        [JsonProperty("stanceActiveBorderHex")] public string StanceActiveBorderHex { get; init; } = "#FFFFFF";
         [JsonProperty("fundsTextHex")] public string FundsTextHex { get; init; } = "#FFDB4D";
         [JsonProperty("textHex")] public string TextHex { get; init; } = "#EBF2FF";
         [JsonProperty("mutedTextHex")] public string MutedTextHex { get; init; } = "#9AA8B8";
@@ -340,8 +346,13 @@ namespace Cnc.Core
         [JsonProperty("powerDemandHex")] public string PowerDemandHex { get; init; } = "#E0332E";
         [JsonProperty("hotkeyBadgeBgHex")] public string HotkeyBadgeBgHex { get; init; } = "#0D1017";
         [JsonProperty("hotkeyTextHex")] public string HotkeyTextHex { get; init; } = "#FFDB4D";
+        [JsonProperty("radarFrustumHex")] public string RadarFrustumHex { get; init; } = "#F5C346";
+        [JsonProperty("radarOreHex")] public string RadarOreHex { get; init; } = "#6EF582";
+        [JsonProperty("radarEnemyHex")] public string RadarEnemyHex { get; init; } = "#F5413C";
         [JsonProperty("errorHex")] public string ErrorHex { get; init; } = "#FF6B61";
         [JsonProperty("successHex")] public string SuccessHex { get; init; } = "#ADE0BC";
+        [JsonProperty("progressVeilAlpha")] public float ProgressVeilAlpha { get; init; } = 0.50f;
+        [JsonProperty("disabledDimAlpha")] public float DisabledDimAlpha { get; init; } = 0.52f;
     }
 
     public sealed class UiThemeLayoutSpec

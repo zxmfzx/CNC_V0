@@ -23,6 +23,6 @@
     "visualBoundsRadius": 3.3
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "*": "mat_empire_japanantiairvehicletech1"
   }
 }

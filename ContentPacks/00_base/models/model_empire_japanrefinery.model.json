@@ -23,6 +23,6 @@
     "visualBoundsRadius": 7.15
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "*": "mat_empire_japanrefinery"
   }
 }

@@ -80,6 +80,12 @@ namespace Cnc.Rendering
         private Color _colCardDisabledBg = new Color(0.08f, 0.07f, 0.08f, 0.72f);
         private Color _colBorder = new Color(0.42f, 0.30f, 0.18f, 0.95f);
         private Color _factionAccent = new Color(0.90f, 0.66f, 0.18f, 1f);
+        private Color _colBtnHighlight = new Color(0.50f, 0.36f, 0.14f, 0.95f);
+        private Color _colBtnHighlightBorder = new Color(1f, 0.86f, 0.35f, 1f);
+        private Color _colSelTabActive = new Color(0.88f, 0.64f, 0.14f, 0.95f);
+        private Color _colSelCardBorder = new Color(1f, 0.86f, 0.35f, 1f);
+        private Color _colStanceActiveBg = new Color(0.90f, 0.66f, 0.18f, 0.95f);
+        private Color _colStanceActiveBorder = Color.white;
         private Color _colFunds = new Color(1f, 0.86f, 0.35f, 1f);
         private Color _colText = new Color(0.96f, 0.94f, 0.90f, 1f);
         private Color _colMutedText = new Color(0.65f, 0.60f, 0.54f, 1f);
@@ -87,8 +93,13 @@ namespace Cnc.Rendering
         private Color _colPowerDemand = new Color(0.90f, 0.22f, 0.18f, 1f);
         private Color _colHotkeyBg = new Color(0.06f, 0.04f, 0.05f, 0.95f);
         private Color _colHotkeyText = new Color(1f, 0.86f, 0.35f, 1f);
+        private Color32 _colRadarFrustum = new Color32(245, 195, 70, 255);
+        private Color32 _colRadarOre = new Color32(110, 245, 130, 255);
+        private Color32 _colRadarEnemy = new Color32(245, 65, 60, 255);
         private Color _colError = new Color(1f, 0.38f, 0.34f, 1f);
         private Color _colSuccess = new Color(0.62f, 0.88f, 0.68f, 1f);
+        private float _progressVeilAlpha = 0.50f;
+        private float _disabledDimAlpha = 0.52f;
         private int _sliceBorderPx = 14;
         private string _overrideThemeId;
         private string _factionDisplayName = "EMPIRE";
@@ -251,6 +262,12 @@ namespace Cnc.Rendering
             _colBorder = CncShaderIds.ParseHex(c.BorderHex, new Color(0.42f, 0.30f, 0.18f, 1f));
             if (!string.IsNullOrWhiteSpace(c.AccentHex))
                 _factionAccent = CncShaderIds.ParseHex(c.AccentHex, _factionAccent);
+            _colBtnHighlight = CncShaderIds.ParseHex(c.ButtonHighlightHex, Color.Lerp(_colCardBg, _factionAccent, 0.55f));
+            _colBtnHighlightBorder = CncShaderIds.ParseHex(c.ButtonHighlightBorderHex, _colFunds);
+            _colSelTabActive = CncShaderIds.ParseHex(c.SelectionTabActiveHex, new Color(0.88f, 0.64f, 0.14f, 0.95f));
+            _colSelCardBorder = CncShaderIds.ParseHex(c.SelectionCardBorderHex, _colFunds);
+            _colStanceActiveBg = CncShaderIds.ParseHex(c.StanceActiveBgHex, Color.Lerp(_colCardBg, _factionAccent, 0.65f));
+            _colStanceActiveBorder = CncShaderIds.ParseHex(c.StanceActiveBorderHex, Color.white);
             _colFunds = CncShaderIds.ParseHex(c.FundsTextHex, new Color(1f, 0.86f, 0.35f, 1f));
             _colText = CncShaderIds.ParseHex(c.TextHex, new Color(0.96f, 0.94f, 0.90f, 1f));
             _colMutedText = CncShaderIds.ParseHex(c.MutedTextHex, new Color(0.65f, 0.60f, 0.54f, 1f));
@@ -258,8 +275,13 @@ namespace Cnc.Rendering
             _colPowerDemand = CncShaderIds.ParseHex(c.PowerDemandHex, new Color(0.90f, 0.22f, 0.18f, 1f));
             _colHotkeyBg = CncShaderIds.ParseHex(c.HotkeyBadgeBgHex, new Color(0.06f, 0.04f, 0.05f, 1f));
             _colHotkeyText = CncShaderIds.ParseHex(c.HotkeyTextHex, new Color(1f, 0.86f, 0.35f, 1f));
+            _colRadarFrustum = CncShaderIds.ParseHex(c.RadarFrustumHex, new Color(0.96f, 0.76f, 0.27f, 1f));
+            _colRadarOre = CncShaderIds.ParseHex(c.RadarOreHex, new Color(0.43f, 0.96f, 0.51f, 1f));
+            _colRadarEnemy = CncShaderIds.ParseHex(c.RadarEnemyHex, new Color(0.96f, 0.25f, 0.24f, 1f));
             _colError = CncShaderIds.ParseHex(c.ErrorHex, new Color(1f, 0.38f, 0.34f, 1f));
             _colSuccess = CncShaderIds.ParseHex(c.SuccessHex, new Color(0.62f, 0.88f, 0.68f, 1f));
+            _progressVeilAlpha = Mathf.Clamp01(c.ProgressVeilAlpha);
+            _disabledDimAlpha = Mathf.Clamp01(c.DisabledDimAlpha);
             _sliceBorderPx = Mathf.Clamp(l.SliceBorderPx, 2, 48);
             _stylesBuilt = false;
         }
@@ -643,10 +665,10 @@ namespace Cnc.Rendering
                 int itemCount = isSelTab ? _selectedEntitiesScratch.Count : (_prodTabEntities[i - 1]?.Count ?? 0);
 
                 Color bg = active
-                    ? (isSelTab ? new Color(0.88f, 0.64f, 0.14f, 0.95f) : Color.Lerp(_colCardBg, _factionAccent, 0.55f))
+                    ? (isSelTab ? _colSelTabActive : _colBtnHighlight)
                     : (itemCount > 0 ? _colCardBg : _colCardDisabledBg);
                 DrawSolid(tr, bg);
-                DrawBorder(tr, active ? _colFunds : _colBorder);
+                DrawBorder(tr, active ? _colBtnHighlightBorder : _colBorder);
 
                 Texture2D icon = null;
                 if (isSelTab)
@@ -761,14 +783,14 @@ namespace Cnc.Rendering
                 if (progress > 0.001f)
                 {
                     float remH = (card.height - 2f) * (1f - progress);
-                    DrawSolid(new Rect(card.x + 1f, card.y + 1f, card.width - 2f, remH), new Color(0f, 0f, 0f, 0.50f));
+                    DrawSolid(new Rect(card.x + 1f, card.y + 1f, card.width - 2f, remH), new Color(0f, 0f, 0f, _progressVeilAlpha));
                     DrawSolid(new Rect(card.x + 1f, card.yMax - 4f, (card.width - 2f) * progress, 3f), _colPowerSupply);
                 }
 
                 if ((hovered || isActivePlace) && selFrameTex != null)
                     GUI.DrawTexture(card, selFrameTex, ScaleMode.StretchToFill);
                 else
-                    DrawBorder(card, isActivePlace ? _colFunds : (hovered ? _factionAccent : _colBorder));
+                    DrawBorder(card, isActivePlace ? _colBtnHighlightBorder : (hovered ? _factionAccent : _colBorder));
 
                 // Pure Kane's Wrath card: NO price bar clutter; show white count ONLY when queued!
                 if (qCount > 0)
@@ -810,8 +832,8 @@ namespace Cnc.Rendering
                 else
                     GUI.Label(card, ent.Spec.DisplayName, _centerBoldStyle);
 
-                // Gold active border (Kane's Wrath style)
-                DrawBorder(card, _colFunds);
+                // Active selection border driven by UiThemeSpec.Colors.SelectionCardBorderHex
+                DrawBorder(card, _colSelCardBorder);
 
                 // Individual HP bar along bottom edge
                 float hpRatio = ent.MaxHp > 0f ? Mathf.Clamp01(ent.Hp / ent.MaxHp) : 0f;
@@ -942,18 +964,18 @@ namespace Cnc.Rendering
 
             // 3. Lower-Left Big Active Ability Slot (84 x 76, full-bleed icon + subtle light F corner text)
             Rect abilSlot = new Rect(r.x + 8f, r.y + 102f, 84f, 76f);
-            DrawSolid(abilSlot, hasDeployOrPack ? Color.Lerp(_colCardBg, _factionAccent, 0.35f) : _colCardDisabledBg);
-            DrawBorder(abilSlot, hasDeployOrPack ? _factionAccent : _colBorder);
-            {
-                string key = hasDeployOrPack ? (deployTargetIsStruct ? "Deploy" : "Pack") : "Ability";
-                string uri = null;
-                _activeTheme.Textures?.SkillIconUris?.TryGetValue(key, out uri);
-                var abilTex = TryGetUiTexture(uri);
-                if (abilTex != null)
+                DrawSolid(abilSlot, hasDeployOrPack ? _colBtnHighlight : _colCardDisabledBg);
+                DrawBorder(abilSlot, hasDeployOrPack ? _colBtnHighlightBorder : _colBorder);
                 {
-                    GUI.DrawTexture(new Rect(abilSlot.x + 2f, abilSlot.y + 2f, abilSlot.width - 4f, abilSlot.height - 4f), abilTex, ScaleMode.ScaleToFit);
-                }
-                if (!hasDeployOrPack) DrawSolid(abilSlot, new Color(0f, 0f, 0f, 0.52f));
+                    string key = hasDeployOrPack ? (deployTargetIsStruct ? "Deploy" : "Pack") : "Ability";
+                    string uri = null;
+                    _activeTheme.Textures?.SkillIconUris?.TryGetValue(key, out uri);
+                    var abilTex = TryGetUiTexture(uri);
+                    if (abilTex != null)
+                    {
+                        GUI.DrawTexture(new Rect(abilSlot.x + 2f, abilSlot.y + 2f, abilSlot.width - 4f, abilSlot.height - 4f), abilTex, ScaleMode.ScaleToFit);
+                    }
+                    if (!hasDeployOrPack) DrawSolid(abilSlot, new Color(0f, 0f, 0f, _disabledDimAlpha));
 
                 _smallStyle.normal.textColor = _colHotkeyText;
                 GUI.Label(new Rect(abilSlot.x + 3f, abilSlot.y + 2f, 14f, 14f), "F", _smallStyle);
@@ -1060,8 +1082,8 @@ namespace Cnc.Rendering
                 Rect r = new Rect(sx + i * 48f, by, 44f, bh);
                 bool active = string.Equals(activeStance, st.StanceTag, StringComparison.OrdinalIgnoreCase);
 
-                DrawSolid(r, active ? Color.Lerp(_colCardBg, _factionAccent, 0.65f) : _colCardBg);
-                DrawBorder(r, active ? Color.white : _colBorder);
+                DrawSolid(r, active ? _colStanceActiveBg : _colCardBg);
+                DrawBorder(r, active ? _colStanceActiveBorder : _colBorder);
 
                 Texture2D tex = ResolveAuxOrSkillTex(st.Key);
                 if (tex != null)
@@ -1273,7 +1295,7 @@ namespace Cnc.Rendering
                     if (n.PositionXZ == null || n.PositionXZ.Length < 2) continue;
                     int px = Mathf.Clamp(Mathf.RoundToInt(((n.PositionXZ[0] - bounds.MinX) / sizeX) * (RadarResolution - 1)), 1, RadarResolution - 2);
                     int py = Mathf.Clamp(Mathf.RoundToInt(((n.PositionXZ[1] - bounds.MinZ) / sizeZ) * (RadarResolution - 1)), 1, RadarResolution - 2);
-                    StampDot(_radarBasePixels, px, py, 1, new Color32(110, 245, 130, 255));
+                    StampDot(_radarBasePixels, px, py, 1, _colRadarOre);
                 }
             }
 
@@ -1320,7 +1342,7 @@ namespace Cnc.Rendering
                 (byte)Mathf.Clamp(Mathf.RoundToInt(_factionAccent.g * 255f), 80, 255),
                 (byte)Mathf.Clamp(Mathf.RoundToInt(_factionAccent.b * 255f), 80, 255),
                 255);
-            Color32 enemyColor = new Color32(245, 65, 60, 255);
+            Color32 enemyColor = _colRadarEnemy;
             Color32 staleColor = new Color32(160, 70, 70, 255);
 
             var obs = _humanInput?.CachedObservation;
@@ -1357,7 +1379,7 @@ namespace Cnc.Rendering
                 Vector3 focus = camPos + lookDir * Mathf.Clamp(t, 0f, 300f);
                 int cx = Mathf.Clamp(Mathf.RoundToInt(((focus.x - bounds.MinX) / sizeX) * (RadarResolution - 1)), 6, RadarResolution - 7);
                 int cy = Mathf.Clamp(Mathf.RoundToInt(((focus.z - bounds.MinZ) / sizeZ) * (RadarResolution - 1)), 5, RadarResolution - 6);
-                DrawTrapezoid(_radarFramePixels, cx, cy, 8, 5, 4, new Color32(245, 195, 70, 255));
+                DrawTrapezoid(_radarFramePixels, cx, cy, 8, 5, 4, _colRadarFrustum);
             }
 
             _radarTex.SetPixels32(_radarFramePixels);

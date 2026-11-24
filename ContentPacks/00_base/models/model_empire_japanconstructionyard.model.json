@@ -23,6 +23,6 @@
     "visualBoundsRadius": 8.25
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "*": "mat_empire_japanconstructionyard"
   }
 }

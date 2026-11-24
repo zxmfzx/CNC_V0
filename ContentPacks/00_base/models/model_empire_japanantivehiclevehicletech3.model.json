@@ -23,6 +23,6 @@
     "visualBoundsRadius": 4.29
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "*": "mat_empire_japanantivehiclevehicletech3"
   }
 }
