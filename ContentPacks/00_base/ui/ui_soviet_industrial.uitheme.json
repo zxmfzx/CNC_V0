@@ -12,7 +12,6 @@
     "accentHex": "#E03428",
     "buttonHighlightHex": "#7A1F19",
     "buttonHighlightBorderHex": "#FF7A6B",
-    "selectionTabActiveHex": "#D9951E",
     "selectionCardBorderHex": "#FFCC3D",
     "stanceActiveBgHex": "#C72A20",
     "stanceActiveBorderHex": "#FFFFFF",
@@ -35,7 +34,7 @@
     "sliceBorderPx": 24
   },
   "textures": {
-    "windowFrameUri": "pack://ui/ra3_hud/kw_panel_frame.png",
+    "windowFrameUri": null,
     "cardFrameUri": null,
     "categoryIconUris": {
       "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
@@ -66,7 +65,7 @@
     },
     "factionEmblemUri": "pack://ui/ra3_hud/soviet_logo.png",
     "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_hover_soviet.png",
-    "auxBarFrameUri": "pack://ui/ra3_hud/kw_bottom_bar_frame.png",
+    "auxBarFrameUri": null,
     "auxButtonUris": {
       "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
       "Guard": "pack://ui/ra3_hud/adv_guard.png",
@@ -76,7 +75,6 @@
       "Waypoint": "pack://ui/ra3_hud/adv_waypoint.png",
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
       "Formation": "pack://ui/ra3_hud/adv_formation.png"
-    },
-    "selectionTabIconUri": null
+    }
   }
 }

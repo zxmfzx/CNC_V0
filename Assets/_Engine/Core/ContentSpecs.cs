@@ -335,7 +335,6 @@ namespace Cnc.Core
         [JsonProperty("accentHex")] public string AccentHex { get; init; } = "#388FF5";
         [JsonProperty("buttonHighlightHex")] public string ButtonHighlightHex { get; init; } = "#3B5980";
         [JsonProperty("buttonHighlightBorderHex")] public string ButtonHighlightBorderHex { get; init; } = "#FFDB4D";
-        [JsonProperty("selectionTabActiveHex")] public string SelectionTabActiveHex { get; init; } = "#E0A324";
         [JsonProperty("selectionCardBorderHex")] public string SelectionCardBorderHex { get; init; } = "#FFDB4D";
         [JsonProperty("stanceActiveBgHex")] public string StanceActiveBgHex { get; init; } = "#388FF5";
         [JsonProperty("stanceActiveBorderHex")] public string StanceActiveBorderHex { get; init; } = "#FFFFFF";
@@ -367,7 +366,6 @@ namespace Cnc.Core
         [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
-        [JsonProperty("selectionTabIconUri")] public string SelectionTabIconUri { get; init; }
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
