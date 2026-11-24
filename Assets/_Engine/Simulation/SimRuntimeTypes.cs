@@ -106,6 +106,9 @@ namespace Cnc.Simulation
         public float LastDamagedSec { get; set; } = -999f;
 
         public int TargetEntityId { get; set; } = -1;
+        public bool ForceAttackActive { get; set; }
+        public bool ForceAttackGroundActive { get; set; }
+        public Float3 ForceAttackGroundPosition { get; set; }
         public bool AttackMoveActive { get; set; }
         public Float3 AttackMoveDestination { get; set; }
         public TacticalReflexStance ReflexStance { get; set; } = TacticalReflexStance.Default;

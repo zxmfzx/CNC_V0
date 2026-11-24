@@ -8,6 +8,7 @@
   "modelId": "model_allied_airfield",
   "cost": 2500,
   "buildTimeSec": 20.0,
+  "deployIntoEntityId": "unit_allied_mcv",
   "powerDelta": 50,
   "providesBuildRadiusMeters": 65.0,
   "maxHp": 3000.0,

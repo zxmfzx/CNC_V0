@@ -40,7 +40,8 @@ namespace Cnc.Rendering
         private Float3 _ghostSnappedPos;
 
         private Texture2D _whitePixel;
-        private string _lastAckStatus = "LMB/Drag: Select | RMB: Move/Attack | G: Deploy | B: Build | 1: Unit | 2: Harvester";
+        private bool _attackMoveArmed;
+        private string _lastAckStatus = "LMB: Select | RMB: Move/Attack | A+LMB: Attack-Move | Ctrl+LMB: Force-Attack | F: Ability/Deploy-Pack | B: Build | 1/2: Produce";
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
 
@@ -118,13 +119,85 @@ namespace Cnc.Rendering
 
             if (!string.IsNullOrEmpty(_activeBuildStructureId))
             {
+                _attackMoveArmed = false;
                 UpdatePlacementGhostMode();
                 return;
             }
 
+            HandleHotkeys();
+            if (HandleTargetedLeftClickOrders())
+            {
+                return;
+            }
             HandleSelectionInput();
             HandleOrderInput();
-            HandleHotkeys();
+        }
+
+        private bool HandleTargetedLeftClickOrders()
+        {
+            if (_selectedIds.Count == 0)
+            {
+                _attackMoveArmed = false;
+                return false;
+            }
+
+            // Cancel armed Attack-Move on RMB or Esc
+            if (_attackMoveArmed && (CncInputReader.WasKeyPressed(Key.Escape) || CncInputReader.RightMouseDown))
+            {
+                _attackMoveArmed = false;
+                _lastAckStatus = "Attack-Move cancelled.";
+                return true;
+            }
+
+            if (!CncInputReader.LeftMouseDown || CncInputReader.IsMouseOverUi())
+            {
+                return false;
+            }
+
+            // 1. Ctrl + LMB -> Force-Attack (ground or any entity including friendly/enemy)
+            if (CncInputReader.IsCtrlHeld)
+            {
+                _attackMoveArmed = false;
+                var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
+                if (!Physics.Raycast(ray, out var hit, 1200f)) return true;
+
+                int clickedAnyId = FindAnyEntityNearPoint(hit.point, 4.5f);
+                var cmd = new SeatCommand
+                {
+                    CommandId = $"h_{++_cmdCounter}",
+                    SeatId = _seat.SeatId,
+                    Kind = SeatCommandKind.ForceAttack,
+                    EntityIds = new List<int>(_selectedIds),
+                    TargetEntityId = clickedAnyId,
+                    TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
+                };
+                var ack = _seat.SubmitCommand(cmd);
+                string targetDesc = clickedAnyId > 0 ? $"Entity #{clickedAnyId}" : $"Ground ({hit.point.x:F0},{hit.point.z:F0})";
+                _lastAckStatus = $"[{ack.Code}] Force-Attack {targetDesc} ({_selectedIds.Count} units)";
+                return true;
+            }
+
+            // 2. A + LMB (armed or held A) -> Attack-Move
+            if (_attackMoveArmed || CncInputReader.IsKeyHeld(Key.A))
+            {
+                _attackMoveArmed = false;
+                var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
+                if (!Physics.Raycast(ray, out var hit, 1200f)) return true;
+
+                var cmd = new SeatCommand
+                {
+                    CommandId = $"h_{++_cmdCounter}",
+                    SeatId = _seat.SeatId,
+                    Kind = SeatCommandKind.AttackMove,
+                    EntityIds = new List<int>(_selectedIds),
+                    TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
+                };
+                var ack = _seat.SubmitCommand(cmd);
+                _lastAckStatus = $"[{ack.Code}] Attack-Move ({_selectedIds.Count} units) -> ({hit.point.x:F0},{hit.point.z:F0})";
+                return true;
+            }
+
+            return false;
         }
 
         private void UpdatePlacementGhostMode()
@@ -352,16 +425,21 @@ namespace Cnc.Rendering
                 });
                 _lastAckStatus = $"[{ack.Code}] Produce {_harvesterUnitId} -> {ack.Message}";
             }
-            else if (CncInputReader.WasKeyPressed(Key.G) && _selectedIds.Count > 0)
+            else if (CncInputReader.WasKeyPressed(Key.A) && _selectedIds.Count > 0)
+            {
+                _attackMoveArmed = true;
+                _lastAckStatus = "[ATTACK-MOVE] LMB on target area (RMB/Esc to cancel)";
+            }
+            else if (CncInputReader.WasKeyPressed(Key.F) && _selectedIds.Count > 0)
             {
                 var ack = _seat.SubmitCommand(new SeatCommand
                 {
                     CommandId = $"h_{++_cmdCounter}",
                     SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.Deploy,
+                    Kind = SeatCommandKind.UseAbility,
                     EntityIds = new List<int>(_selectedIds)
                 });
-                _lastAckStatus = $"[{ack.Code}] Deploy Selected -> {ack.Message}";
+                _lastAckStatus = $"[{ack.Code}] Active Ability / Deploy-Pack -> {ack.Message}";
                 RefreshObservationCache();
             }
             else if (CncInputReader.WasKeyPressed(Key.B) && !string.IsNullOrEmpty(_primaryStructureId))
@@ -380,6 +458,26 @@ namespace Cnc.Rendering
             {
                 var e = _cachedObservation.VisibleEntities[i];
                 if (e.OwnerSeatId == _seat.SeatId || e.IsStaleGhost) continue;
+                float d = Vector2.Distance(new Vector2(point.x, point.z), new Vector2(e.Position.X, e.Position.Z));
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestId = e.EntityId;
+                }
+            }
+            return bestId;
+        }
+
+        private int FindAnyEntityNearPoint(Vector3 point, float radius)
+        {
+            if (_cachedObservation == null) return -1;
+            int bestId = -1;
+            float bestDist = radius;
+            for (int i = 0; i < _cachedObservation.VisibleEntities.Count; i++)
+            {
+                var e = _cachedObservation.VisibleEntities[i];
+                if (e.IsStaleGhost) continue;
+                if (_selectedIds.Count == 1 && _selectedIds[0] == e.EntityId) continue;
                 float d = Vector2.Distance(new Vector2(point.x, point.z), new Vector2(e.Position.X, e.Position.Z));
                 if (d < bestDist)
                 {

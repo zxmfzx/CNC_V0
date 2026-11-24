@@ -291,33 +291,38 @@ namespace Cnc.Simulation
                     return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
 
                 case SeatCommandKind.Deploy:
+                case SeatCommandKind.UseAbility:
                     if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
                     {
-                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No unit selected to deploy.");
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No unit or structure selected.");
                     }
                     for (int i = 0; i < cmd.EntityIds.Count; i++)
                     {
-                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var actor) || !actor.IsAlive || actor.OwnerSeatId != seat.SeatId)
                             continue;
-                        if (string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId) ||
-                            !_db.Entities.TryGetById(deployer.Spec.DeployIntoEntityId, out var targetStruct))
+                        if (!string.IsNullOrWhiteSpace(actor.Spec.DeployIntoEntityId) &&
+                            _db.Entities.TryGetById(actor.Spec.DeployIntoEntityId, out var targetDef))
                         {
-                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unit '{deployer.Spec.Id}' cannot deploy.");
+                            bool targetIsStruct = string.Equals(targetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                            if (targetIsStruct)
+                            {
+                                GetStructureGridSize(targetDef, out int fw, out int fh);
+                                bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                                var cell = _map.Terrain.WorldToCell(actor.Position.X, actor.Position.Z);
+                                if (!_map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
+                                {
+                                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, "Cannot deploy here: ground blocked or uneven.");
+                                }
+                            }
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, targetIsStruct ? "Deploy OK" : "Pack OK");
                         }
-                        GetStructureGridSize(targetStruct, out int fw, out int fh);
-                        bool onWater = string.Equals(targetStruct.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
-                        var cell = _map.Terrain.WorldToCell(deployer.Position.X, deployer.Position.Z);
-                        if (!_map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
-                        {
-                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, "Cannot deploy here: ground blocked or uneven.");
-                        }
-                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
                     }
-                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "Selected unit cannot deploy.");
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "Selected entity has no active ability or deploy/pack form.");
 
                 case SeatCommandKind.Move:
                 case SeatCommandKind.AttackMove:
                 case SeatCommandKind.AttackTarget:
+                case SeatCommandKind.ForceAttack:
                 case SeatCommandKind.Stop:
                 case SeatCommandKind.SetReflexStance:
                     if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
@@ -349,6 +354,8 @@ namespace Cnc.Simulation
                         if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId || ent.IsStructure)
                             continue;
 
+                        ent.ForceAttackActive = false;
+                        ent.ForceAttackGroundActive = false;
                         SetEntityMoveGoal(ent, dest, cmd.Kind == SeatCommandKind.AttackMove);
                     }
                     break;
@@ -359,7 +366,31 @@ namespace Cnc.Simulation
                         if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
                             continue;
                         ent.TargetEntityId = cmd.TargetEntityId;
+                        ent.ForceAttackActive = false;
+                        ent.ForceAttackGroundActive = false;
                         ent.AttackMoveActive = false;
+                    }
+                    break;
+
+                case SeatCommandKind.ForceAttack:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
+                            continue;
+                        ent.Waypoints.Clear();
+                        ent.AttackMoveActive = false;
+                        ent.ForceAttackActive = true;
+                        if (cmd.TargetEntityId > 0 && cmd.TargetEntityId != ent.EntityId)
+                        {
+                            ent.TargetEntityId = cmd.TargetEntityId;
+                            ent.ForceAttackGroundActive = false;
+                        }
+                        else
+                        {
+                            ent.TargetEntityId = -1;
+                            ent.ForceAttackGroundActive = true;
+                            ent.ForceAttackGroundPosition = cmd.TargetPosition;
+                        }
                     }
                     break;
 
@@ -370,6 +401,8 @@ namespace Cnc.Simulation
                             continue;
                         ent.Waypoints.Clear();
                         ent.TargetEntityId = -1;
+                        ent.ForceAttackActive = false;
+                        ent.ForceAttackGroundActive = false;
                         ent.AttackMoveActive = false;
                     }
                     break;
@@ -407,6 +440,7 @@ namespace Cnc.Simulation
                     break;
 
                 case SeatCommandKind.Deploy:
+                case SeatCommandKind.UseAbility:
                     for (int i = 0; i < cmd.EntityIds.Count; i++)
                     {
                         if (!_entityById.TryGetValue(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
@@ -419,11 +453,11 @@ namespace Cnc.Simulation
                         float yaw = deployer.YawDeg;
 
                         RemoveEntityImmediate(deployer);
-                        var spawnedStruct = SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
-                        if (spawnedStruct != null)
+                        var spawned = SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
+                        if (spawned != null)
                         {
-                            spawnedStruct.Hp = Math.Max(1f, spawnedStruct.MaxHp * hpRatio);
-                            _tickEvents.Add(new SimEvent(SimEventKind.EntityDeployed, WorldTick, seat.SeatId, spawnedStruct.EntityId, -1, targetId, deployPos));
+                            spawned.Hp = Math.Max(1f, spawned.MaxHp * hpRatio);
+                            _tickEvents.Add(new SimEvent(SimEventKind.EntityDeployed, WorldTick, seat.SeatId, spawned.EntityId, -1, targetId, deployPos));
                         }
                     }
                     break;
@@ -753,10 +787,27 @@ namespace Cnc.Simulation
                 if (!_db.Weapons.TryGetById(attacker.Spec.WeaponIds[0], out var wpn)) continue;
 
                 SimEntity target = ResolveTargetSpatial(attacker, wpn);
+                bool firingAtGround = false;
+                Float3 aimTargetPos = default;
+
                 if (target != null)
                 {
-                    float dx = target.Position.X - attacker.Position.X;
-                    float dz = target.Position.Z - attacker.Position.Z;
+                    aimTargetPos = new Float3(target.Position.X, target.Position.Y + 1.0f, target.Position.Z);
+                }
+                else if (attacker.ForceAttackGroundActive)
+                {
+                    float dGround = DistanceXZ(attacker.Position, attacker.ForceAttackGroundPosition);
+                    if (dGround <= wpn.MaxRangeMeters && dGround >= wpn.MinRangeMeters)
+                    {
+                        firingAtGround = true;
+                        aimTargetPos = attacker.ForceAttackGroundPosition;
+                    }
+                }
+
+                if (target != null || firingAtGround)
+                {
+                    float dx = aimTargetPos.X - attacker.Position.X;
+                    float dz = aimTargetPos.Z - attacker.Position.Z;
                     attacker.TurretYawDeg = (float)(Math.Atan2(dx, dz) * (180.0 / Math.PI));
                 }
                 else
@@ -772,7 +823,14 @@ namespace Cnc.Simulation
 
                 attacker.WeaponCooldowns[0] = Math.Max(0.1f, wpn.ReloadSec);
                 attacker.LastFiredSec = MatchTimeSec;
-                FireWeapon(attacker, target, wpn);
+                if (target != null)
+                {
+                    FireWeapon(attacker, target, wpn);
+                }
+                else
+                {
+                    FireWeaponAtPoint(attacker, aimTargetPos, wpn);
+                }
             }
         }
 
@@ -856,6 +914,40 @@ namespace Cnc.Simulation
             _projectiles.Add(proj);
         }
 
+        private void FireWeaponAtPoint(SimEntity attacker, Float3 aimPoint, WeaponSpec wpn)
+        {
+            Float3 muzzle = new Float3(attacker.Position.X, attacker.Position.Y + 1.6f, attacker.Position.Z);
+
+            _tickEvents.Add(new SimEvent(SimEventKind.WeaponFired, WorldTick, attacker.OwnerSeatId,
+                attacker.EntityId, -1, wpn.Id, muzzle, aimPoint));
+
+            if (string.Equals(wpn.DeliveryType, "Instant", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(wpn.DeliveryType, "Beam", StringComparison.OrdinalIgnoreCase) ||
+                wpn.ProjectileSpeed <= 0.1f)
+            {
+                ApplyWeaponImpact(attacker.OwnerSeatId, attacker.EntityId, wpn, aimPoint, (aimPoint - muzzle).Normalized(), null);
+                return;
+            }
+
+            float dist = Math.Max(0.5f, (aimPoint - muzzle).Length);
+            float flightTime = dist / wpn.ProjectileSpeed;
+            float g = GravityMetersPerSecSq * Math.Max(0f, wpn.GravityMul);
+            float vx = (aimPoint.X - muzzle.X) / flightTime;
+            float vz = (aimPoint.Z - muzzle.Z) / flightTime;
+            float vy = (aimPoint.Y - muzzle.Y + 0.5f * g * flightTime * flightTime) / flightTime;
+
+            var proj = new SimProjectile(
+                _nextProjectileId++,
+                attacker.OwnerSeatId,
+                attacker.EntityId,
+                wpn,
+                visualModelId: string.Empty,
+                startPos: muzzle,
+                initialVelocity: new Float3(vx, vy, vz),
+                targetEntityId: -1);
+            _projectiles.Add(proj);
+        }
+
         private void TickProjectiles(float dt)
         {
             for (int i = _projectiles.Count - 1; i >= 0; i--)
@@ -929,6 +1021,7 @@ namespace Cnc.Simulation
             }
 
             float attackerHeight = _entityById.TryGetValue(sourceEntityId, out var src) ? src.Position.Y : impactPos.Y;
+            bool isExplicitForceAttack = src != null && src.ForceAttackActive;
 
             if (wpn.SplashRadiusMeters > 0.05f)
             {
@@ -939,22 +1032,27 @@ namespace Cnc.Simulation
                     var victim = _queryScratch[i];
                     if (!victim.IsAlive) continue;
                     bool isFriendly = victim.OwnerSeatId == ownerSeatId;
-                    if (isFriendly && wpn.FriendlyFireMul <= 0f) continue;
+                    float ffMul = isFriendly
+                        ? (wpn.FriendlyFireMul > 0f ? wpn.FriendlyFireMul : (isExplicitForceAttack && victim.EntityId != sourceEntityId ? 1f : 0f))
+                        : 1f;
+                    if (ffMul <= 0f) continue;
 
                     float dist = DistanceXZ(impactPos, victim.Position);
                     if (dist > r + victim.Spec.FootprintRadiusMeters) continue;
 
                     float falloff = Math.Max(0.25f, 1f - dist / Math.Max(0.5f, r + victim.Spec.FootprintRadiusMeters));
-                    float ffMul = isFriendly ? wpn.FriendlyFireMul : 1f;
                     ApplyDamageToEntity(victim, wpn, attackerHeight, hitDir, falloff * ffMul);
                 }
             }
             else if (directTarget != null && directTarget.IsAlive)
             {
                 bool isFriendly = directTarget.OwnerSeatId == ownerSeatId;
-                if (!isFriendly || wpn.FriendlyFireMul > 0f)
+                float ffMul = isFriendly
+                    ? (wpn.FriendlyFireMul > 0f ? wpn.FriendlyFireMul : (isExplicitForceAttack ? 1f : 0f))
+                    : 1f;
+                if (ffMul > 0f)
                 {
-                    ApplyDamageToEntity(directTarget, wpn, attackerHeight, hitDir, isFriendly ? wpn.FriendlyFireMul : 1f);
+                    ApplyDamageToEntity(directTarget, wpn, attackerHeight, hitDir, ffMul);
                 }
             }
         }

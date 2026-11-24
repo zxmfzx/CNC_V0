@@ -31,7 +31,8 @@ namespace Cnc.Simulation
         PlaceStructure = 5,
         UseAbility = 6,
         SetReflexStance = 7,
-        Deploy = 8
+        Deploy = 8,
+        ForceAttack = 9
     }
 
     public sealed class SeatCommand

@@ -267,6 +267,7 @@ namespace Cnc.Rendering
             {
                 var e = _db.Entities[i];
                 if (string.IsNullOrEmpty(e.DeployIntoEntityId)) continue;
+                if (string.Equals(e.Category, "Structure", StringComparison.OrdinalIgnoreCase)) continue;
                 if (string.IsNullOrEmpty(factionId) || string.Equals(e.FactionId, factionId, StringComparison.OrdinalIgnoreCase))
                 {
                     return e.Id;

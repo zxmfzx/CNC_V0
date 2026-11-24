@@ -65,6 +65,9 @@ namespace Cnc.Rendering
         public static bool RightMouseHeld =>
             Mouse.current != null && Mouse.current.rightButton.isPressed;
 
+        public static bool MiddleMouseHeld =>
+            Mouse.current != null && Mouse.current.middleButton.isPressed;
+
         public static bool IsKeyHeld(Key key) =>
             Keyboard.current != null && Keyboard.current[key].isPressed;
 
@@ -73,5 +76,11 @@ namespace Cnc.Rendering
 
         public static bool IsShiftHeld =>
             Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
+
+        public static bool IsAltHeld =>
+            Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed);
+
+        public static bool IsCtrlHeld =>
+            Keyboard.current != null && (Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed);
     }
 }
