@@ -32,10 +32,10 @@
     "disabledDimAlpha": 0.52
   },
   "layout": {
-    "sliceBorderPx": 14
+    "sliceBorderPx": 24
   },
   "textures": {
-    "windowFrameUri": null,
+    "windowFrameUri": "pack://ui/ra3_hud/kw_panel_frame.png",
     "cardFrameUri": null,
     "categoryIconUris": {
       "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
@@ -66,7 +66,7 @@
     },
     "factionEmblemUri": "pack://ui/ra3_hud/allied_logo.png",
     "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_hover_allied.png",
-    "auxBarFrameUri": null,
+    "auxBarFrameUri": "pack://ui/ra3_hud/kw_bottom_bar_frame.png",
     "auxButtonUris": {
       "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
       "Guard": "pack://ui/ra3_hud/adv_guard.png",

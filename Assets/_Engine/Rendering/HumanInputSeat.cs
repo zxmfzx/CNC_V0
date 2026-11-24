@@ -43,12 +43,14 @@ namespace Cnc.Rendering
         private bool _attackMoveArmed;
         private int _escapeConsumedFrame = -1;
         private int _selectionRevision;
+        private int _emptyGroundClickRevision;
         private string _activeStanceTag = "Default";
         private string _lastAckStatus = "Ready.";
         private bool _lastAckIsError;
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
         public int SelectionRevision => _selectionRevision;
+        public int EmptyGroundClickRevision => _emptyGroundClickRevision;
         public string ActiveStanceTag => _activeStanceTag;
         public SeatObservationSnapshot CachedObservation => _cachedObservation;
         public string LastAckStatus => _lastAckStatus;
@@ -152,7 +154,7 @@ namespace Cnc.Rendering
             }
             CancelPlacementGhost();
             _attackMoveArmed = true;
-            SetStatus("[ATTACK-MOVE] LMB on target area (RMB/Esc to cancel)", isError: false);
+            SetStatus("[ATTACK-MOVE] RMB on target area (Esc to cancel)", isError: false);
         }
 
         public void IssueStop()
@@ -288,15 +290,11 @@ namespace Cnc.Rendering
             }
 
             HandleHotkeys();
-            if (HandleTargetedLeftClickOrders())
-            {
-                return;
-            }
             HandleSelectionInput();
             HandleOrderInput();
         }
 
-        private bool HandleTargetedLeftClickOrders()
+        private bool HandleTargetedRightClickOrders()
         {
             if (_selectedIds.Count == 0)
             {
@@ -304,21 +302,21 @@ namespace Cnc.Rendering
                 return false;
             }
 
-            // Cancel armed Attack-Move on RMB or Esc
-            if (_attackMoveArmed && (CncInputReader.WasKeyPressed(Key.Escape) || CncInputReader.RightMouseDown))
+            // Cancel armed Attack-Move on Esc
+            if (_attackMoveArmed && CncInputReader.WasKeyPressed(Key.Escape))
             {
-                if (CncInputReader.WasKeyPressed(Key.Escape)) _escapeConsumedFrame = Time.frameCount;
+                _escapeConsumedFrame = Time.frameCount;
                 _attackMoveArmed = false;
-                _lastAckStatus = "Attack-Move cancelled.";
+                SetStatus("Attack-Move cancelled.", isError: false);
                 return true;
             }
 
-            if (!CncInputReader.LeftMouseDown || CncInputReader.IsMouseOverUi())
+            if (!CncInputReader.RightMouseDown || CncInputReader.IsMouseOverUi())
             {
                 return false;
             }
 
-            // 1. Ctrl + LMB -> Force-Attack (ground or any entity including friendly/enemy)
+            // 1. Ctrl + RMB -> Force-Attack (ground or any entity including friendly/enemy)
             if (CncInputReader.IsCtrlHeld)
             {
                 _attackMoveArmed = false;
@@ -337,11 +335,11 @@ namespace Cnc.Rendering
                 };
                 var ack = _seat.SubmitCommand(cmd);
                 string targetDesc = clickedAnyId > 0 ? $"Entity #{clickedAnyId}" : $"Ground ({hit.point.x:F0},{hit.point.z:F0})";
-                _lastAckStatus = $"[{ack.Code}] Force-Attack {targetDesc} ({_selectedIds.Count} units)";
+                SetStatus($"[{ack.Code}] Force-Attack {targetDesc} ({_selectedIds.Count} units)", ack.Code != CommandResultCode.Ok);
                 return true;
             }
 
-            // 2. A + LMB (armed or held A) -> Attack-Move
+            // 2. A + RMB (armed or held A) -> Attack-Move
             if (_attackMoveArmed || CncInputReader.IsKeyHeld(Key.A))
             {
                 _attackMoveArmed = false;
@@ -357,7 +355,7 @@ namespace Cnc.Rendering
                     TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
                 };
                 var ack = _seat.SubmitCommand(cmd);
-                _lastAckStatus = $"[{ack.Code}] Attack-Move ({_selectedIds.Count} units) -> ({hit.point.x:F0},{hit.point.z:F0})";
+                SetStatus($"[{ack.Code}] Attack-Move ({_selectedIds.Count} units) -> ({hit.point.x:F0},{hit.point.z:F0})", ack.Code != CommandResultCode.Ok);
                 return true;
             }
 
@@ -532,11 +530,16 @@ namespace Cnc.Rendering
                 _selectedIds.Add(bestSingleId);
                 _selectedLookup.Add(bestSingleId);
             }
+            if (_selectedIds.Count == 0)
+            {
+                _emptyGroundClickRevision++;
+            }
             _selectionRevision++;
         }
 
         private void HandleOrderInput()
         {
+            if (HandleTargetedRightClickOrders()) return;
             if (!CncInputReader.RightMouseDown || _selectedIds.Count == 0 || CncInputReader.IsMouseOverUi()) return;
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);

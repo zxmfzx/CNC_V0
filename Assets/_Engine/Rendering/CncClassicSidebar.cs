@@ -54,6 +54,7 @@ namespace Cnc.Rendering
         private CncSidebarTab _activeTab = CncSidebarTab.Buildings;
         private bool _m2Expanded = true;
         private int _lastObservedSelectionRev = -1;
+        private int _lastObservedEmptyClickRev = -1;
         private readonly List<EntitySpec>[] _prodTabEntities = new List<EntitySpec>[4];
         private readonly Dictionary<string, Texture2D> _uiTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _uiTexturesPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -326,6 +327,13 @@ namespace Cnc.Rendering
                 else if (CncInputReader.WasKeyPressed(Key.W)) ToggleOrSelectTab(CncSidebarTab.Defenses);
                 else if (CncInputReader.WasKeyPressed(Key.E)) ToggleOrSelectTab(CncSidebarTab.Infantry);
                 else if (CncInputReader.WasKeyPressed(Key.R)) ToggleOrSelectTab(CncSidebarTab.Heavy);
+            }
+
+            // Clicking empty ground on the battlefield collapses BOTH M3 (selection detail) AND M2 (15-slot build grid)!
+            if (_humanInput.EmptyGroundClickRevision != _lastObservedEmptyClickRev)
+            {
+                _lastObservedEmptyClickRev = _humanInput.EmptyGroundClickRevision;
+                _m2Expanded = false;
             }
 
             // Kane's Wrath smart auto-switch: selecting 2+ units opens Tab 0 (Selected Group);
@@ -1021,11 +1029,11 @@ namespace Cnc.Rendering
         // =====================================================================
         private static readonly (string Key, string Label, string Title, string Desc)[] LeftCmdItems =
         {
-            ("AttackMove", "A",   "攻击移动 (A + 左键)",  ">> 单位向目标点推进并自动攻击沿途敌军。"),
-            ("Planning",   "ATK", "强制攻击 (Ctrl + 左键)", ">> 按住 Ctrl + 左键强打地面坐标或敌我任意单位。"),
-            ("Stop",       "S",   "停止 (S)",             ">> 立即取消当前移动与攻击指令。"),
+            ("AttackMove", "A",   "攻击移动 (A + 右键)",    ">> 按 A 或点击后，鼠标右键地面推进并自动攻击沿途敌军。"),
+            ("Planning",   "ATK", "强制攻击 (Ctrl + 右键)", ">> 按住 Ctrl + 鼠标右键强打地面坐标或敌我任意单位。"),
+            ("Stop",       "S",   "停止 (S)",               ">> 立即取消当前移动与攻击指令。"),
             ("Deploy",     "F",   "主动技能 / 部署收纳 (F)", ">> 触发当前选中单位的主动技能（MCV/建造厂互转）。"),
-            ("Formation",  "FRM", "阵型展开",             ">> 自动利用空间网格维持单位间距，防重叠溅射。"),
+            ("Formation",  "FRM", "阵型展开",               ">> 自动利用空间网格维持单位间距，防重叠溅射。"),
         };
 
         private static readonly (string Key, string StanceTag, string Label, string Title, string Desc)[] RightStanceItems =
