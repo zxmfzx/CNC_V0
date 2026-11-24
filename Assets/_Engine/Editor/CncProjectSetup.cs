@@ -19,7 +19,37 @@ namespace Cnc.Editor
         private const string LookDevScenePath = ScenesDir + "/LookDev_Benchmark.unity";
         private const string BattlefieldScenePath = ScenesDir + "/Battlefield.unity";
 
-        [MenuItem("CNC/Setup URP Pipeline & Shell Scenes")]
+        [MenuItem("CNC/Play LookDev Benchmark", priority = 1)]
+        public static void PlayLookDevBenchmark()
+        {
+            OpenLookDevBenchmark();
+            EditorApplication.isPlaying = true;
+        }
+
+        [MenuItem("CNC/Play Battlefield", priority = 2)]
+        public static void PlayBattlefield()
+        {
+            OpenBattlefield();
+            EditorApplication.isPlaying = true;
+        }
+
+        [MenuItem("CNC/Open LookDev Benchmark", priority = 11)]
+        public static void OpenLookDevBenchmark()
+        {
+            if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
+            if (!File.Exists(LookDevScenePath)) BuildPipelineAndShellScenes();
+            EditorSceneManager.OpenScene(LookDevScenePath, OpenSceneMode.Single);
+        }
+
+        [MenuItem("CNC/Open Battlefield", priority = 12)]
+        public static void OpenBattlefield()
+        {
+            if (EditorApplication.isPlaying) EditorApplication.isPlaying = false;
+            if (!File.Exists(BattlefieldScenePath)) BuildPipelineAndShellScenes();
+            EditorSceneManager.OpenScene(BattlefieldScenePath, OpenSceneMode.Single);
+        }
+
+        [MenuItem("CNC/Setup URP Pipeline and Shell Scenes", priority = 50)]
         public static void BuildPipelineAndShellScenes()
         {
             Directory.CreateDirectory(SettingsDir);
