@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_unit_metallic_pbr",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {},
+  "pbr": {
+    "albedoTintHex": "#CFD5DC",
+    "normalScale": 1.0,
+    "roughnessRemap": [0.28, 0.65],
+    "metallicRemap": [0.45, 0.75],
+    "aoStrength": 0.85
+  }
+}

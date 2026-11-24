@@ -1,0 +1,113 @@
+#ifndef CNC_PBR_COMMON_INCLUDED
+#define CNC_PBR_COMMON_INCLUDED
+
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+// Shared sampler states keep multi-layer terrain shaders well under the 16-sampler DX11/Vulkan limit.
+SAMPLER(sampler_CncLinearRepeat);
+SAMPLER(sampler_CncLinearClamp);
+
+// Global StyleDirector parameters (kept outside UnityPerMaterial to preserve 100% SRP Batcher compatibility).
+float4 _CncReadabilityParams;   // x: terrainSatMul, y: propSatMul, z: unitSatMul, w: houseColorSatMul
+float4 _CncReadabilityExtra;    // x: terrainLumaMin, y: terrainLumaMax, z: contactAoStrength, w: unitRimHighlight
+float4 _CncFogParams;           // x: fogStart, y: fogEnd, z: heightFalloff, w: enabled
+float4 _CncFogColor;            // rgb: fog color
+float4 _CncCloudShadowParams;   // x: invScale, y: strength, z: velX, w: velZ
+TEXTURE2D(_CncCloudShadowMap);
+
+inline half CncLuminance(half3 color)
+{
+    return dot(color, half3(0.2126h, 0.7152h, 0.0722h));
+}
+
+inline half3 CncAdjustSaturation(half3 color, half satMul)
+{
+    half luma = CncLuminance(color);
+    return max(half3(0.0h, 0.0h, 0.0h), lerp(half3(luma, luma, luma), color, satMul));
+}
+
+inline half3 CncClampLuminance(half3 color, half minLuma, half maxLuma)
+{
+    half luma = CncLuminance(color);
+    if (luma <= 1e-4h)
+    {
+        return half3(minLuma, minLuma, minLuma);
+    }
+    half target = clamp(luma, minLuma, maxLuma);
+    return color * (target / luma);
+}
+
+inline half CncSampleCloudShadow(float3 worldPos)
+{
+    half strength = (half)_CncCloudShadowParams.y;
+    if (strength <= 0.001h)
+    {
+        return 1.0h;
+    }
+
+    float2 uv = worldPos.xz * _CncCloudShadowParams.x + _Time.y * _CncCloudShadowParams.zw;
+    half cloud = SAMPLE_TEXTURE2D(_CncCloudShadowMap, sampler_CncLinearRepeat, uv).r;
+    return lerp(1.0h, cloud, strength);
+}
+
+inline half3 CncApplyHeightDistanceFog(half3 color, float3 worldPos)
+{
+    if (_CncFogParams.w <= 0.5)
+    {
+        return color;
+    }
+
+    float dist = distance(_WorldSpaceCameraPos.xyz, worldPos);
+    float distFactor = saturate((dist - _CncFogParams.x) / max(1.0, _CncFogParams.y - _CncFogParams.x));
+    float heightAtten = exp(-max(0.0, worldPos.y) * max(0.0, _CncFogParams.z));
+    half fogFactor = (half)saturate(distFactor * lerp(0.35, 1.0, heightAtten));
+    return lerp(color, (half3)_CncFogColor.rgb, fogFactor);
+}
+
+inline float2 CncRotateUV(float2 uv, half angleRad)
+{
+    half s, c;
+    sincos(angleRad, s, c);
+    return float2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+}
+
+inline half4 CncSampleAntiTiling(TEXTURE2D_PARAM(tex, samp), float2 uv, half rotRad, half blend)
+{
+    half4 baseSample = SAMPLE_TEXTURE2D(tex, samp, uv);
+    if (blend <= 0.001h)
+    {
+        return baseSample;
+    }
+
+    float2 rotUv = CncRotateUV(uv * 0.73 + float2(0.37, 0.61), rotRad);
+    half4 rotSample = SAMPLE_TEXTURE2D(tex, samp, rotUv);
+    return lerp(baseSample, rotSample, blend);
+}
+
+inline half4 CncHeightBlend4(half4 weights, half4 heights, half sharpness)
+{
+    half s = max(0.02h, sharpness);
+    half4 h = weights + heights * weights;
+    half maxH = max(max(h.r, h.g), max(h.b, h.a)) - s;
+    half4 blended = max(h - maxH, 0.0h);
+    half sum = blended.r + blended.g + blended.b + blended.a + 1e-4h;
+    return blended / sum;
+}
+
+inline InputData CncBuildInputData(float3 worldPos, half3 worldNormal, float4 shadowCoord)
+{
+    InputData inputData = (InputData)0;
+    inputData.positionWS = worldPos;
+    inputData.normalWS = NormalizeNormalPerPixel(worldNormal);
+    inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(worldPos);
+    inputData.shadowCoord = shadowCoord;
+    inputData.fogCoord = 0;
+    inputData.vertexLighting = half3(0.0h, 0.0h, 0.0h);
+    inputData.bakedGI = SampleSH(inputData.normalWS);
+    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(TransformWorldToHClip(worldPos));
+    inputData.shadowMask = half4(1.0h, 1.0h, 1.0h, 1.0h);
+    return inputData;
+}
+
+#endif

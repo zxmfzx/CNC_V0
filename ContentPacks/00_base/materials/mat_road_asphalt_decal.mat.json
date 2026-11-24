@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_road_asphalt_decal",
+  "shaderProfile": "Decal",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": { "uri": "pack://textures/terrain/road_alb.png", "srgb": true },
+    "normal": { "uri": "pack://textures/terrain/road_nrm.png", "srgb": false },
+    "orm":    { "uri": "pack://textures/terrain/road_orm.png", "srgb": false }
+  },
+  "pbr": {
+    "albedoTintHex": "#D9DDE0",
+    "normalScale": 1.1,
+    "roughnessRemap": [0.55, 0.88],
+    "metallicRemap": [0.0, 0.0],
+    "aoStrength": 0.85
+  },
+  "surfaceInteraction": {
+    "surfaceTag": "Road"
+  }
+}

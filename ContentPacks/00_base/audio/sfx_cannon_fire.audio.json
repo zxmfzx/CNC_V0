@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "sfx_cannon_fire",
+  "bus": "SFX_Weapon",
+  "clips": [],
+  "volumeRange": [0.85, 1.0],
+  "pitchRange": [0.94, 1.06],
+  "minDistanceMeters": 15.0,
+  "maxDistanceMeters": 140.0,
+  "maxConcurrent": 6
+}

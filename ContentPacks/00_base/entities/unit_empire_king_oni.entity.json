@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_king_oni",
+  "extends": "unit_allied_guardian_tank",
+  "displayName": "King Oni",
+  "factionId": "faction_empire",
+  "modelId": "model_empire_king_oni",
+  "cost": 2000,
+  "maxHp": 1200.0,
+  "armorType": "HeavyArmor",
+  "locomotor": { "maxSpeed": 7.2, "crushLevel": 3 },
+  "aiCard": {
+    "role": "HeavyAssault",
+    "counters": ["HeavyArmor", "Structure", "Infantry"],
+    "weakTo": ["Aircraft"],
+    "aiUsageHint": "Tier-3 Empire heavy mech; spearhead breakthroughs with air cover."
+  }
+}

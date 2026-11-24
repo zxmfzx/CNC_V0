@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "decal_asphalt_road",
+  "kind": "SplineRoadDecal",
+  "materialId": "mat_road_asphalt_decal",
+  "defaultWidthMeters": 8.0,
+  "edgeFeatherMeters": 1.2,
+  "normalBlendStrength": 0.85,
+  "sortPriority": 10
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_cliff_granite",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": { "uri": "pack://textures/terrain/cliff_alb.png", "srgb": true },
+    "normal": { "uri": "pack://textures/terrain/cliff_nrm.png", "srgb": false },
+    "orm":    { "uri": "pack://textures/terrain/cliff_orm.png", "srgb": false },
+    "height": { "uri": "pack://textures/terrain/cliff_hgt.png", "srgb": false }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.25,
+    "roughnessRemap": [0.55, 0.95],
+    "metallicRemap": [0.0, 0.0],
+    "aoStrength": 0.92,
+    "wetnessSmoothness": 0.72
+  },
+  "mapping": {
+    "tileMeters": 10.0,
+    "antiTilingRotateDeg": 0.0,
+    "antiTilingBlend": 0.0,
+    "heightBlendSharpness": 0.25
+  },
+  "surfaceInteraction": {
+    "surfaceTag": "Default"
+  }
+}

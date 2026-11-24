@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "global_rules",
+  "simTickHz": 20,
+  "damageArmorMatrix": {
+    "SmallArms": {
+      "Infantry": 1.0,
+      "LightArmor": 0.45,
+      "MediumArmor": 0.15,
+      "HeavyArmor": 0.08,
+      "Structure": 0.2,
+      "Aircraft": 0.65
+    },
+    "ArmorPiercing": {
+      "Infantry": 0.25,
+      "LightArmor": 0.9,
+      "MediumArmor": 1.15,
+      "HeavyArmor": 1.25,
+      "Structure": 0.85,
+      "Aircraft": 0.4
+    },
+    "HighExplosive": {
+      "Infantry": 1.25,
+      "LightArmor": 0.85,
+      "MediumArmor": 0.75,
+      "HeavyArmor": 0.65,
+      "Structure": 1.2,
+      "Aircraft": 0.5
+    },
+    "Radiation": {
+      "Infantry": 1.0,
+      "LightArmor": 0.15,
+      "MediumArmor": 0.0,
+      "HeavyArmor": 0.0,
+      "Structure": 0.0,
+      "Aircraft": 0.0
+    }
+  },
+  "surfaceRules": [
+    {
+      "surfaceTag": "Default",
+      "speedMulByDomain": { "Land": 1.0, "Amphibious": 1.0 },
+      "hazardDps": 0.0,
+      "coverDamageMul": 1.0,
+      "concealInfantry": false
+    },
+    {
+      "surfaceTag": "Road",
+      "speedMulByDomain": { "Land": 1.2, "Amphibious": 1.15 },
+      "hazardDps": 0.0,
+      "coverDamageMul": 1.0,
+      "concealInfantry": false
+    },
+    {
+      "surfaceTag": "Snow",
+      "speedMulByDomain": { "Land": 0.92, "Amphibious": 0.96 },
+      "hazardDps": 0.0,
+      "coverDamageMul": 1.0,
+      "concealInfantry": false
+    },
+    {
+      "surfaceTag": "Mud",
+      "speedMulByDomain": { "Land": 0.75, "Amphibious": 0.95 },
+      "hazardDps": 0.0,
+      "coverDamageMul": 1.0,
+      "concealInfantry": false
+    },
+    {
+      "surfaceTag": "ForestCover",
+      "speedMulByDomain": { "Land": 0.85, "Amphibious": 0.85 },
+      "hazardDps": 0.0,
+      "coverDamageMul": 0.65,
+      "concealInfantry": true
+    },
+    {
+      "surfaceTag": "RadiationZone",
+      "speedMulByDomain": { "Land": 0.9, "Amphibious": 0.95 },
+      "hazardDps": 15.0,
+      "hazardDamageType": "Radiation",
+      "coverDamageMul": 1.0,
+      "concealInfantry": false
+    }
+  ],
+  "elevationRules": {
+    "highGroundRangeBonusMeters": 2.5,
+    "highGroundDamageMul": 1.05,
+    "lowToHighDamageMul": 0.9,
+    "elevationThresholdMeters": 3.0
+  },
+  "cameraControls": {
+    "minHeightMeters": 18.0,
+    "maxHeightMeters": 110.0,
+    "minPitchDeg": 36.0,
+    "maxPitchDeg": 64.0,
+    "panSpeedMetersPerSec": 55.0,
+    "zoomSpeed": 18.0
+  }
+}

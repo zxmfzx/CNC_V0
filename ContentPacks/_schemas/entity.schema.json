@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CNC EntitySpec",
+  "type": "object",
+  "required": ["schemaVersion", "id"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "id": { "type": "string" },
+    "extends": { "type": ["string", "null"] },
+    "displayName": { "type": "string" },
+    "factionId": { "type": "string" },
+    "category": { "enum": ["Infantry", "Vehicle", "Aircraft", "Ship", "Structure"] },
+    "modelId": { "type": "string" },
+    "cost": { "type": "integer" },
+    "maxHp": { "type": "number" },
+    "armorType": { "type": "string" },
+    "locomotor": { "type": "object" },
+    "weaponIds": { "type": "array", "items": { "type": "string" } },
+    "spawnOnDeath": { "type": "array" },
+    "aiCard": { "type": "object" }
+  }
+}

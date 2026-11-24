@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "fx_cannon_explosion",
+  "kind": "ParticleBurst",
+  "durationSec": 0.9,
+  "burstCount": 24,
+  "startSizeRange": [0.6, 2.2],
+  "colorStartHex": "#FFAE42",
+  "colorEndHex": "#332E2B",
+  "temporarySurfaceTag": null
+}

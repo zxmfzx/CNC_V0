@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_gravel_coast",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": { "uri": "pack://textures/terrain/sand_alb.png", "srgb": true },
+    "normal": { "uri": "pack://textures/terrain/sand_nrm.png", "srgb": false },
+    "orm":    { "uri": "pack://textures/terrain/sand_orm.png", "srgb": false },
+    "height": { "uri": "pack://textures/terrain/sand_hgt.png", "srgb": false }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.0,
+    "roughnessRemap": [0.50, 0.94],
+    "metallicRemap": [0.0, 0.0],
+    "aoStrength": 0.85,
+    "wetnessSmoothness": 0.84
+  },
+  "mapping": {
+    "tileMeters": 11.0,
+    "antiTilingRotateDeg": 37.0,
+    "antiTilingBlend": 0.40,
+    "heightBlendSharpness": 0.20
+  },
+  "surfaceInteraction": {
+    "surfaceTag": "Default"
+  }
+}

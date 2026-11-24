@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "faction_empire",
+  "displayName": "Empire of the Rising Sun",
+  "startingEntityId": "unit_empire_king_oni",
+  "defaultColorSlot": 3
+}

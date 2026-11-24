@@ -1,0 +1,19 @@
+{
+  "name": "Cnc.Simulation",
+  "rootNamespace": "Cnc.Simulation",
+  "references": [
+    "Cnc.Core",
+    "Cnc.MapData"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Newtonsoft.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

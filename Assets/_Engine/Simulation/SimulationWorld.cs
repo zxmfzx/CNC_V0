@@ -1,0 +1,904 @@
+using System;
+using System.Collections.Generic;
+using Cnc.Core;
+using Cnc.MapData;
+
+namespace Cnc.Simulation
+{
+    /// <summary>
+    /// Authoritative 20Hz RTS simulation kernel (zero UnityEngine / Rendering coupling).
+    /// Runs deterministic movement, terrain hazards &amp; cover, weapons &amp; unified ballistic projectiles
+    /// (including spawnOnDeath falling aircraft wrecks with friendly fire), economy/production,
+    /// symmetric IPlayerSeat validation, and per-seat Fog-of-War updates.
+    /// </summary>
+    public sealed class SimulationWorld
+    {
+        public const float DefaultFixedDeltaSec = 0.05f;
+        private const float GravityMetersPerSecSq = 9.81f;
+
+        private readonly ContentDatabase _db;
+        private readonly LoadedMapPackage _map;
+        private readonly CombatRuleLookup _rules;
+        private readonly Dictionary<int, SeatRuntime> _seats = new Dictionary<int, SeatRuntime>();
+        private readonly List<SimEntity> _entities = new List<SimEntity>(256);
+        private readonly Dictionary<int, SimEntity> _entityById = new Dictionary<int, SimEntity>(256);
+        private readonly List<SimProjectile> _projectiles = new List<SimProjectile>(128);
+        private readonly List<DynamicSurfaceZone> _dynamicSurfaces = new List<DynamicSurfaceZone>(16);
+        private readonly List<SimEvent> _tickEvents = new List<SimEvent>(64);
+
+        private int _nextEntityId = 1;
+        private int _nextProjectileId = 1;
+        private float _hazardAccumulator;
+
+        public ContentDatabase Database => _db;
+        public LoadedMapPackage Map => _map;
+        public CombatRuleLookup Rules => _rules;
+        public long WorldTick { get; private set; }
+        public float MatchTimeSec { get; private set; }
+        public IReadOnlyList<SimEntity> Entities => _entities;
+        public IReadOnlyList<SimProjectile> Projectiles => _projectiles;
+        public IReadOnlyList<SimEvent> LastTickEvents => _tickEvents;
+
+        public SimulationWorld(ContentDatabase db, LoadedMapPackage map)
+        {
+            _db = db ?? throw new ArgumentNullException(nameof(db));
+            _map = map ?? throw new ArgumentNullException(nameof(map));
+            _rules = new CombatRuleLookup(_db.GlobalRules);
+        }
+
+        public IPlayerSeat RegisterSeat(int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds = 5000)
+        {
+            var seat = new SeatRuntime(this, seatId, factionId, houseColorSlot, isHuman, startingFunds,
+                _map.Terrain.GridWidth, _map.Terrain.GridHeight);
+            _seats[seatId] = seat;
+            return seat;
+        }
+
+        public bool TryGetSeat(int seatId, out IPlayerSeat seat)
+        {
+            if (_seats.TryGetValue(seatId, out var runtime))
+            {
+                seat = runtime;
+                return true;
+            }
+            seat = null;
+            return false;
+        }
+
+        public SimEntity SpawnEntity(string defId, int ownerSeatId, Float3 position, float yawDeg = 0f, bool snapToGround = true)
+        {
+            if (!_db.Entities.TryGetHandle(defId, out var handle))
+            {
+                return null;
+            }
+
+            var spec = _db.Entities[handle];
+            Float3 finalPos = position;
+            if (snapToGround && !string.Equals(spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
+            {
+                float groundY = _map.Terrain.SampleHeight(position.X, position.Z);
+                float waterY = _map.Terrain.SampleWaterLevel(position.X, position.Z);
+                float baseY = string.Equals(spec.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase) && !float.IsNegativeInfinity(waterY)
+                    ? Math.Max(groundY, waterY)
+                    : groundY;
+                finalPos = new Float3(position.X, baseY, position.Z);
+            }
+
+            var entity = new SimEntity(_nextEntityId++, handle, spec, ownerSeatId, finalPos, yawDeg);
+            _entities.Add(entity);
+            _entityById[entity.EntityId] = entity;
+
+            if (_seats.TryGetValue(ownerSeatId, out var seat))
+            {
+                seat.RecalculatePower(_entities);
+            }
+
+            _tickEvents.Add(new SimEvent(SimEventKind.EntitySpawned, WorldTick, ownerSeatId, entity.EntityId, -1, defId, finalPos));
+            RefreshAllSeatFog();
+            return entity;
+        }
+
+        public void AddDynamicSurfaceZone(string surfaceTag, Float2 centerXZ, float radiusMeters, float durationSec)
+        {
+            if (string.IsNullOrWhiteSpace(surfaceTag) || radiusMeters <= 0f || durationSec <= 0f) return;
+            _dynamicSurfaces.Add(new DynamicSurfaceZone(surfaceTag, centerXZ, radiusMeters, durationSec));
+        }
+
+        public void Step(float fixedDt = DefaultFixedDeltaSec)
+        {
+            _tickEvents.Clear();
+            WorldTick++;
+            MatchTimeSec += fixedDt;
+
+            TickDynamicSurfaces(fixedDt);
+            TickProductionQueues(fixedDt);
+            TickEntityMovement(fixedDt);
+            TickTerrainHazards(fixedDt);
+            TickWeapons(fixedDt);
+            TickProjectiles(fixedDt);
+            CleanupDeadEntities();
+            RefreshAllSeatFog();
+        }
+
+        internal SeatObservationSnapshot CaptureObservationForSeat(SeatRuntime seat)
+        {
+            var authoritative = new List<SimEntitySnapshot>(_entities.Count);
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                if (_entities[i].IsAlive)
+                {
+                    authoritative.Add(_entities[i].ToSnapshot(MatchTimeSec));
+                }
+            }
+
+            var filtered = FogOfWarFilter.FilterEntitiesForSeat(seat.Fog, _map.Terrain, authoritative, MatchTimeSec);
+            return new SeatObservationSnapshot
+            {
+                SeatId = seat.SeatId,
+                WorldTick = WorldTick,
+                MatchTimeSec = MatchTimeSec,
+                Economy = seat.BuildEconomyState(_entities),
+                VisibleEntities = filtered
+            };
+        }
+
+        internal CommandAck ValidateCommandForSeat(SeatRuntime seat, SeatCommand cmd)
+        {
+            if (cmd == null)
+            {
+                return MakeAck(string.Empty, seat.SeatId, CommandResultCode.InvalidTarget, "Command is null.");
+            }
+
+            if (cmd.SeatId != seat.SeatId)
+            {
+                return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.UnauthorizedSeat, "SeatId mismatch.");
+            }
+
+            switch (cmd.Kind)
+            {
+                case SeatCommandKind.ProduceEntity:
+                case SeatCommandKind.PlaceStructure:
+                    if (!_db.Entities.TryGetById(cmd.DefId, out var def))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
+                    }
+                    if (seat.Funds < def.Cost)
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds, $"Need {def.Cost}, have {seat.Funds}.");
+                    }
+                    if (!HasPrerequisites(seat.SeatId, def.Prerequisites))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked, $"Missing prerequisite for '{def.Id}'.");
+                    }
+                    if (cmd.Kind == SeatCommandKind.PlaceStructure)
+                    {
+                        Float3 placePos = cmd.TargetPosition;
+                        if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
+                        {
+                            int fw = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[0] : 2;
+                            int fh = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[1] : 2;
+                            bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                            if (!TacticalReflexExecutor.TrySolveSemanticPlacement(_map.Terrain, _map.Nav, _map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out placePos))
+                            {
+                                return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, $"No legal placement in zone '{cmd.SemanticZoneId}'.");
+                            }
+                        }
+                        else
+                        {
+                            var cell = _map.Terrain.WorldToCell(placePos.X, placePos.Z);
+                            int fw = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[0] : 2;
+                            int fh = def.BuildingGridSize != null && def.BuildingGridSize.Length >= 2 ? def.BuildingGridSize[1] : 2;
+                            bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                            if (!_map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
+                            {
+                                return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint, "Target footprint is blocked or unbuildable.");
+                            }
+                        }
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.Move:
+                case SeatCommandKind.AttackMove:
+                case SeatCommandKind.AttackTarget:
+                case SeatCommandKind.Stop:
+                case SeatCommandKind.SetReflexStance:
+                    if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No entities selected.");
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                default:
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+            }
+        }
+
+        internal CommandAck ExecuteCommandForSeat(SeatRuntime seat, SeatCommand cmd)
+        {
+            var ack = ValidateCommandForSeat(seat, cmd);
+            if (ack.Code != CommandResultCode.Ok)
+            {
+                return ack;
+            }
+
+            switch (cmd.Kind)
+            {
+                case SeatCommandKind.Move:
+                case SeatCommandKind.AttackMove:
+                    Float3 dest = ResolveDestination(cmd);
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId || ent.IsStructure)
+                            continue;
+
+                        var path = GridPathfinder.FindPath(_map.Terrain, _map.Nav, ent.Position, dest, ent.Spec.Locomotor?.Domain ?? "Land");
+                        ent.Waypoints.Clear();
+                        if (path.Count > 0) ent.Waypoints.AddRange(path);
+                        else ent.Waypoints.Add(dest);
+                        ent.WaypointIndex = 0;
+                        ent.TargetEntityId = -1;
+                        ent.AttackMoveActive = cmd.Kind == SeatCommandKind.AttackMove;
+                        ent.AttackMoveDestination = dest;
+                    }
+                    break;
+
+                case SeatCommandKind.AttackTarget:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
+                            continue;
+                        ent.TargetEntityId = cmd.TargetEntityId;
+                        ent.AttackMoveActive = false;
+                    }
+                    break;
+
+                case SeatCommandKind.Stop:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_entityById.TryGetValue(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
+                            continue;
+                        ent.Waypoints.Clear();
+                        ent.TargetEntityId = -1;
+                        ent.AttackMoveActive = false;
+                    }
+                    break;
+
+                case SeatCommandKind.ProduceEntity:
+                    if (_db.Entities.TryGetById(cmd.DefId, out var prodDef))
+                    {
+                        seat.Funds -= prodDef.Cost;
+                        SimEntity factory = FindProducerForSeat(seat.SeatId);
+                        if (factory != null)
+                        {
+                            factory.ProductionQueue.Enqueue(new ProductionQueueItem(prodDef.Id, prodDef.BuildTimeSec));
+                        }
+                        else
+                        {
+                            // Fallback immediate spawn near seat's first anchor/unit if no factory structure exists yet.
+                            Float3 spawnPos = FindSeatAnchorPosition(seat.SeatId);
+                            SpawnEntity(prodDef.Id, seat.SeatId, spawnPos);
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.PlaceStructure:
+                    if (_db.Entities.TryGetById(cmd.DefId, out var structDef))
+                    {
+                        Float3 pos = cmd.TargetPosition;
+                        if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
+                        {
+                            int fw = structDef.BuildingGridSize != null && structDef.BuildingGridSize.Length >= 2 ? structDef.BuildingGridSize[0] : 2;
+                            int fh = structDef.BuildingGridSize != null && structDef.BuildingGridSize.Length >= 2 ? structDef.BuildingGridSize[1] : 2;
+                            bool onWater = string.Equals(structDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                            TacticalReflexExecutor.TrySolveSemanticPlacement(_map.Terrain, _map.Nav, _map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out pos);
+                        }
+                        seat.Funds -= structDef.Cost;
+                        SpawnEntity(structDef.Id, seat.SeatId, pos);
+                    }
+                    break;
+
+                case SeatCommandKind.SetReflexStance:
+                    if (Enum.TryParse<TacticalReflexStance>(cmd.StanceTag, ignoreCase: true, out var stance))
+                    {
+                        for (int i = 0; i < cmd.EntityIds.Count; i++)
+                        {
+                            if (_entityById.TryGetValue(cmd.EntityIds[i], out var ent) && ent.OwnerSeatId == seat.SeatId)
+                            {
+                                ent.ReflexStance = stance;
+                            }
+                        }
+                    }
+                    break;
+            }
+
+            return ack;
+        }
+
+        private void TickDynamicSurfaces(float dt)
+        {
+            for (int i = _dynamicSurfaces.Count - 1; i >= 0; i--)
+            {
+                _dynamicSurfaces[i].RemainingSec -= dt;
+                if (_dynamicSurfaces[i].RemainingSec <= 0f)
+                {
+                    _dynamicSurfaces.RemoveAt(i);
+                }
+            }
+        }
+
+        private void TickProductionQueues(float dt)
+        {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var factory = _entities[i];
+                if (!factory.IsAlive || factory.ProductionQueue.Count == 0) continue;
+
+                float speedMul = _seats.TryGetValue(factory.OwnerSeatId, out var seat) && seat.IsLowPower ? 0.5f : 1.0f;
+                var current = factory.ProductionQueue.Peek();
+                current.RemainingSec -= dt * speedMul;
+                if (current.RemainingSec <= 0f)
+                {
+                    factory.ProductionQueue.Dequeue();
+                    Float3 rallyPos = new Float3(factory.Position.X + 6f, factory.Position.Y, factory.Position.Z + 6f);
+                    SpawnEntity(current.DefId, factory.OwnerSeatId, rallyPos);
+                }
+            }
+        }
+
+        private void TickEntityMovement(float dt)
+        {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var ent = _entities[i];
+                ent.PrevPosition = ent.Position;
+                ent.PrevYawDeg = ent.YawDeg;
+
+                if (!ent.IsAlive)
+                {
+                    // Preserve velocity at moment of death so spawnOnDeath wrecks inherit momentum.
+                    continue;
+                }
+
+                if (ent.IsStructure)
+                {
+                    ent.Velocity = Float3.Zero;
+                    continue;
+                }
+
+                if (ent.WaypointIndex >= ent.Waypoints.Count)
+                {
+                    ent.Velocity = Float3.Zero;
+                    continue;
+                }
+
+                Float3 wp = ent.Waypoints[ent.WaypointIndex];
+                float dx = wp.X - ent.Position.X;
+                float dz = wp.Z - ent.Position.Z;
+                float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+
+                if (dist <= 0.6f)
+                {
+                    ent.WaypointIndex++;
+                    if (ent.WaypointIndex >= ent.Waypoints.Count)
+                    {
+                        ent.Waypoints.Clear();
+                        ent.WaypointIndex = 0;
+                        ent.AttackMoveActive = false;
+                        ent.Velocity = Float3.Zero;
+                    }
+                    continue;
+                }
+
+                string domain = ent.Spec.Locomotor?.Domain ?? "Land";
+                string surfTag = ResolveSurfaceTagAt(ent.Position);
+                var surfRule = _rules.GetSurfaceRule(surfTag);
+                float surfMul = 1f;
+                if (surfRule.SpeedMulByDomain != null && surfRule.SpeedMulByDomain.TryGetValue(domain, out float m))
+                {
+                    surfMul = m;
+                }
+
+                float speed = Math.Max(0.5f, (ent.Spec.Locomotor?.MaxSpeed ?? 6f) * surfMul);
+                float step = Math.Min(dist, speed * dt);
+                float dirX = dx / dist;
+                float dirZ = dz / dist;
+
+                float nx = ent.Position.X + dirX * step;
+                float nz = ent.Position.Z + dirZ * step;
+                float ny = string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase)
+                    ? ent.Position.Y
+                    : _map.Terrain.SampleHeight(nx, nz);
+
+                ent.Velocity = new Float3(dirX * speed, 0f, dirZ * speed);
+                ent.Position = new Float3(nx, ny, nz);
+                ent.YawDeg = (float)(Math.Atan2(dirX, dirZ) * (180.0 / Math.PI));
+            }
+        }
+
+        private void TickTerrainHazards(float dt)
+        {
+            _hazardAccumulator += dt;
+            if (_hazardAccumulator < 0.5f) return;
+            float hazardStep = _hazardAccumulator;
+            _hazardAccumulator = 0f;
+
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var ent = _entities[i];
+                if (!ent.IsAlive) continue;
+                if (string.Equals(ent.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string surfaceTag = ResolveSurfaceTagAt(ent.Position);
+                float dmg = _rules.ComputeTerrainHazardDamage(surfaceTag, ent.Spec.ArmorType, hazardStep);
+                if (dmg > 0f)
+                {
+                    ent.Hp -= dmg;
+                    ent.LastDamagedSec = MatchTimeSec;
+                }
+            }
+        }
+
+        private void TickWeapons(float dt)
+        {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var attacker = _entities[i];
+                if (!attacker.IsAlive || attacker.WeaponCooldowns.Length == 0) continue;
+
+                for (int w = 0; w < attacker.WeaponCooldowns.Length; w++)
+                {
+                    if (attacker.WeaponCooldowns[w] > 0f)
+                    {
+                        attacker.WeaponCooldowns[w] = Math.Max(0f, attacker.WeaponCooldowns[w] - dt);
+                    }
+                }
+
+                if (!_db.Weapons.TryGetById(attacker.Spec.WeaponIds[0], out var wpn)) continue;
+                if (attacker.WeaponCooldowns[0] > 0f) continue;
+
+                bool isMoving = attacker.Velocity.LengthSquared > 0.04f;
+                if (isMoving && !wpn.CanFireWhileMoving) continue;
+
+                SimEntity target = ResolveTarget(attacker, wpn);
+                if (target == null) continue;
+
+                attacker.WeaponCooldowns[0] = Math.Max(0.1f, wpn.ReloadSec);
+                FireWeapon(attacker, target, wpn);
+            }
+        }
+
+        private SimEntity ResolveTarget(SimEntity attacker, WeaponSpec wpn)
+        {
+            float maxRange = wpn.MaxRangeMeters;
+            if (attacker.TargetEntityId > 0 && _entityById.TryGetValue(attacker.TargetEntityId, out var explicitTarget) && explicitTarget.IsAlive)
+            {
+                float d = DistanceXZ(attacker.Position, explicitTarget.Position);
+                if (d <= maxRange && CanWeaponTargetDomain(wpn, explicitTarget.Spec.Locomotor?.Domain))
+                {
+                    return explicitTarget;
+                }
+                return null;
+            }
+
+            // Auto-acquire nearest hostile in range.
+            SimEntity best = null;
+            float bestDist = maxRange;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var cand = _entities[i];
+                if (!cand.IsAlive || cand.OwnerSeatId == attacker.OwnerSeatId || cand.OwnerSeatId == 0) continue;
+                if (!CanWeaponTargetDomain(wpn, cand.Spec.Locomotor?.Domain)) continue;
+                float d = DistanceXZ(attacker.Position, cand.Position);
+                if (d <= bestDist && d >= wpn.MinRangeMeters)
+                {
+                    bestDist = d;
+                    best = cand;
+                }
+            }
+            return best;
+        }
+
+        private void FireWeapon(SimEntity attacker, SimEntity target, WeaponSpec wpn)
+        {
+            Float3 muzzle = new Float3(attacker.Position.X, attacker.Position.Y + 1.6f, attacker.Position.Z);
+            Float3 aimPoint = new Float3(target.Position.X, target.Position.Y + 1.0f, target.Position.Z);
+
+            _tickEvents.Add(new SimEvent(SimEventKind.WeaponFired, WorldTick, attacker.OwnerSeatId,
+                attacker.EntityId, target.EntityId, wpn.Id, muzzle, aimPoint));
+
+            if (string.Equals(wpn.DeliveryType, "Instant", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(wpn.DeliveryType, "Beam", StringComparison.OrdinalIgnoreCase) ||
+                wpn.ProjectileSpeed <= 0.1f)
+            {
+                ApplyWeaponImpact(attacker.OwnerSeatId, attacker.EntityId, wpn, aimPoint, (aimPoint - muzzle).Normalized(), target);
+                return;
+            }
+
+            float dist = Math.Max(0.5f, (aimPoint - muzzle).Length);
+            float flightTime = dist / wpn.ProjectileSpeed;
+            float g = GravityMetersPerSecSq * Math.Max(0f, wpn.GravityMul);
+            float vx = (aimPoint.X - muzzle.X) / flightTime;
+            float vz = (aimPoint.Z - muzzle.Z) / flightTime;
+            float vy = (aimPoint.Y - muzzle.Y + 0.5f * g * flightTime * flightTime) / flightTime;
+
+            var proj = new SimProjectile(
+                _nextProjectileId++,
+                attacker.OwnerSeatId,
+                attacker.EntityId,
+                wpn,
+                visualModelId: string.Empty,
+                startPos: muzzle,
+                initialVelocity: new Float3(vx, vy, vz),
+                targetEntityId: target.EntityId);
+            _projectiles.Add(proj);
+        }
+
+        private void TickProjectiles(float dt)
+        {
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                var p = _projectiles[i];
+                if (!p.IsActive)
+                {
+                    _projectiles.RemoveAt(i);
+                    continue;
+                }
+
+                p.PrevPosition = p.Position;
+                p.AgeSec += dt;
+
+                float g = GravityMetersPerSecSq * Math.Max(0f, p.Weapon.GravityMul);
+                p.Velocity = new Float3(p.Velocity.X, p.Velocity.Y - g * dt, p.Velocity.Z);
+                p.Position = new Float3(
+                    p.Position.X + p.Velocity.X * dt,
+                    p.Position.Y + p.Velocity.Y * dt,
+                    p.Position.Z + p.Velocity.Z * dt);
+
+                bool hit = false;
+                SimEntity directTarget = null;
+
+                if (p.TargetEntityId > 0 && _entityById.TryGetValue(p.TargetEntityId, out var tgt) && tgt.IsAlive)
+                {
+                    float hitR = Math.Max(1.5f, tgt.Spec.FootprintRadiusMeters + 0.5f);
+                    if ((p.Position - new Float3(tgt.Position.X, tgt.Position.Y + 1.0f, tgt.Position.Z)).Length <= hitR)
+                    {
+                        hit = true;
+                        directTarget = tgt;
+                    }
+                }
+
+                float groundY = _map.Terrain.SampleHeight(p.Position.X, p.Position.Z);
+                float waterY = _map.Terrain.SampleWaterLevel(p.Position.X, p.Position.Z);
+                float impactSurfaceY = float.IsNegativeInfinity(waterY) ? groundY : Math.Max(groundY, waterY);
+
+                if (!hit && (p.Position.Y <= impactSurfaceY || p.AgeSec >= p.MaxLifetimeSec))
+                {
+                    p.Position = new Float3(p.Position.X, impactSurfaceY, p.Position.Z);
+                    hit = true;
+                }
+
+                if (hit)
+                {
+                    p.IsActive = false;
+                    ApplyWeaponImpact(p.OwnerSeatId, p.SourceEntityId, p.Weapon, p.Position, p.Velocity.Normalized(), directTarget);
+                    _projectiles.RemoveAt(i);
+                }
+            }
+        }
+
+        private void ApplyWeaponImpact(
+            int ownerSeatId,
+            int sourceEntityId,
+            WeaponSpec wpn,
+            Float3 impactPos,
+            Float3 hitDir,
+            SimEntity directTarget)
+        {
+            _tickEvents.Add(new SimEvent(SimEventKind.ProjectileImpacted, WorldTick, ownerSeatId,
+                sourceEntityId, directTarget?.EntityId ?? -1, wpn.ImpactFxId ?? wpn.Id, impactPos));
+
+            float attackerHeight = _entityById.TryGetValue(sourceEntityId, out var src) ? src.Position.Y : impactPos.Y;
+
+            if (wpn.SplashRadiusMeters > 0.05f)
+            {
+                float r = wpn.SplashRadiusMeters;
+                for (int i = 0; i < _entities.Count; i++)
+                {
+                    var victim = _entities[i];
+                    if (!victim.IsAlive) continue;
+                    bool isFriendly = victim.OwnerSeatId == ownerSeatId;
+                    if (isFriendly && wpn.FriendlyFireMul <= 0f) continue;
+
+                    float dist = DistanceXZ(impactPos, victim.Position);
+                    if (dist > r + victim.Spec.FootprintRadiusMeters) continue;
+
+                    float falloff = Math.Max(0.25f, 1f - dist / Math.Max(0.5f, r + victim.Spec.FootprintRadiusMeters));
+                    float ffMul = isFriendly ? wpn.FriendlyFireMul : 1f;
+                    ApplyDamageToEntity(victim, wpn, attackerHeight, hitDir, falloff * ffMul);
+                }
+            }
+            else if (directTarget != null && directTarget.IsAlive)
+            {
+                bool isFriendly = directTarget.OwnerSeatId == ownerSeatId;
+                if (!isFriendly || wpn.FriendlyFireMul > 0f)
+                {
+                    ApplyDamageToEntity(directTarget, wpn, attackerHeight, hitDir, isFriendly ? wpn.FriendlyFireMul : 1f);
+                }
+            }
+        }
+
+        private void ApplyDamageToEntity(SimEntity victim, WeaponSpec wpn, float attackerHeight, Float3 hitDir, float extraMul)
+        {
+            float armorMul = _rules.GetDamageMultiplier(wpn.DamageType, victim.Spec.ArmorType);
+            float elevMul = _rules.GetElevationDamageMultiplier(attackerHeight, victim.Position.Y);
+
+            float rad = victim.YawDeg * (float)(Math.PI / 180.0);
+            var victimFwd = new Float3((float)Math.Sin(rad), 0f, (float)Math.Cos(rad));
+            float dirMul = CombatRuleLookup.GetDirectionalArmorMultiplier(victimFwd, hitDir, victim.Spec.DirectionalArmor);
+
+            var surfaceRule = _rules.GetSurfaceRule(ResolveSurfaceTagAt(victim.Position));
+            float coverMul = string.Equals(victim.Spec.Category, "Infantry", StringComparison.OrdinalIgnoreCase)
+                ? surfaceRule.CoverDamageMul
+                : 1f;
+
+            float finalDamage = wpn.Damage * armorMul * elevMul * dirMul * coverMul * extraMul;
+            if (finalDamage <= 0f) return;
+
+            victim.Hp -= finalDamage;
+            victim.LastDamagedSec = MatchTimeSec;
+
+            if (victim.IsStructure)
+            {
+                _tickEvents.Add(new SimEvent(SimEventKind.UrgentAlert, WorldTick, victim.OwnerSeatId,
+                    victim.EntityId, -1, "BASE_UNDER_ATTACK", victim.Position));
+            }
+        }
+
+        private void CleanupDeadEntities()
+        {
+            for (int i = _entities.Count - 1; i >= 0; i--)
+            {
+                var ent = _entities[i];
+                if (ent.IsAlive) continue;
+
+                _tickEvents.Add(new SimEvent(SimEventKind.EntityDestroyed, WorldTick, ent.OwnerSeatId,
+                    ent.EntityId, -1, ent.Spec.Id, ent.Position));
+
+                // Unified spawnOnDeath: falling aircraft wrecks (gravity ballistic projectile with friendlyFireMul),
+                // reactor meltdowns (instant death weapon), or survivor infantry all share one orthogonal path!
+                if (ent.Spec.SpawnOnDeath != null)
+                {
+                    for (int s = 0; s < ent.Spec.SpawnOnDeath.Count; s++)
+                    {
+                        var spawn = ent.Spec.SpawnOnDeath[s];
+                        if (!string.IsNullOrEmpty(spawn.WeaponId) && _db.Weapons.TryGetById(spawn.WeaponId, out var deathWpn))
+                        {
+                            float groundY = _map.Terrain.SampleHeight(ent.Position.X, ent.Position.Z);
+                            bool isAirborne = ent.Position.Y > groundY + 1.0f && deathWpn.GravityMul > 0.01f;
+                            if (isAirborne)
+                            {
+                                Float3 vel = spawn.InheritVelocity ? ent.Velocity : Float3.Zero;
+                                _projectiles.Add(new SimProjectile(
+                                    _nextProjectileId++,
+                                    ent.OwnerSeatId,
+                                    ent.EntityId,
+                                    deathWpn,
+                                    visualModelId: spawn.EntityOrProjectileId,
+                                    startPos: ent.Position,
+                                    initialVelocity: vel,
+                                    targetEntityId: -1));
+                            }
+                            else
+                            {
+                                ApplyWeaponImpact(ent.OwnerSeatId, ent.EntityId, deathWpn, ent.Position, Float3.Up, null);
+                            }
+                        }
+                        else if (!string.IsNullOrEmpty(spawn.EntityOrProjectileId) && _db.Entities.ContainsId(spawn.EntityOrProjectileId))
+                        {
+                            SpawnEntity(spawn.EntityOrProjectileId, ent.OwnerSeatId, ent.Position, ent.YawDeg);
+                        }
+                    }
+                }
+
+                _entityById.Remove(ent.EntityId);
+                _entities.RemoveAt(i);
+                if (_seats.TryGetValue(ent.OwnerSeatId, out var seat))
+                {
+                    seat.RecalculatePower(_entities);
+                }
+            }
+        }
+
+        private void RefreshAllSeatFog()
+        {
+            float cellSize = Math.Max(0.5f, _map.Spec.Bounds?.CellSizeMeters ?? 1f);
+            foreach (var seat in _seats.Values)
+            {
+                seat.Fog.BeginVisionRefresh();
+                for (int i = 0; i < _entities.Count; i++)
+                {
+                    var ent = _entities[i];
+                    if (!ent.IsAlive || ent.OwnerSeatId != seat.SeatId) continue;
+                    var cell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
+                    int radiusCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.VisionRadiusMeters / cellSize));
+                    seat.Fog.RevealCircleCells(cell.X, cell.Y, radiusCells);
+                }
+            }
+        }
+
+        private string ResolveSurfaceTagAt(Float3 pos)
+        {
+            for (int i = _dynamicSurfaces.Count - 1; i >= 0; i--)
+            {
+                var z = _dynamicSurfaces[i];
+                float dx = pos.X - z.CenterXZ.X;
+                float dz = pos.Z - z.CenterXZ.Y;
+                if (dx * dx + dz * dz <= z.RadiusMeters * z.RadiusMeters)
+                {
+                    return z.SurfaceTag;
+                }
+            }
+            return "Default";
+        }
+
+        private bool HasPrerequisites(int seatId, List<string> prereqs)
+        {
+            if (prereqs == null || prereqs.Count == 0) return true;
+            for (int p = 0; p < prereqs.Count; p++)
+            {
+                bool found = false;
+                for (int i = 0; i < _entities.Count; i++)
+                {
+                    var e = _entities[i];
+                    if (e.IsAlive && e.OwnerSeatId == seatId && string.Equals(e.Spec.Id, prereqs[p], StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
+            }
+            return true;
+        }
+
+        private Float3 ResolveDestination(SeatCommand cmd)
+        {
+            if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
+            {
+                var zone = _map.Topology.FindZoneById(cmd.SemanticZoneId);
+                if (zone?.CenterXZ != null && zone.CenterXZ.Length >= 2)
+                {
+                    float y = _map.Terrain.SampleHeight(zone.CenterXZ[0], zone.CenterXZ[1]);
+                    return new Float3(zone.CenterXZ[0], y, zone.CenterXZ[1]);
+                }
+            }
+            return cmd.TargetPosition;
+        }
+
+        private SimEntity FindProducerForSeat(int seatId)
+        {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                if (_entities[i].IsAlive && _entities[i].OwnerSeatId == seatId && _entities[i].IsStructure)
+                {
+                    return _entities[i];
+                }
+            }
+            return null;
+        }
+
+        private Float3 FindSeatAnchorPosition(int seatId)
+        {
+            var spawns = _map.Spec.GameplayAnchors?.SpawnPoints;
+            if (spawns != null)
+            {
+                for (int i = 0; i < spawns.Count; i++)
+                {
+                    if (spawns[i].SeatIndex == seatId && spawns[i].PositionXZ != null && spawns[i].PositionXZ.Length >= 2)
+                    {
+                        float x = spawns[i].PositionXZ[0];
+                        float z = spawns[i].PositionXZ[1];
+                        return new Float3(x, _map.Terrain.SampleHeight(x, z), z);
+                    }
+                }
+            }
+            return Float3.Zero;
+        }
+
+        private static bool CanWeaponTargetDomain(WeaponSpec wpn, string targetDomain)
+        {
+            if (wpn.TargetDomains == null || wpn.TargetDomains.Count == 0) return true;
+            string dom = string.IsNullOrEmpty(targetDomain) ? "Land" : targetDomain;
+            for (int i = 0; i < wpn.TargetDomains.Count; i++)
+            {
+                if (string.Equals(wpn.TargetDomains[i], dom, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static float DistanceXZ(Float3 a, Float3 b)
+        {
+            float dx = a.X - b.X;
+            float dz = a.Z - b.Z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        private CommandAck MakeAck(string cmdId, int seatId, CommandResultCode code, string msg)
+        {
+            return new CommandAck
+            {
+                CommandId = cmdId ?? string.Empty,
+                SeatId = seatId,
+                Code = code,
+                Message = msg,
+                WorldTick = WorldTick
+            };
+        }
+
+        internal sealed class SeatRuntime : IPlayerSeat
+        {
+            private readonly SimulationWorld _world;
+            public int SeatId { get; }
+            public string FactionId { get; }
+            public int HouseColorSlot { get; }
+            public bool IsHuman { get; }
+            public int Funds { get; set; }
+            public int PowerProduced { get; private set; }
+            public int PowerConsumed { get; private set; }
+            public bool IsLowPower => PowerConsumed > PowerProduced;
+            public SeatFogOfWar Fog { get; }
+
+            public SeatRuntime(SimulationWorld world, int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds, int gridW, int gridH)
+            {
+                _world = world;
+                SeatId = seatId;
+                FactionId = factionId ?? string.Empty;
+                HouseColorSlot = houseColorSlot;
+                IsHuman = isHuman;
+                Funds = startingFunds;
+                Fog = new SeatFogOfWar(seatId, gridW, gridH);
+            }
+
+            public void RecalculatePower(IReadOnlyList<SimEntity> entities)
+            {
+                int prod = 0;
+                int cons = 0;
+                for (int i = 0; i < entities.Count; i++)
+                {
+                    var e = entities[i];
+                    if (!e.IsAlive || e.OwnerSeatId != SeatId) continue;
+                    if (e.Spec.PowerDelta > 0) prod += e.Spec.PowerDelta;
+                    else if (e.Spec.PowerDelta < 0) cons += -e.Spec.PowerDelta;
+                }
+                PowerProduced = prod;
+                PowerConsumed = cons;
+            }
+
+            public SeatEconomyState BuildEconomyState(IReadOnlyList<SimEntity> entities)
+            {
+                var idleFactories = new List<string>();
+                int harvesters = 0;
+                for (int i = 0; i < entities.Count; i++)
+                {
+                    var e = entities[i];
+                    if (!e.IsAlive || e.OwnerSeatId != SeatId) continue;
+                    if (e.IsStructure && e.ProductionQueue.Count == 0) idleFactories.Add(e.Spec.Id);
+                    if (e.Spec.Tags != null && e.Spec.Tags.Contains("Harvester")) harvesters++;
+                }
+
+                return new SeatEconomyState
+                {
+                    Funds = Funds,
+                    PowerProduced = PowerProduced,
+                    PowerConsumed = PowerConsumed,
+                    HarvesterCount = harvesters,
+                    IdleFactories = idleFactories
+                };
+            }
+
+            public SeatObservationSnapshot CaptureObservation() => _world.CaptureObservationForSeat(this);
+            public CommandAck ValidateCommand(SeatCommand command) => _world.ValidateCommandForSeat(this, command);
+            public CommandAck SubmitCommand(SeatCommand command) => _world.ExecuteCommandForSeat(this, command);
+        }
+    }
+}

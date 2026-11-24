@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Cnc.Core;
+using UnityEngine;
+
+namespace Cnc.Rendering
+{
+    /// <summary>
+    /// Shared Material pool keyed by (MaterialId, HouseColorSlot) to preserve 100% URP SRP Batcher
+    /// without MaterialPropertyBlock fragmentation. Supports &lt;2ms in-place scalar hot-reload updates.
+    /// </summary>
+    public sealed class MaterialPool
+    {
+        private readonly ContentDatabase _db;
+        private readonly AssetProvider _assets;
+        private readonly DisposableScope _scope;
+        private readonly DiagnosticSink _diagnostics;
+
+        private readonly Dictionary<(string MatId, int HouseSlot), Material> _unitMaterials =
+            new Dictionary<(string, int), Material>();
+
+        public Material ErrorFallbackMaterial { get; }
+        public int PooledUnitMaterialCount => _unitMaterials.Count;
+
+        public MaterialPool(
+            ContentDatabase db,
+            AssetProvider assets,
+            DisposableScope scope,
+            DiagnosticSink diagnostics = null)
+        {
+            _db = db ?? throw new ArgumentNullException(nameof(db));
+            _assets = assets ?? throw new ArgumentNullException(nameof(assets));
+            _scope = scope ?? throw new ArgumentNullException(nameof(scope));
+            _diagnostics = diagnostics;
+
+            var fallbackShader = Shader.Find(CncShaderIds.ShaderFallbackError) ?? Shader.Find("Universal Render Pipeline/Unlit");
+            ErrorFallbackMaterial = new Material(fallbackShader) { name = "CNC_ErrorFallbackMat" };
+            _scope.Track(ErrorFallbackMaterial, UnityObjectReleaser.Release);
+        }
+
+        public async Task<Material> GetOrCreateUnitMaterialAsync(string materialId, int houseColorSlot)
+        {
+            if (string.IsNullOrWhiteSpace(materialId))
+            {
+                _diagnostics?.Error(CncErrorCodes.MaterialMissing, "null", "Requested empty materialId. Returning error fallback.");
+                return ErrorFallbackMaterial;
+            }
+
+            var key = (materialId.ToLowerInvariant(), houseColorSlot);
+            if (_unitMaterials.TryGetValue(key, out var existing) && existing != null)
+            {
+                return existing;
+            }
+
+            if (!_db.Materials.TryGetById(materialId, out var spec))
+            {
+                _diagnostics?.Error(
+                    CncErrorCodes.MaterialMissing,
+                    materialId,
+                    $"Material '{materialId}' not found in ContentDatabase. Returning checker fallback.");
+                return ErrorFallbackMaterial;
+            }
+
+            string shaderName = ResolveShaderName(spec.ShaderProfile);
+            var shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                _diagnostics?.Error(
+                    CncErrorCodes.MaterialMissing,
+                    materialId,
+                    $"Shader '{shaderName}' not found. Returning checker fallback.");
+                return ErrorFallbackMaterial;
+            }
+
+            var mat = new Material(shader)
+            {
+                name = $"{spec.Id}_House{houseColorSlot}",
+                enableInstancing = string.Equals(spec.ShaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase)
+            };
+            _scope.Track(mat, UnityObjectReleaser.Release);
+
+            await ApplyUnitOrPropSpecToMaterialAsync(mat, spec, houseColorSlot);
+            _unitMaterials[key] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Updates cached pooled materials in-place (&lt;2ms) when a mat.json scalar parameter changes via LookDev or HotReload.
+        /// </summary>
+        public void RefreshScalarsInPlace(MaterialSpec updatedSpec)
+        {
+            if (updatedSpec == null || string.IsNullOrEmpty(updatedSpec.Id)) return;
+            foreach (var kvp in _unitMaterials)
+            {
+                if (string.Equals(kvp.Key.MatId, updatedSpec.Id, StringComparison.OrdinalIgnoreCase) && kvp.Value != null)
+                {
+                    ApplyScalarProperties(kvp.Value, updatedSpec, kvp.Key.HouseSlot);
+                }
+            }
+        }
+
+        public async Task<Material> BuildTerrainMaterialAsync(
+            BiomeSpec biome,
+            Texture2D splatMask,
+            Texture2D cliffWaterMask,
+            float waterLevelMeters)
+        {
+            var shader = Shader.Find(CncShaderIds.ShaderTerrain);
+            if (shader == null || biome == null)
+            {
+                _diagnostics?.Error(CncErrorCodes.MaterialMissing, biome?.Id ?? "null", "Unable to locate CNC/TerrainPbr shader.");
+                return ErrorFallbackMaterial;
+            }
+
+            var mat = new Material(shader) { name = $"Terrain_{biome.Id}" };
+            _scope.Track(mat, UnityObjectReleaser.Release);
+
+            mat.SetTexture(CncShaderIds.SplatMap, splatMask != null ? splatMask : _assets.WhiteTex);
+            mat.SetTexture(CncShaderIds.CliffWaterMask, cliffWaterMask != null ? cliffWaterMask : _assets.BlackTex);
+
+            var tileMeters = new Vector4(12f, 12f, 12f, 12f);
+            var normalScales = new Vector4(1f, 1f, 1f, 1f);
+            var roughMin = new Vector4(0.35f, 0.45f, 0.50f, 0.40f);
+            var roughMax = new Vector4(0.85f, 0.92f, 0.95f, 0.88f);
+            float antiRotRad = 37f * Mathf.Deg2Rad;
+            float antiBlend = 0.40f;
+            float heightSharp = 0.20f;
+            float aoStrength = 0.85f;
+            float wetSmooth = 0.80f;
+
+            for (int i = 0; i < 4; i++)
+            {
+                MaterialSpec layerSpec = null;
+                if (biome.TerrainLayers != null && i < biome.TerrainLayers.Count)
+                {
+                    _db.Materials.TryGetById(biome.TerrainLayers[i].MaterialId, out layerSpec);
+                }
+
+                Texture2D alb = await LoadSlotOrFallbackAsync(layerSpec?.Textures?.Albedo, TextureFallbackKind.MidGray);
+                Texture2D nrm = await LoadSlotOrFallbackAsync(layerSpec?.Textures?.Normal, TextureFallbackKind.FlatNormal);
+                Texture2D orm = await LoadSlotOrFallbackAsync(layerSpec?.Textures?.Orm, TextureFallbackKind.DefaultOrm);
+                Texture2D hgt = await LoadSlotOrFallbackAsync(layerSpec?.Textures?.Height, TextureFallbackKind.MidGray);
+
+                mat.SetTexture(CncShaderIds.LayerAlbedo[i], alb);
+                mat.SetTexture(CncShaderIds.LayerNormal[i], nrm);
+                mat.SetTexture(CncShaderIds.LayerOrm[i], orm);
+                mat.SetTexture(CncShaderIds.LayerHeight[i], hgt);
+
+                if (layerSpec != null)
+                {
+                    if (layerSpec.Mapping != null)
+                    {
+                        tileMeters[i] = Mathf.Max(0.5f, layerSpec.Mapping.TileMeters);
+                        if (i == 0)
+                        {
+                            antiRotRad = layerSpec.Mapping.AntiTilingRotateDeg * Mathf.Deg2Rad;
+                            antiBlend = layerSpec.Mapping.AntiTilingBlend;
+                            heightSharp = layerSpec.Mapping.HeightBlendSharpness;
+                        }
+                    }
+
+                    if (layerSpec.Pbr != null)
+                    {
+                        normalScales[i] = layerSpec.Pbr.NormalScale;
+                        if (layerSpec.Pbr.RoughnessRemap != null && layerSpec.Pbr.RoughnessRemap.Length >= 2)
+                        {
+                            roughMin[i] = layerSpec.Pbr.RoughnessRemap[0];
+                            roughMax[i] = layerSpec.Pbr.RoughnessRemap[1];
+                        }
+                        if (i == 0)
+                        {
+                            aoStrength = layerSpec.Pbr.AoStrength;
+                            wetSmooth = layerSpec.Pbr.WetnessSmoothness;
+                        }
+                    }
+                }
+            }
+
+            // Cliff triplanar layer
+            MaterialSpec cliffSpec = null;
+            if (biome.Cliff != null && !string.IsNullOrEmpty(biome.Cliff.MaterialId))
+            {
+                _db.Materials.TryGetById(biome.Cliff.MaterialId, out cliffSpec);
+            }
+
+            mat.SetTexture(CncShaderIds.CliffAlbedo, await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Albedo, TextureFallbackKind.MidGray));
+            mat.SetTexture(CncShaderIds.CliffNormal, await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Normal, TextureFallbackKind.FlatNormal));
+            mat.SetTexture(CncShaderIds.CliffOrm, await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Orm, TextureFallbackKind.DefaultOrm));
+
+            mat.SetVector(CncShaderIds.LayerTileMeters, tileMeters);
+            mat.SetVector(CncShaderIds.LayerNormalScales, normalScales);
+            mat.SetVector(CncShaderIds.LayerRoughnessMin, roughMin);
+            mat.SetVector(CncShaderIds.LayerRoughnessMax, roughMax);
+            mat.SetVector(CncShaderIds.AntiTilingParams, new Vector4(antiRotRad, antiBlend, heightSharp, aoStrength));
+
+            float startCos = Mathf.Cos((biome.Cliff?.SlopeStartDeg ?? 26f) * Mathf.Deg2Rad);
+            float fullCos = Mathf.Cos((biome.Cliff?.SlopeFullDeg ?? 36f) * Mathf.Deg2Rad);
+            float cliffTile = biome.Cliff?.TriplanarTileMeters ?? 10f;
+            float cliffNormalScale = cliffSpec?.Pbr?.NormalScale ?? 1.15f;
+            mat.SetVector(CncShaderIds.CliffParams, new Vector4(startCos, fullCos, cliffTile, cliffNormalScale));
+
+            float wetHeight = biome.Water?.ShoreWetHeightMeters ?? 1.2f;
+            mat.SetVector(CncShaderIds.WaterShoreParams, new Vector4(waterLevelMeters, wetHeight, wetSmooth, 0f));
+
+            return mat;
+        }
+
+        public Material BuildWaterMaterial(BiomeSpec biome)
+        {
+            var shader = Shader.Find(CncShaderIds.ShaderWater);
+            if (shader == null)
+            {
+                return ErrorFallbackMaterial;
+            }
+
+            var mat = new Material(shader) { name = $"Water_{biome?.Id ?? "Default"}" };
+            _scope.Track(mat, UnityObjectReleaser.Release);
+
+            var w = biome?.Water ?? new BiomeWaterSpec();
+            mat.SetColor(CncShaderIds.ShallowColor, CncShaderIds.ParseHex(w.ShallowColorHex, new Color(0.15f, 0.48f, 0.56f)));
+            mat.SetColor(CncShaderIds.DeepColor, CncShaderIds.ParseHex(w.DeepColorHex, new Color(0.03f, 0.14f, 0.26f)));
+            mat.SetColor(CncShaderIds.FoamColor, new Color(0.90f, 0.95f, 0.99f, 1f));
+            mat.SetVector(CncShaderIds.WaveParams, new Vector4(w.WaveHeight, w.WaveScale, w.WaveSpeed, w.AbsorptionDepthMeters));
+            mat.SetVector(CncShaderIds.OpticalParams, new Vector4(w.RefractionStrength, w.CausticsStrength, w.FoamIntensity, 0.92f));
+            return mat;
+        }
+
+        private async Task ApplyUnitOrPropSpecToMaterialAsync(Material mat, MaterialSpec spec, int houseColorSlot)
+        {
+            var t = spec.Textures;
+            if (mat.HasProperty(CncShaderIds.BaseMap))
+                mat.SetTexture(CncShaderIds.BaseMap, await LoadSlotOrFallbackAsync(t?.Albedo, TextureFallbackKind.White));
+            if (mat.HasProperty(CncShaderIds.BumpMap))
+                mat.SetTexture(CncShaderIds.BumpMap, await LoadSlotOrFallbackAsync(t?.Normal, TextureFallbackKind.FlatNormal));
+            if (mat.HasProperty(CncShaderIds.OrmMap))
+                mat.SetTexture(CncShaderIds.OrmMap, await LoadSlotOrFallbackAsync(t?.Orm, TextureFallbackKind.DefaultOrm));
+            if (mat.HasProperty(CncShaderIds.SpecMap))
+                mat.SetTexture(CncShaderIds.SpecMap, await LoadSlotOrFallbackAsync(t?.Specular, TextureFallbackKind.Black));
+            if (mat.HasProperty(CncShaderIds.HouseMaskMap))
+                mat.SetTexture(CncShaderIds.HouseMaskMap, await LoadSlotOrFallbackAsync(t?.HouseMask, TextureFallbackKind.Black));
+            if (mat.HasProperty(CncShaderIds.EmissiveMap))
+                mat.SetTexture(CncShaderIds.EmissiveMap, await LoadSlotOrFallbackAsync(t?.Emissive, TextureFallbackKind.Black));
+
+            if (string.Equals(spec.Workflow, "LegacySpecRemap", StringComparison.OrdinalIgnoreCase))
+            {
+                mat.EnableKeyword("_WORKFLOW_SPEC_REMAP");
+            }
+            else
+            {
+                mat.DisableKeyword("_WORKFLOW_SPEC_REMAP");
+            }
+
+            ApplyScalarProperties(mat, spec, houseColorSlot);
+        }
+
+        private void ApplyScalarProperties(Material mat, MaterialSpec spec, int houseColorSlot)
+        {
+            var pbr = spec.Pbr ?? new MaterialPbrSpec();
+            if (mat.HasProperty(CncShaderIds.BaseColor))
+                mat.SetColor(CncShaderIds.BaseColor, CncShaderIds.ParseHex(pbr.AlbedoTintHex, Color.white));
+            if (mat.HasProperty(CncShaderIds.BumpScale))
+                mat.SetFloat(CncShaderIds.BumpScale, pbr.NormalScale);
+            if (mat.HasProperty(CncShaderIds.AoStrength))
+                mat.SetFloat(CncShaderIds.AoStrength, pbr.AoStrength);
+            if (mat.HasProperty(CncShaderIds.EmissiveColor))
+                mat.SetColor(CncShaderIds.EmissiveColor, CncShaderIds.ParseHex(pbr.EmissiveTintHex, Color.black) * pbr.EmissiveIntensity);
+
+            if (mat.HasProperty(CncShaderIds.RoughnessRemap) && pbr.RoughnessRemap != null && pbr.RoughnessRemap.Length >= 2)
+                mat.SetVector(CncShaderIds.RoughnessRemap, new Vector4(pbr.RoughnessRemap[0], pbr.RoughnessRemap[1], 0f, 0f));
+            if (mat.HasProperty(CncShaderIds.MetallicRemap) && pbr.MetallicRemap != null && pbr.MetallicRemap.Length >= 2)
+                mat.SetVector(CncShaderIds.MetallicRemap, new Vector4(pbr.MetallicRemap[0], pbr.MetallicRemap[1], 0f, 0f));
+
+            if (mat.HasProperty(CncShaderIds.AlphaCutoff))
+            {
+                mat.SetFloat(CncShaderIds.AlphaCutoff, pbr.AlphaCutoff);
+                if (pbr.AlphaCutoff > 0.001f) mat.EnableKeyword("_ALPHATEST_ON");
+                else mat.DisableKeyword("_ALPHATEST_ON");
+            }
+
+            if (mat.HasProperty(CncShaderIds.HouseColorPrimary))
+            {
+                ResolveHouseColors(houseColorSlot, out var primary, out var accent);
+                mat.SetColor(CncShaderIds.HouseColorPrimary, primary);
+                mat.SetColor(CncShaderIds.HouseColorAccent, accent);
+            }
+        }
+
+        private void ResolveHouseColors(int slot, out Color primary, out Color accent)
+        {
+            var entries = _db.HouseColors?.Slots;
+            if (entries != null)
+            {
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (entries[i].Slot == slot)
+                    {
+                        primary = CncShaderIds.ParseHex(entries[i].PrimaryHex, Color.blue);
+                        accent = CncShaderIds.ParseHex(entries[i].AccentHex, Color.gray);
+                        return;
+                    }
+                }
+            }
+
+            primary = new Color(0.15f, 0.45f, 0.90f, 1f);
+            accent = new Color(0.08f, 0.22f, 0.48f, 1f);
+        }
+
+        private Task<Texture2D> LoadSlotOrFallbackAsync(TextureSlotSpec slot, TextureFallbackKind fallback)
+        {
+            if (slot == null || string.IsNullOrWhiteSpace(slot.Uri))
+            {
+                return Task.FromResult(_assets.GetFallbackTexture(fallback));
+            }
+            return _assets.LoadTextureAsync(slot.Uri, slot.Srgb, fallback);
+        }
+
+        private static string ResolveShaderName(string shaderProfile)
+        {
+            if (string.Equals(shaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase))
+                return CncShaderIds.ShaderPropInstanced;
+            if (string.Equals(shaderProfile, "Decal", StringComparison.OrdinalIgnoreCase))
+                return CncShaderIds.ShaderDecal;
+            if (string.Equals(shaderProfile, "TerrainLayer", StringComparison.OrdinalIgnoreCase))
+                return CncShaderIds.ShaderUnitBuilding;
+            return CncShaderIds.ShaderUnitBuilding;
+        }
+    }
+}

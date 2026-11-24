@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_lookdev_alpine",
+  "defaultStyleId": "modern_tactical_bright",
+  "terrainLayers": [
+    { "channel": "R", "materialId": "terrain_snow_alpine" },
+    { "channel": "G", "materialId": "terrain_tundra_grass" },
+    { "channel": "B", "materialId": "terrain_gravel_coast" },
+    { "channel": "A", "materialId": "terrain_mud_road" }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 24.0,
+    "slopeFullDeg": 36.0,
+    "triplanarTileMeters": 10.0
+  },
+  "water": {
+    "shallowColorHex": "#267B8E",
+    "deepColorHex": "#082442",
+    "absorptionDepthMeters": 6.5,
+    "refractionStrength": 0.08,
+    "causticsStrength": 0.40,
+    "foamIntensity": 1.05,
+    "waveHeight": 0.10,
+    "waveScale": 0.24,
+    "waveSpeed": 0.70,
+    "shoreWetHeightMeters": 1.2
+  },
+  "ambientFxIds": [],
+  "scatterPools": []
+}

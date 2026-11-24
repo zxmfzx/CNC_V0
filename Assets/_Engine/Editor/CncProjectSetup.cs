@@ -1,0 +1,82 @@
+using System.IO;
+using Cnc.LookDev;
+using Cnc.Rendering;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+namespace Cnc.Editor
+{
+    public static class CncProjectSetup
+    {
+        private const string SettingsDir = "Assets/Settings";
+        private const string ScenesDir = "Assets/Scenes";
+        private const string RendererAssetPath = SettingsDir + "/CNC_URP_Renderer.asset";
+        private const string PipelineAssetPath = SettingsDir + "/CNC_URP_Asset.asset";
+        private const string LookDevScenePath = ScenesDir + "/LookDev_Benchmark.unity";
+        private const string BattlefieldScenePath = ScenesDir + "/Battlefield.unity";
+
+        [MenuItem("CNC/Setup URP Pipeline & Shell Scenes")]
+        public static void BuildPipelineAndShellScenes()
+        {
+            Directory.CreateDirectory(SettingsDir);
+            Directory.CreateDirectory(ScenesDir);
+
+            // 1. Clean Unity 6 URP Pipeline Asset + Universal Renderer Data
+            var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererAssetPath);
+            if (rendererData == null)
+            {
+                rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(rendererData, RendererAssetPath);
+            }
+
+            var pipelineAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelineAssetPath);
+            if (pipelineAsset == null)
+            {
+                pipelineAsset = UniversalRenderPipelineAsset.Create(rendererData);
+                AssetDatabase.CreateAsset(pipelineAsset, PipelineAssetPath);
+            }
+
+            pipelineAsset.useSRPBatcher = true;
+            pipelineAsset.supportsHDR = true;
+            pipelineAsset.supportsCameraDepthTexture = true;
+            pipelineAsset.supportsCameraOpaqueTexture = true;
+            pipelineAsset.shadowDistance = 180f;
+            pipelineAsset.shadowCascadeCount = 4;
+            EditorUtility.SetDirty(rendererData);
+            EditorUtility.SetDirty(pipelineAsset);
+
+            GraphicsSettings.defaultRenderPipeline = pipelineAsset;
+            QualitySettings.renderPipeline = pipelineAsset;
+
+            // 2. Clean <30KB LookDev_Benchmark.unity shell scene
+            var lookDevScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var lookDevGo = new GameObject("LookDevBootstrap");
+            lookDevGo.AddComponent<LookDevBenchmarkBootstrap>();
+            EditorSceneManager.SaveScene(lookDevScene, LookDevScenePath);
+
+            // 3. Clean <30KB Battlefield.unity shell scene
+            var battleScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var battleGo = new GameObject("BattlefieldBootstrap");
+            battleGo.AddComponent<BattlefieldBootstrap>();
+            battleGo.AddComponent<BattlefieldAgentBinder>();
+            EditorSceneManager.SaveScene(battleScene, BattlefieldScenePath);
+
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene(LookDevScenePath, true),
+                new EditorBuildSettingsScene(BattlefieldScenePath, true)
+            };
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            long lookDevBytes = new FileInfo(LookDevScenePath).Length;
+            long battleBytes = new FileInfo(BattlefieldScenePath).Length;
+            Debug.Log($"[CNC-SETUP] URP Pipeline & shell scenes created cleanly. LookDev_Benchmark.unity={lookDevBytes} bytes, Battlefield.unity={battleBytes} bytes.");
+        }
+    }
+}

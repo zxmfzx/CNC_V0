@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "modern_military_gritty",
+  "extends": "modern_tactical_bright",
+  "displayName": "Modern Military Gritty PBR",
+  "lighting": {
+    "sunAzimuthDeg": 54.0,
+    "sunElevationDeg": 34.0,
+    "sunColorHex": "#F5DFC2",
+    "sunIntensity": 2.05,
+    "fillLight1": {
+      "azimuthDeg": 235.0,
+      "elevationDeg": 24.0,
+      "colorHex": "#667A8E",
+      "intensity": 0.28
+    },
+    "ambientSkyHex": "#5E7389",
+    "ambientEquatorHex": "#79828A",
+    "ambientGroundHex": "#33312E",
+    "iblIntensity": 0.75,
+    "shadowStrength": 0.88
+  },
+  "colorGrading": {
+    "tonemapper": "ACES",
+    "postExposure": -0.08,
+    "contrast": 20.0,
+    "saturation": -10.0,
+    "whiteBalanceTemp": -6.0
+  },
+  "readability": {
+    "terrainSaturationMul": 0.76,
+    "terrainLumaClamp": [0.09, 0.68],
+    "propSaturationMul": 0.80,
+    "unitSaturationMul": 0.96,
+    "houseColorSaturationMul": 0.84,
+    "contactAoStrength": 0.68,
+    "unitRimHighlight": 0.07
+  },
+  "atmosphere": {
+    "fogStartMeters": 105.0,
+    "fogEndMeters": 360.0,
+    "fogHeightFalloff": 0.055,
+    "fogColorHex": "#8E9AA6",
+    "cloudShadowScaleMeters": 190.0,
+    "cloudShadowStrength": 0.30,
+    "cloudShadowVelocity": [0.016, 0.010]
+  }
+}

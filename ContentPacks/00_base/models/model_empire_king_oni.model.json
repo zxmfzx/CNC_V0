@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_king_oni",
+  "category": "Unit",
+  "meshUri": "pack://models/units/empire_king_oni.glb",
+  "transform": {
+    "uniformScale": 0.12,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [0.0, 0.0, 0.0]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true,
+    "lodScreenHeights": [0.35, 0.12, 0.03],
+    "visualBoundsRadius": 4.0
+  },
+  "materialSlots": {
+    "*": "mat_unit_metallic_pbr"
+  }
+}
