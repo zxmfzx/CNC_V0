@@ -1,28 +1,28 @@
 {
   "schemaVersion": 1,
   "id": "ui_empire_lacquer",
-  "displayName": "Empire Obsidian & Gold Lacquer",
+  "displayName": "RA3 Empire Porcelain & Gold",
   "colors": {
-    "panelBgHex": "#140F10",
-    "panelBgAlpha": 0.86,
-    "instrumentBgHex": "#090607",
-    "cardBgHex": "#26191A",
-    "cardDisabledBgHex": "#140F10",
-    "borderHex": "#7A552A",
-    "accentHex": "#E8A92C",
-    "buttonHighlightHex": "#6B4318",
-    "buttonHighlightBorderHex": "#FFE066",
-    "selectionCardBorderHex": "#FFD859",
-    "stanceActiveBgHex": "#B83025",
-    "stanceActiveBorderHex": "#FFE066",
-    "fundsTextHex": "#FFE066",
-    "textHex": "#F7F1E8",
-    "mutedTextHex": "#A89682",
+    "panelBgHex": "#EAE2D4",
+    "panelBgAlpha": 0.94,
+    "instrumentBgHex": "#161110",
+    "cardBgHex": "#2C1E1B",
+    "cardDisabledBgHex": "#221917",
+    "borderHex": "#A67C32",
+    "accentHex": "#D4312A",
+    "buttonHighlightHex": "#9E221D",
+    "buttonHighlightBorderHex": "#FFE076",
+    "selectionCardBorderHex": "#FFE076",
+    "stanceActiveBgHex": "#B82822",
+    "stanceActiveBorderHex": "#FFE076",
+    "fundsTextHex": "#FFE076",
+    "textHex": "#FAF5EC",
+    "mutedTextHex": "#C8B8A2",
     "powerSupplyHex": "#33CC52",
     "powerDemandHex": "#E6362E",
-    "hotkeyBadgeBgHex": "#120B0C",
-    "hotkeyTextHex": "#FFE066",
-    "radarFrustumHex": "#FFD859",
+    "hotkeyBadgeBgHex": "#1A1110",
+    "hotkeyTextHex": "#FFE076",
+    "radarFrustumHex": "#FFE076",
     "radarOreHex": "#6EF582",
     "radarEnemyHex": "#FF423B",
     "errorHex": "#FF5C54",
@@ -31,50 +31,50 @@
     "disabledDimAlpha": 0.52
   },
   "layout": {
-    "sliceBorderPx": 24
+    "sliceBorderPx": 16
   },
   "textures": {
-    "windowFrameUri": null,
-    "cardFrameUri": null,
+    "windowFrameUri": "pack://ui/empire_skin/empire_window_frame.png",
+    "cardFrameUri": "pack://ui/empire_skin/empire_card_frame.png",
     "categoryIconUris": {
-      "Buildings": "pack://ui/ra3_hud/tab_q_structures.png",
-      "Defenses": "pack://ui/ra3_hud/tab_w_defenses.png",
-      "Infantry": "pack://ui/ra3_hud/tab_e_infantry.png",
-      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles.png"
+      "Buildings": "pack://ui/empire_skin/tab_buildings.png",
+      "Defenses": "pack://ui/empire_skin/tab_defenses.png",
+      "Infantry": "pack://ui/empire_skin/tab_infantry.png",
+      "Vehicles": "pack://ui/empire_skin/tab_heavy.png"
     },
     "categoryIconOnUris": {
-      "Buildings": "pack://ui/ra3_hud/tab_q_structures_on.png",
-      "Defenses": "pack://ui/ra3_hud/tab_w_defenses_on.png",
-      "Infantry": "pack://ui/ra3_hud/tab_e_infantry_on.png",
-      "Vehicles": "pack://ui/ra3_hud/tab_r_vehicles_on.png"
+      "Buildings": "pack://ui/empire_skin/tab_buildings_on.png",
+      "Defenses": "pack://ui/empire_skin/tab_defenses_on.png",
+      "Infantry": "pack://ui/empire_skin/tab_infantry_on.png",
+      "Vehicles": "pack://ui/empire_skin/tab_heavy_on.png"
     },
     "toolIconUris": {
-      "Repair": "pack://ui/ra3_hud/btn_repair.png",
-      "Sell": "pack://ui/ra3_hud/btn_sell.png",
-      "Power": "pack://ui/ra3_hud/btn_power.png"
+      "Repair": "pack://ui/empire_skin/tool_repair.png",
+      "Sell": "pack://ui/empire_skin/tool_sell.png",
+      "Power": "pack://ui/empire_skin/tool_power.png"
     },
     "skillIconUris": {
-      "Deploy": "pack://ui/ra3_hud/ability_japan_unpack.png",
-      "Pack": "pack://ui/ra3_hud/ability_japan_pack.png",
-      "Ability": "pack://ui/ra3_hud/ability_japan_unpack.png",
-      "AttackMove": "pack://ui/ra3_hud/sel_btn_attack.png",
-      "AttackMoveOn": "pack://ui/ra3_hud/cmd_attackmove_on.png",
-      "Stop": "pack://ui/ra3_hud/sel_btn_stop.png",
-      "Guard": "pack://ui/ra3_hud/sel_btn_guard.png",
-      "Help": "pack://ui/ra3_hud/sel_btn_help.png"
+      "Deploy": "pack://ui/empire_skin/skill_deploy.png",
+      "Pack": "pack://ui/empire_skin/skill_pack.png",
+      "Ability": "pack://ui/empire_skin/skill_deploy.png",
+      "AttackMove": "pack://ui/empire_skin/cmd_attackmove.png",
+      "AttackMoveOn": "pack://ui/empire_skin/cmd_attackmove.png",
+      "Stop": "pack://ui/empire_skin/cmd_stop.png",
+      "Guard": "pack://ui/empire_skin/stance_guard.png",
+      "Help": "pack://ui/empire_skin/empire_emblem.png"
     },
-    "factionEmblemUri": "pack://ui/ra3_hud/empire_logo.png",
-    "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_ready_gold.png",
-    "auxBarFrameUri": null,
+    "factionEmblemUri": "pack://ui/empire_skin/empire_emblem.png",
+    "cardSelectedFrameUri": "pack://ui/empire_skin/empire_card_selected.png",
+    "auxBarFrameUri": "pack://ui/empire_skin/empire_bottom_bar_frame.png",
     "auxButtonUris": {
-      "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
-      "Guard": "pack://ui/ra3_hud/adv_guard.png",
-      "HoldGround": "pack://ui/ra3_hud/adv_holdground.png",
-      "HoldFire": "pack://ui/ra3_hud/adv_holdfire.png",
-      "Stop": "pack://ui/ra3_hud/adv_stop.png",
-      "Waypoint": "pack://ui/ra3_hud/adv_waypoint.png",
-      "Planning": "pack://ui/ra3_hud/adv_planning.png",
-      "Formation": "pack://ui/ra3_hud/adv_formation.png"
+      "Aggressive": "pack://ui/empire_skin/stance_aggressive.png",
+      "Guard": "pack://ui/empire_skin/stance_guard.png",
+      "HoldGround": "pack://ui/empire_skin/stance_hold.png",
+      "HoldFire": "pack://ui/empire_skin/stance_evade.png",
+      "Stop": "pack://ui/empire_skin/cmd_stop.png",
+      "Waypoint": "pack://ui/empire_skin/cmd_attackmove.png",
+      "Planning": "pack://ui/empire_skin/cmd_forceattack.png",
+      "Formation": "pack://ui/empire_skin/cmd_formation.png"
     }
   }
 }

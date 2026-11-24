@@ -768,7 +768,7 @@ namespace Cnc.Rendering
         // =====================================================================
         private void DrawM2DynamicPanel(Rect r, int funds)
         {
-            DrawKwGlassFrame(r, null);
+            DrawKwGlassFrame(r, _activeTheme.Textures?.WindowFrameUri);
 
             if (_showingSelectionGrid)
             {
@@ -789,6 +789,7 @@ namespace Cnc.Rendering
             var list = _prodTabEntities[(int)_activeTab];
             int itemCount = list?.Count ?? 0;
 
+            var cardFrameTex = TryGetUiTexture(_activeTheme.Textures?.CardFrameUri);
             var selFrameTex = TryGetUiTexture(_activeTheme.Textures?.CardSelectedFrameUri);
             for (int i = 0; i < MaxGridSlots; i++)
             {
@@ -799,9 +800,19 @@ namespace Cnc.Rendering
 
                 if (i >= itemCount)
                 {
-                    // Empty fixed slot: subtle translucent dark glass socket
+                    // Empty fixed slot: subtle translucent socket (or skinned CardFrameUri)
                     DrawSolid(card, _colCardDisabledBg);
-                    DrawBorder(card, _colBorder * 0.55f);
+                    if (cardFrameTex != null)
+                    {
+                        Color prev = GUI.color;
+                        GUI.color = new Color(1f, 1f, 1f, 0.45f);
+                        GUI.DrawTexture(card, cardFrameTex, ScaleMode.StretchToFill);
+                        GUI.color = prev;
+                    }
+                    else
+                    {
+                        DrawBorder(card, _colBorder * 0.55f);
+                    }
                     continue;
                 }
 
@@ -836,6 +847,8 @@ namespace Cnc.Rendering
 
                 if ((hovered || isActivePlace) && selFrameTex != null)
                     GUI.DrawTexture(card, selFrameTex, ScaleMode.StretchToFill);
+                else if (cardFrameTex != null)
+                    GUI.DrawTexture(card, cardFrameTex, ScaleMode.StretchToFill);
                 else
                     DrawBorder(card, isActivePlace ? _colBtnHighlightBorder : (hovered ? _factionAccent : _colBorder));
 
@@ -1260,7 +1273,9 @@ namespace Cnc.Rendering
             {
                 if (Event.current == null || Event.current.type == EventType.Repaint)
                 {
-                    int b = Mathf.Clamp(_sliceBorderPx, 1, Mathf.Min(frameTex.width / 3, frameTex.height / 3));
+                    int maxTexB = Mathf.Min(frameTex.width / 3, frameTex.height / 3);
+                    int maxRectB = Mathf.Max(1, Mathf.Min(Mathf.FloorToInt(rect.width * 0.42f), Mathf.FloorToInt(rect.height * 0.42f)));
+                    int b = Mathf.Clamp(_sliceBorderPx, 1, Mathf.Min(maxTexB, maxRectB));
                     Graphics.DrawTexture(rect, frameTex, b, b, b, b);
                 }
                 return;
