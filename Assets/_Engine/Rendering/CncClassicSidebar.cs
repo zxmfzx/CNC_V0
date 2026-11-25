@@ -110,20 +110,43 @@ namespace Cnc.Rendering
         private Color _colMutedText = new Color(0.65f, 0.60f, 0.54f, 1f);
         private Color _colTextShadow = new Color(0f, 0f, 0f, 0.82f);
         private Color _colPowerSupply = new Color(0.20f, 0.82f, 0.32f, 1f);
+        private Color _colPowerWarning = new Color(0.95f, 0.76f, 0.19f, 1f);
         private Color _colPowerDemand = new Color(0.90f, 0.22f, 0.18f, 1f);
+        private Color _colPowerSlider = Color.white;
+        private Color _colHpHigh = new Color(0.19f, 0.84f, 0.33f, 1f);
+        private Color _colHpMid = new Color(0.96f, 0.78f, 0.18f, 1f);
+        private Color _colHpLow = new Color(0.92f, 0.21f, 0.18f, 1f);
         private Color _colHotkeyText = new Color(1f, 0.86f, 0.35f, 1f);
         private Color32 _colRadarFrustum = new Color32(245, 195, 70, 255);
         private Color32 _colRadarOre = new Color32(110, 245, 130, 255);
         private Color32 _colRadarEnemy = new Color32(245, 65, 60, 255);
         private Color32 _colRadarUnexplored = new Color32(10, 11, 13, 255);
+        private Color _colRadarWater = new Color(0.11f, 0.24f, 0.42f, 1f);
+        private Color _colRadarLandLow = new Color(0.24f, 0.34f, 0.22f, 1f);
+        private Color _colRadarLandHigh = new Color(0.50f, 0.48f, 0.44f, 1f);
+        private float _radarExploredDimMul = 0.48f;
+        private Color _colProgressVeil = new Color(0.05f, 0.06f, 0.08f, 0.62f);
+        private Color _colProgressEdgeGlow = new Color(1f, 0.89f, 0.50f, 0.75f);
+        private Color _colProgressBar = new Color(0.20f, 0.84f, 0.35f, 1f);
+        private Color _colDisabledCardTint = new Color(0.54f, 0.56f, 0.59f, 1f);
         private float _panelTextureOpacity = 1.0f;
         private float _radarFrustumFillAlpha = 0.18f;
-        private float _progressVeilAlpha = 0.52f;
+        private float _progressVeilAlpha = 0.62f;
         private float _disabledDimAlpha = 0.50f;
+        private int _cardProgressMode = 1; // 0=CW, 1=CCW, 2=TopDown, 3=BottomUp
+        private int _progressBarHeightPx = 0;
+        private int _powerTickCount = 36;
+        private float _powerTickFillRatio = 0.76f;
+        private float _powerTickOffAlpha = 0.32f;
+        private int _powerTightThreshold = 25;
+        private int _powerSliderW = 24;
+        private int _powerSliderH = 12;
         private int _sliceBorderPx = 12;
         private int _m2VerticalCapPx = 28;
         private int _shadowOffsetPx = 1;
         private Font _themeFont;
+        private Font _numericFont;
+        private Material _cardVeilMat;
         private string _overrideThemeId;
 
         // Radar & UI state
@@ -190,6 +213,16 @@ namespace Cnc.Rendering
                 _pixel.SetPixel(0, 0, Color.white);
                 _pixel.Apply(false, true);
                 _scope.Track(_pixel, UnityObjectReleaser.Release);
+            }
+
+            if (_cardVeilMat == null && _scope != null)
+            {
+                var veilShader = Shader.Find("CNC/UiCardVeil");
+                if (veilShader != null)
+                {
+                    _cardVeilMat = new Material(veilShader) { name = "CNC_UiCardVeilMat" };
+                    _scope.Track(_cardVeilMat, UnityObjectReleaser.Release);
+                }
             }
 
             RebuildCatalog();
@@ -264,6 +297,8 @@ namespace Cnc.Rendering
             _activeTheme = resolved ?? new UiThemeSpec();
             var c = _activeTheme.Colors ?? new UiThemeColorsSpec();
             var t = _activeTheme.Typography ?? new UiThemeTypographySpec();
+            var co = _activeTheme.CardOverlay ?? new UiThemeCardOverlaySpec();
+            var pm = _activeTheme.PowerMeter ?? new UiThemePowerMeterSpec();
             var l = _activeTheme.Layout ?? new UiThemeLayoutSpec();
 
             _colPanelBg = CncShaderIds.ParseHex(c.PanelBgHex, new Color(0.08f, 0.06f, 0.07f, 1f));
@@ -289,22 +324,66 @@ namespace Cnc.Rendering
             _colTextShadow = CncShaderIds.ParseHex(c.TextShadowHex, Color.black);
             _colTextShadow.a = Mathf.Clamp01(c.TextShadowAlpha);
             _colPowerSupply = CncShaderIds.ParseHex(c.PowerSupplyHex, new Color(0.20f, 0.82f, 0.32f, 1f));
+            _colPowerWarning = CncShaderIds.ParseHex(c.PowerWarningHex, new Color(0.95f, 0.76f, 0.19f, 1f));
             _colPowerDemand = CncShaderIds.ParseHex(c.PowerDemandHex, new Color(0.90f, 0.22f, 0.18f, 1f));
+            _colPowerSlider = CncShaderIds.ParseHex(c.PowerSliderHex, Color.white);
+            _colHpHigh = CncShaderIds.ParseHex(c.HpHighHex, _colPowerSupply);
+            _colHpMid = CncShaderIds.ParseHex(c.HpMidHex, new Color(0.96f, 0.78f, 0.18f, 1f));
+            _colHpLow = CncShaderIds.ParseHex(c.HpLowHex, _colPowerDemand);
             _colHotkeyText = CncShaderIds.ParseHex(c.HotkeyTextHex, new Color(1f, 0.86f, 0.35f, 1f));
             _colRadarFrustum = CncShaderIds.ParseHex(c.RadarFrustumHex, new Color(0.96f, 0.76f, 0.27f, 1f));
             _radarFrustumFillAlpha = Mathf.Clamp01(c.RadarFrustumFillAlpha);
             _colRadarOre = CncShaderIds.ParseHex(c.RadarOreHex, new Color(0.43f, 0.96f, 0.51f, 1f));
             _colRadarEnemy = CncShaderIds.ParseHex(c.RadarEnemyHex, new Color(0.96f, 0.25f, 0.24f, 1f));
             _colRadarUnexplored = CncShaderIds.ParseHex(c.RadarUnexploredHex, new Color(0.04f, 0.043f, 0.05f, 1f));
+            _colRadarWater = CncShaderIds.ParseHex(c.RadarWaterHex, new Color(0.11f, 0.24f, 0.42f, 1f));
+            _colRadarLandLow = CncShaderIds.ParseHex(c.RadarLandLowHex, new Color(0.24f, 0.34f, 0.22f, 1f));
+            _colRadarLandHigh = CncShaderIds.ParseHex(c.RadarLandHighHex, new Color(0.50f, 0.48f, 0.44f, 1f));
+            _radarExploredDimMul = Mathf.Clamp01(c.RadarExploredDimMul);
             _progressVeilAlpha = Mathf.Clamp01(c.ProgressVeilAlpha);
+            _colProgressVeil = CncShaderIds.ParseHex(c.ProgressVeilHex, new Color(0.05f, 0.06f, 0.08f, 1f));
+            _colProgressVeil.a = _progressVeilAlpha;
+            _colProgressEdgeGlow = CncShaderIds.ParseHex(c.ProgressEdgeGlowHex, new Color(1f, 0.89f, 0.50f, 1f));
+            _colProgressEdgeGlow.a = Mathf.Clamp01(c.ProgressEdgeGlowAlpha);
+            _colProgressBar = CncShaderIds.ParseHex(c.ProgressBarHex, _colPowerSupply);
+            _colDisabledCardTint = CncShaderIds.ParseHex(c.DisabledCardTintHex, new Color(0.54f, 0.56f, 0.59f, 1f));
             _disabledDimAlpha = Mathf.Clamp01(c.DisabledDimAlpha);
+
+            _cardProgressMode = ParseCardProgressMode(co.ProgressMode);
+            _progressBarHeightPx = Mathf.Clamp(co.ProgressBarHeightPx, 0, 8);
+            _powerTickCount = Mathf.Clamp(pm.TickCount, 0, 64);
+            _powerTickFillRatio = Mathf.Clamp(pm.TickFillRatio, 0.3f, 1f);
+            _powerTickOffAlpha = Mathf.Clamp01(pm.TickOffAlpha);
+            _powerTightThreshold = Mathf.Max(0, pm.TightThreshold);
+            _powerSliderW = Mathf.Clamp(pm.SliderWidthPx, 10, 40);
+            _powerSliderH = Mathf.Clamp(pm.SliderHeightPx, 4, 24);
+
             _sliceBorderPx = Mathf.Clamp(l.SliceBorderPx, 2, 48);
             _m2VerticalCapPx = Mathf.Clamp(l.M2VerticalCapPx, 4, 96);
             _shadowOffsetPx = Mathf.Clamp(t.ShadowOffsetPx, 0, 3);
             _themeFont = _assets?.TryLoadFont(t.FontUri);
+            _numericFont = _assets?.TryLoadFont(t.NumericFontUri) ?? _themeFont;
             _bakedRadarMaskUri = null;
             _radarAlphaMask = null;
             _stylesBuilt = false;
+            if (_radarTex != null) BakeRadarTerrainBase();
+        }
+
+        private static int ParseCardProgressMode(string mode)
+        {
+            if (string.Equals(mode, "RadialClockwise", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.Equals(mode, "RadialCounterClockwise", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (string.Equals(mode, "VerticalTopDown", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (string.Equals(mode, "VerticalBottomUp", StringComparison.OrdinalIgnoreCase)) return 3;
+            return 1;
+        }
+
+        private Color EvaluateHpColor(float ratio)
+        {
+            ratio = Mathf.Clamp01(ratio);
+            return ratio >= 0.5f
+                ? Color.Lerp(_colHpMid, _colHpHigh, (ratio - 0.5f) * 2f)
+                : Color.Lerp(_colHpLow, _colHpMid, ratio * 2f);
         }
 
         private static int ClassifyProdTabIndex(EntitySpec spec)
@@ -542,7 +621,7 @@ namespace Cnc.Rendering
 
             _fundsStyle = new GUIStyle(GUI.skin.label)
             {
-                font = _themeFont,
+                font = _numericFont,
                 fontSize = fundsSz,
                 fontStyle = t.FundsBold ? FontStyle.Bold : FontStyle.Normal,
                 alignment = TextAnchor.MiddleCenter
@@ -570,7 +649,7 @@ namespace Cnc.Rendering
 
             _bigCountStyle = new GUIStyle(GUI.skin.label)
             {
-                font = _themeFont,
+                font = _numericFont,
                 fontSize = countSz,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.LowerCenter
@@ -734,33 +813,90 @@ namespace Cnc.Rendering
 
             // 2. Wide Left Vertical Power Tube (20 x 272, x: +8..+28, y: 40..312, strictly flush with Big Radar!)
             Rect pwr = new Rect(r.x + 8f, r.y + 40f, 20f, 272f);
-            if (TryGetUiTexture(texs?.PowerBarFrameUri) == null)
-                DrawSolid(pwr, _colInstrumentBg);
+            DrawSolid(pwr, _colInstrumentBg);
             var econ = obs.Economy;
             float maxPwr = Mathf.Max(50f, econ.PowerProduced, econ.PowerConsumed);
-            float supH = (pwr.height - 6f) * Mathf.Clamp01(econ.PowerProduced / maxPwr);
-            float demY = pwr.yMax - 3f - (pwr.height - 6f) * Mathf.Clamp01(econ.PowerConsumed / maxPwr);
-            Rect fillRect = new Rect(pwr.x + 3f, pwr.yMax - 3f - supH, pwr.width - 6f, supH);
-            Color pwrCol = econ.IsLowPower ? _colPowerDemand : _colPowerSupply;
+            float supFrac = Mathf.Clamp01(econ.PowerProduced / maxPwr);
+            float demFrac = Mathf.Clamp01(econ.PowerConsumed / maxPwr);
+            int surplus = econ.PowerProduced - econ.PowerConsumed;
+            bool isTight = !econ.IsLowPower && econ.PowerConsumed > 0 && surplus <= _powerTightThreshold;
+            Color pwrCol = econ.IsLowPower ? _colPowerDemand : (isTight ? _colPowerWarning : _colPowerSupply);
+
+            Rect innerPwr = new Rect(pwr.x + 3f, pwr.y + 8f, pwr.width - 6f, pwr.height - 16f);
             var pwrFillTex = TryGetUiTexture(texs?.PowerBarFillUri);
-            if (pwrFillTex != null)
+            if (_powerTickCount > 0)
             {
-                Color prev = GUI.color;
-                GUI.color = pwrCol;
-                GUI.DrawTexture(fillRect, pwrFillTex, ScaleMode.StretchToFill);
-                GUI.color = prev;
+                // Segmented LED ticks (e.g. 36 ticks) with dim unlit backdrop + bright active LEDs
+                int litTicks = Mathf.RoundToInt(supFrac * _powerTickCount);
+                float stepH = innerPwr.height / _powerTickCount;
+                float tickH = Mathf.Max(1.5f, stepH * _powerTickFillRatio);
+                Color offCol = new Color(0.20f, 0.23f, 0.26f, _powerTickOffAlpha);
+
+                for (int ti = 0; ti < _powerTickCount; ti++)
+                {
+                    float ty = innerPwr.yMax - (ti + 1) * stepH + (stepH - tickH) * 0.5f;
+                    Rect tr = new Rect(innerPwr.x, ty, innerPwr.width, tickH);
+                    if (ti < litTicks)
+                    {
+                        if (pwrFillTex != null)
+                        {
+                            Color prev = GUI.color;
+                            GUI.color = pwrCol;
+                            GUI.DrawTexture(tr, pwrFillTex, ScaleMode.StretchToFill);
+                            GUI.color = prev;
+                        }
+                        else
+                        {
+                            DrawSolid(tr, pwrCol);
+                        }
+                    }
+                    else if (_powerTickOffAlpha > 0.01f)
+                    {
+                        DrawSolid(tr, offCol);
+                    }
+                }
             }
             else
             {
-                DrawSolid(fillRect, pwrCol);
-                for (float ty = pwr.y + 8f; ty < pwr.yMax - 4f; ty += 8f)
-                    DrawSolid(new Rect(pwr.x + 3f, ty, pwr.width - 6f, 1f), new Color(0f, 0f, 0f, 0.55f));
+                // Continuous smooth column mode (powerMeter.tickCount == 0)
+                float supH = innerPwr.height * supFrac;
+                Rect fillRect = new Rect(innerPwr.x, innerPwr.yMax - supH, innerPwr.width, supH);
+                if (pwrFillTex != null)
+                {
+                    Color prev = GUI.color;
+                    GUI.color = pwrCol;
+                    GUI.DrawTexture(fillRect, pwrFillTex, ScaleMode.StretchToFill);
+                    GUI.color = prev;
+                }
+                else
+                {
+                    DrawSolid(fillRect, pwrCol);
+                }
             }
-            // Demand indicator needle with subtle shadow
-            DrawSolid(new Rect(pwr.x + 2f, demY, pwr.width - 4f, 2f), new Color(0f, 0f, 0f, 0.65f));
-            DrawSolid(new Rect(pwr.x + 2f, demY - 1f, pwr.width - 4f, 2f), Color.white);
+
+            // Glass tube bezel frame BEFORE slider so the metal demand collar always slides cleanly ON TOP!
             DrawOverlayFrame(pwr, texs?.PowerBarFrameUri, _colBorder);
-            RegisterHover(pwr, "电力仪 (Power)", $"发电: {econ.PowerProduced} | 耗电: {econ.PowerConsumed}\n状态: {(econ.IsLowPower ? "低电警告！" : "供电正常")}", false);
+
+            // Top-layer mechanical demand collar slider (clearly visible even at 0 demand!)
+            float demY = innerPwr.yMax - innerPwr.height * demFrac;
+            Rect sliderRect = new Rect(
+                pwr.x + (pwr.width - _powerSliderW) * 0.5f,
+                demY - _powerSliderH * 0.5f,
+                _powerSliderW,
+                _powerSliderH);
+            var sliderTex = TryGetUiTexture(texs?.PowerSliderUri);
+            if (sliderTex != null)
+            {
+                GUI.DrawTexture(sliderRect, sliderTex, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                DrawSolid(new Rect(pwr.x - 1f, demY - 1f, pwr.width + 2f, 3f), new Color(0f, 0f, 0f, 0.75f));
+                DrawSolid(new Rect(pwr.x - 1f, demY - 1f, pwr.width + 2f, 2f), _colPowerSlider);
+            }
+
+            string pwrState = econ.IsLowPower ? "低电警告！" : (isTight ? "电力吃紧！" : "供电正常");
+            RegisterHover(pwr, "电力仪 (Power)", $"发电: {econ.PowerProduced} | 耗电: {econ.PowerConsumed}\n状态: {pwrState}", false);
 
             // 3. Big Square Live Radar (272 x 272, x: +36..+308, y: 40..312)
             Rect radarRect = new Rect(r.x + 36f, r.y + 40f, 272f, 272f);
@@ -863,7 +999,10 @@ namespace Cnc.Rendering
             var texs = _activeTheme.Textures;
             var emptySlotTex = TryGetUiTexture(texs?.EmptySlotUri);
             var cardFrameTex = TryGetUiTexture(texs?.CardFrameUri);
+            var hoverFrameTex = TryGetUiTexture(texs?.CardHoverFrameUri);
             var selFrameTex = TryGetUiTexture(texs?.CardSelectedFrameUri);
+            var veilTex = TryGetUiTexture(texs?.ProgressVeilUri);
+            var disabledOvTex = TryGetUiTexture(texs?.DisabledOverlayUri);
             for (int i = 0; i < MaxGridSlots; i++)
             {
                 Rect card = GetGridCardRect(r, i);
@@ -901,12 +1040,14 @@ namespace Cnc.Rendering
                 GetQueueInfo(spec.Id, out int qCount, out float progress);
 
                 DrawSolid(card, canAfford ? _colCardBg : _colCardDisabledBg);
+                Rect innerCard = new Rect(card.x + 1f, card.y + 1f, card.width - 2f, card.height - 2f);
                 var cameo = TryGetUiTexture(spec.IconUri);
                 if (cameo != null)
                 {
                     Color prevCol = GUI.color;
-                    if (!canAfford) GUI.color = new Color(0.55f, 0.55f, 0.55f, 0.72f);
-                    GUI.DrawTexture(new Rect(card.x + 1f, card.y + 1f, card.width - 2f, card.height - 2f), cameo, ScaleMode.ScaleAndCrop);
+                    if (!canAfford)
+                        GUI.color = new Color(_colDisabledCardTint.r, _colDisabledCardTint.g, _colDisabledCardTint.b, 1f - _disabledDimAlpha * 0.45f);
+                    GUI.DrawTexture(innerCard, cameo, ScaleMode.ScaleAndCrop);
                     GUI.color = prevCol;
                 }
                 else
@@ -914,15 +1055,37 @@ namespace Cnc.Rendering
                     GUI.Label(card, spec.DisplayName, _centerBoldStyle);
                 }
 
-                if (progress > 0.001f)
+                // Disabled frosted veil when unaffordable
+                if (!canAfford)
                 {
-                    float remH = (card.height - 2f) * (1f - progress);
-                    DrawSolid(new Rect(card.x + 1f, card.y + 1f, card.width - 2f, remH), new Color(0f, 0f, 0f, _progressVeilAlpha));
-                    DrawSolid(new Rect(card.x + 1f, card.yMax - 4f, (card.width - 2f) * progress, 3f), _colPowerSupply);
+                    if (disabledOvTex != null)
+                    {
+                        Color prev = GUI.color;
+                        GUI.color = new Color(1f, 1f, 1f, _disabledDimAlpha);
+                        GUI.DrawTexture(innerCard, disabledOvTex, ScaleMode.StretchToFill);
+                        GUI.color = prev;
+                    }
+                    else
+                    {
+                        DrawSolid(innerCard, new Color(_colProgressVeil.r, _colProgressVeil.g, _colProgressVeil.b, _disabledDimAlpha * 0.65f));
+                    }
                 }
 
-                if ((hovered || isActivePlace) && selFrameTex != null)
+                // 4-mode GPU anti-aliased frosted progress veil (CW / CCW / TopDown / BottomUp) + optional bottom bar
+                if (progress > 0.001f)
+                {
+                    DrawCardProgressVeil(innerCard, progress, veilTex);
+                    if (_progressBarHeightPx > 0)
+                    {
+                        DrawSolid(new Rect(innerCard.x, innerCard.yMax - _progressBarHeightPx, innerCard.width * progress, _progressBarHeightPx), _colProgressBar);
+                    }
+                }
+
+                // Distinct Active/Selected Frame vs Hover Frame vs Normal Card Frame
+                if (isActivePlace && selFrameTex != null)
                     GUI.DrawTexture(card, selFrameTex, ScaleMode.StretchToFill);
+                else if (hovered && (hoverFrameTex ?? selFrameTex) != null)
+                    GUI.DrawTexture(card, hoverFrameTex ?? selFrameTex, ScaleMode.StretchToFill);
                 else if (cardFrameTex != null)
                     GUI.DrawTexture(card, cardFrameTex, ScaleMode.StretchToFill);
                 else
@@ -975,11 +1138,10 @@ namespace Cnc.Rendering
                 else
                     DrawBorder(card, _colSelCardBorder);
 
-                // Individual HP bar along bottom edge
+                // Individual HP bar along bottom edge (3-stop bright High->Mid->Low color)
                 float hpRatio = ent.MaxHp > 0f ? Mathf.Clamp01(ent.Hp / ent.MaxHp) : 0f;
                 DrawSolid(new Rect(card.x + 2f, card.yMax - 6f, card.width - 4f, 4f), _colInstrumentBg);
-                DrawSolid(new Rect(card.x + 2f, card.yMax - 6f, (card.width - 4f) * hpRatio, 4f),
-                    Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio));
+                DrawSolid(new Rect(card.x + 2f, card.yMax - 6f, (card.width - 4f) * hpRatio, 4f), EvaluateHpColor(hpRatio));
 
                 var ev = Event.current;
                 if (ev != null && ev.type == EventType.MouseDown && card.Contains(ev.mousePosition))
@@ -1031,13 +1193,12 @@ namespace Cnc.Rendering
                     DrawBorder(card, _colFunds);
 
                 // Bold centered group count (like Kane's Wrath "3", "13")
-                GUI.Label(new Rect(card.x, card.y, card.width, card.height - 8f), grp.Count.ToString(), _bigCountStyle);
+                DrawShadowedLabel(new Rect(card.x, card.y, card.width, card.height - 8f), grp.Count.ToString(), _bigCountStyle);
 
-                // Group average HP bar
+                // Group average HP bar (3-stop bright High->Mid->Low color)
                 float hpRatio = grp.TotalMaxHp > 0f ? Mathf.Clamp01(grp.TotalHp / grp.TotalMaxHp) : 0f;
                 DrawSolid(new Rect(card.x + 2f, card.yMax - 6f, card.width - 4f, 4f), _colInstrumentBg);
-                DrawSolid(new Rect(card.x + 2f, card.yMax - 6f, (card.width - 4f) * hpRatio, 4f),
-                    Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio));
+                DrawSolid(new Rect(card.x + 2f, card.yMax - 6f, (card.width - 4f) * hpRatio, 4f), EvaluateHpColor(hpRatio));
 
                 var ev = Event.current;
                 if (ev != null && ev.type == EventType.MouseDown && card.Contains(ev.mousePosition))
@@ -1091,7 +1252,7 @@ namespace Cnc.Rendering
             Rect titleBar = new Rect(r.x + 8f, r.y + 6f, 244f, 22f);
             DrawSolid(titleBar, _colInstrumentBg);
             float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
-            Color hpCol = Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio);
+            Color hpCol = EvaluateHpColor(hpRatio);
             Rect hpRect = new Rect(titleBar.x + 1f, titleBar.y + 1f, (titleBar.width - 2f) * hpRatio, titleBar.height - 2f);
             var hpFillTex = TryGetUiTexture(texs?.HpBarFillUri);
             if (hpFillTex != null)
@@ -1366,13 +1527,37 @@ namespace Cnc.Rendering
             bool hovered = IsHovered(rect);
             DrawButtonBase(rect, false, hovered, _colCardBg, _colBorder);
             string uri = null;
-            _activeTheme.Textures?.ToolIconUris?.TryGetValue(toolKey, out uri);
+            if (hovered && _activeTheme.Textures?.ToolIconOnUris != null)
+                _activeTheme.Textures.ToolIconOnUris.TryGetValue(toolKey, out uri);
+            if (string.IsNullOrEmpty(uri))
+                _activeTheme.Textures?.ToolIconUris?.TryGetValue(toolKey, out uri);
             var tex = TryGetUiTexture(uri);
             if (tex != null)
                 GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 2f, rect.width - 6f, rect.height - 4f), tex, ScaleMode.ScaleToFit);
             else
-                GUI.Label(rect, fallbackGlyph, _centerBoldStyle);
+                DrawShadowedLabel(rect, fallbackGlyph, _centerBoldStyle);
             RegisterHover(rect, title, desc, false);
+        }
+
+        private void DrawCardProgressVeil(Rect rect, float progress, Texture2D frostedTex)
+        {
+            if (_cardVeilMat != null)
+            {
+                if (Event.current == null || Event.current.type == EventType.Repaint)
+                {
+                    _cardVeilMat.SetColor("_VeilColor", _colProgressVeil);
+                    _cardVeilMat.SetColor("_EdgeColor", _colProgressEdgeGlow);
+                    _cardVeilMat.SetFloat("_Progress", Mathf.Clamp01(progress));
+                    _cardVeilMat.SetFloat("_Mode", _cardProgressMode);
+                    Graphics.DrawTexture(rect, frostedTex != null ? frostedTex : _pixel, _cardVeilMat);
+                }
+                return;
+            }
+
+            // Headless fallback if shader unavailable
+            float remH = rect.height * (1f - Mathf.Clamp01(progress));
+            float y = _cardProgressMode == 2 ? (rect.yMax - remH) : rect.y;
+            DrawSolid(new Rect(rect.x, y, rect.width, remH), _colProgressVeil);
         }
 
         private static bool IsHovered(Rect rect)
@@ -1579,8 +1764,8 @@ namespace Cnc.Rendering
                     float h = terrain.SampleHeight(wx, wz);
                     float w = terrain.SampleWaterLevel(wx, wz);
                     Color c = (!float.IsNegativeInfinity(w) && h <= w + 0.05f)
-                        ? new Color(0.11f, 0.24f, 0.42f, 1f)
-                        : Color.Lerp(new Color(0.24f, 0.34f, 0.22f, 1f), new Color(0.50f, 0.48f, 0.44f, 1f), Mathf.Clamp01(h / 18f));
+                        ? _colRadarWater
+                        : Color.Lerp(_colRadarLandLow, _colRadarLandHigh, Mathf.Clamp01(h / 18f));
                     _radarBasePixels[y * RadarResolution + x] = c;
                 }
             }
@@ -1630,7 +1815,7 @@ namespace Cnc.Rendering
                         else if (state == VisibilityState.Explored)
                         {
                             var p = _radarFramePixels[idx];
-                            _radarFramePixels[idx] = new Color32((byte)(p.r * 0.45f), (byte)(p.g * 0.45f), (byte)(p.b * 0.45f), 255);
+                            _radarFramePixels[idx] = new Color32((byte)(p.r * _radarExploredDimMul), (byte)(p.g * _radarExploredDimMul), (byte)(p.b * _radarExploredDimMul), 255);
                         }
                     }
                 }

@@ -62,6 +62,7 @@ namespace Cnc.Editor
                 CncShaderIds.ShaderPropInstanced,
                 CncShaderIds.ShaderDecal,
                 CncShaderIds.ShaderFallbackError,
+                "CNC/UiCardVeil",
                 "Universal Render Pipeline/Unlit",
                 "Universal Render Pipeline/Lit",
                 "Universal Render Pipeline/Particles/Unlit",

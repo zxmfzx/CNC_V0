@@ -31,6 +31,18 @@
     "progressVeilAlpha": 0.5,
     "disabledDimAlpha": 0.52
   },
+  "cardOverlay": {
+    "progressMode": "VerticalBottomUp",
+    "progressBarHeightPx": 3
+  },
+  "powerMeter": {
+    "tickCount": 36,
+    "tickFillRatio": 0.76,
+    "tickOffAlpha": 0.34,
+    "tightThreshold": 25,
+    "sliderWidthPx": 24,
+    "sliderHeightPx": 12
+  },
   "layout": {
     "sliceBorderPx": 12,
     "m2VerticalCapPx": 28
