@@ -51,7 +51,7 @@
   },
   "typography": {
     "fontUri": null,
-    "numericFontUri": null,
+    "numericFontUri": "pack://ui/fonts/RA3_HudFont_Numeric.ttf",
     "fundsFontSize": 15,
     "headerFontSize": 13,
     "countFontSize": 18,
@@ -72,7 +72,7 @@
     "tickOffAlpha": 0.34,
     "tightThreshold": 25,
     "sliderWidthPx": 24,
-    "sliderHeightPx": 12
+    "sliderHeightPx": 13
   },
   "layout": {
     "sliceBorderPx": 10,
