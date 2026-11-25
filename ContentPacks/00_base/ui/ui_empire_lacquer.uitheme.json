@@ -28,7 +28,7 @@
     "disabledDimAlpha": 0.52
   },
   "layout": {
-    "sliceBorderPx": 16
+    "sliceBorderPx": 12
   },
   "textures": {
     "m1PanelBgUri": "pack://ui/empire_skin/m1_panel_bg.png",
