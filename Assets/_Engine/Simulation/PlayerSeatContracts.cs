@@ -32,7 +32,9 @@ namespace Cnc.Simulation
         UseAbility = 6,
         SetReflexStance = 7,
         Deploy = 8,
-        ForceAttack = 9
+        ForceAttack = 9,
+        CancelProduction = 10,
+        SetPrimaryBuilding = 11
     }
 
     public sealed class SeatCommand

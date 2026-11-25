@@ -62,7 +62,7 @@
     "shadowOffsetPx": 1
   },
   "cardOverlay": {
-    "progressMode": "RadialCounterClockwise",
+    "progressMode": "RadialClockwise",
     "progressBarHeightPx": 0
   },
   "powerMeter": {

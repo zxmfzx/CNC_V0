@@ -68,9 +68,11 @@ namespace Cnc.Rendering
 
         private CncSidebarTab _activeTab = CncSidebarTab.Buildings;
         private bool _showingSelectionGrid;
-        private bool _m2Expanded = true;
+        private bool _m2Expanded;
         private int _lastObservedSelectionRev = -1;
         private int _lastObservedEmptyClickRev = -1;
+        private CncSidebarTab _lastPressedTab = CncSidebarTab.Buildings;
+        private float _lastPressedTabTime = -10f;
         private readonly List<EntitySpec>[] _prodTabEntities = new List<EntitySpec>[4];
         private readonly Dictionary<string, Texture2D> _uiTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _uiTexturesPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -130,7 +132,7 @@ namespace Cnc.Rendering
         private float _radarFrustumFillAlpha = 0.18f;
         private float _progressVeilAlpha = 0.62f;
         private float _disabledDimAlpha = 0.50f;
-        private int _cardProgressMode = 1; // 0=CW, 1=CCW, 2=TopDown, 3=BottomUp
+        private int _cardProgressMode = 0; // 0=CW, 1=CCW, 2=TopDown, 3=BottomUp
         private int _progressBarHeightPx = 0;
         private int _powerTickCount = 36;
         private float _powerTickFillRatio = 0.76f;
@@ -229,6 +231,7 @@ namespace Cnc.Rendering
 
             RebuildCatalog();
             BakeRadarTerrainBase();
+            _m2Expanded = _world != null && _seat != null && _world.GetPrimaryConstructionYard(_seat.SeatId) != null;
         }
 
         public void RebuildCatalog()
@@ -261,6 +264,11 @@ namespace Cnc.Rendering
                 var spec = entities[i];
                 if (!string.IsNullOrEmpty(spec.FactionId) &&
                     !string.Equals(spec.FactionId, _seat.FactionId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                // RA2 rule: Construction Yards are deployed from an MCV, never directly built from the Q sidebar.
+                if (SimulationWorld.IsConstructionYard(spec))
                 {
                     continue;
                 }
@@ -382,7 +390,7 @@ namespace Cnc.Rendering
             if (string.Equals(mode, "RadialCounterClockwise", StringComparison.OrdinalIgnoreCase)) return 1;
             if (string.Equals(mode, "VerticalTopDown", StringComparison.OrdinalIgnoreCase)) return 2;
             if (string.Equals(mode, "VerticalBottomUp", StringComparison.OrdinalIgnoreCase)) return 3;
-            return 1;
+            return 0;
         }
 
         private Color EvaluateHpColor(float ratio)
@@ -397,18 +405,7 @@ namespace Cnc.Rendering
         {
             string cat = spec.Category ?? string.Empty;
             if (string.Equals(cat, "Structure", StringComparison.OrdinalIgnoreCase))
-            {
-                if (spec.Tags != null)
-                {
-                    for (int i = 0; i < spec.Tags.Count; i++)
-                    {
-                        if (string.Equals(spec.Tags[i], "Defense", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(spec.Tags[i], "Turret", StringComparison.OrdinalIgnoreCase))
-                            return 1; // Defenses (W)
-                    }
-                }
-                return 0; // Buildings (Q)
-            }
+                return SimulationWorld.IsDefenseStructure(spec) ? 1 : 0; // Defenses (W) vs Buildings (Q)
             if (string.Equals(cat, "Infantry", StringComparison.OrdinalIgnoreCase)) return 2; // Infantry (E)
             // Heavy (R): Vehicles, Aircraft, and Naval all share the single Heavy queue (gated by prerequisites).
             return 3;
@@ -416,17 +413,97 @@ namespace Cnc.Rendering
 
         private static float UiScale => Mathf.Max(0.6f, Screen.height / ReferenceHeight);
 
-        private void ToggleOrSelectTab(CncSidebarTab tab)
+        private SimEntity ResolvePrimaryProducerForTab(CncSidebarTab tab)
         {
-            if (!_showingSelectionGrid && _activeTab == tab)
+            if (_world == null || _seat == null) return null;
+            switch (tab)
             {
-                _m2Expanded = !_m2Expanded;
+                case CncSidebarTab.Buildings:
+                case CncSidebarTab.Defenses:
+                    return _world.GetPrimaryConstructionYard(_seat.SeatId);
+                case CncSidebarTab.Infantry:
+                    return _world.GetPrimaryBuilding(_seat.SeatId, PrimaryBuildingCategory.InfantryFactory);
+                case CncSidebarTab.Heavy:
+                    return _world.GetPrimaryBuilding(_seat.SeatId, PrimaryBuildingCategory.VehicleFactory)
+                        ?? _world.GetPrimaryBuilding(_seat.SeatId, PrimaryBuildingCategory.AircraftFactory)
+                        ?? _world.GetPrimaryBuilding(_seat.SeatId, PrimaryBuildingCategory.NavalFactory);
+                default:
+                    return null;
             }
-            else
+        }
+
+        /// <summary>
+        /// Unified Red Alert 2 style Q/W/E/R selection (identical to left-clicking a production building):
+        /// - Each key selects that category's Primary Producer Building (Q/W -> Primary ConYard, E -> Primary Barracks,
+        ///   R -> Primary WarFactory/Airfield/NavalYard) and opens/keeps its build tab (never collapses on repeat press).
+        /// - Double-pressing Q/W/E/R focuses camera onto that Primary Producer Building.
+        /// - If the seat has NO live producer for that tab, the tab does NOT open (and for Q specifically, selects
+        ///   the Primary MCV so the player can press F immediately to deploy).
+        /// - On Q/W: arms any Ready structure for placement; switching tabs cancels any previous placement ghost.
+        /// </summary>
+        private void SelectProductionTab(CncSidebarTab tab)
+        {
+            if (_world == null || _seat == null || _humanInput == null) return;
+
+            bool isDoublePress = (_lastPressedTab == tab) && (Time.unscaledTime - _lastPressedTabTime <= 0.35f);
+            _lastPressedTab = tab;
+            _lastPressedTabTime = Time.unscaledTime;
+
+            SimEntity producer = ResolvePrimaryProducerForTab(tab);
+            if (producer == null)
             {
-                _showingSelectionGrid = false;
-                _activeTab = tab;
-                _m2Expanded = true;
+                if (!string.IsNullOrEmpty(_humanInput.ActiveBuildStructureId))
+                {
+                    _humanInput.CancelPlacementGhost();
+                }
+
+                // Special Q helper: when no Construction Yard exists yet, select Primary MCV for quick F deploy!
+                if (tab == CncSidebarTab.Buildings)
+                {
+                    var primaryMcv = _world.GetPrimaryMcv(_seat.SeatId);
+                    if (primaryMcv != null)
+                    {
+                        _humanInput.SelectSingleEntity(primaryMcv.EntityId);
+                        _lastObservedSelectionRev = _humanInput.SelectionRevision;
+                        if (isDoublePress)
+                        {
+                            _camera?.FocusOn(new Vector3(primaryMcv.Position.X, 0f, primaryMcv.Position.Z));
+                        }
+                    }
+                }
+                return;
+            }
+
+            _showingSelectionGrid = false;
+            _activeTab = tab;
+            _m2Expanded = true;
+
+            // Select the Primary Producer Building (same behavior as left-clicking it on the map)
+            _humanInput.SelectSingleEntity(producer.EntityId);
+            _lastObservedSelectionRev = _humanInput.SelectionRevision;
+            if (isDoublePress)
+            {
+                _camera?.FocusOn(new Vector3(producer.Position.X, 0f, producer.Position.Z));
+            }
+
+            if (tab == CncSidebarTab.Buildings || tab == CncSidebarTab.Defenses)
+            {
+                string readyDefId = _world.GetReadyStructureDefId(_seat.SeatId, isDefense: tab == CncSidebarTab.Defenses);
+                if (!string.IsNullOrEmpty(readyDefId))
+                {
+                    if (!string.Equals(_humanInput.ActiveBuildStructureId, readyDefId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _humanInput.BeginBuildPlacement(readyDefId);
+                    }
+                }
+                else if (!string.IsNullOrEmpty(_humanInput.ActiveBuildStructureId))
+                {
+                    _humanInput.CancelPlacementGhost();
+                }
+            }
+            else if (!string.IsNullOrEmpty(_humanInput.ActiveBuildStructureId))
+            {
+                _humanInput.CancelPlacementGhost();
             }
         }
 
@@ -445,12 +522,6 @@ namespace Cnc.Rendering
                         string.Equals(t, "Hub", StringComparison.OrdinalIgnoreCase))
                     {
                         tab = CncSidebarTab.Buildings;
-                        return true;
-                    }
-                    if (string.Equals(t, "Defense", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(t, "Turret", StringComparison.OrdinalIgnoreCase))
-                    {
-                        tab = CncSidebarTab.Defenses;
                         return true;
                     }
                     if (string.Equals(t, "InfantryFactory", StringComparison.OrdinalIgnoreCase))
@@ -474,13 +545,20 @@ namespace Cnc.Rendering
         {
             if (_world == null || _seat == null || _humanInput == null) return;
 
-            // Q / W / E / R production tab hotkeys (when Esc menu is closed)
+            // Q / W / E / R production tab hotkeys + Space to set selected building as Primary (when Esc menu is closed)
             if (!_escMenuOpen)
             {
-                if (CncInputReader.WasKeyPressed(Key.Q)) ToggleOrSelectTab(CncSidebarTab.Buildings);
-                else if (CncInputReader.WasKeyPressed(Key.W)) ToggleOrSelectTab(CncSidebarTab.Defenses);
-                else if (CncInputReader.WasKeyPressed(Key.E)) ToggleOrSelectTab(CncSidebarTab.Infantry);
-                else if (CncInputReader.WasKeyPressed(Key.R)) ToggleOrSelectTab(CncSidebarTab.Heavy);
+                if (CncInputReader.WasKeyPressed(Key.Q)) SelectProductionTab(CncSidebarTab.Buildings);
+                else if (CncInputReader.WasKeyPressed(Key.W)) SelectProductionTab(CncSidebarTab.Defenses);
+                else if (CncInputReader.WasKeyPressed(Key.E)) SelectProductionTab(CncSidebarTab.Infantry);
+                else if (CncInputReader.WasKeyPressed(Key.R)) SelectProductionTab(CncSidebarTab.Heavy);
+                else if (CncInputReader.WasKeyPressed(Key.Space)) _humanInput.TrySetPrimaryFromSelection();
+            }
+
+            // If the last producer building for the currently open production tab is packed or destroyed, collapse M2 automatically.
+            if (_m2Expanded && !_showingSelectionGrid && ResolvePrimaryProducerForTab(_activeTab) == null)
+            {
+                _m2Expanded = false;
             }
 
             // Clicking empty ground on the battlefield collapses BOTH M3 (selection detail) AND M2 (15-slot build grid)!
@@ -953,9 +1031,11 @@ namespace Cnc.Rendering
                 bool active = _m2Expanded && !_showingSelectionGrid && _activeTab == tabEnum;
                 bool hovered = IsHovered(tr);
                 int itemCount = _prodTabEntities[i]?.Count ?? 0;
+                bool hasProducer = ResolvePrimaryProducerForTab(tabEnum) != null;
+                bool tabAvailable = itemCount > 0 && hasProducer;
 
-                Color bg = active ? _colBtnHighlight : (itemCount > 0 ? _colCardBg : _colCardDisabledBg);
-                DrawButtonBase(tr, active, hovered, bg, active ? _colBtnHighlightBorder : _colBorder, available: itemCount > 0);
+                Color bg = active ? _colBtnHighlight : (tabAvailable ? _colCardBg : _colCardDisabledBg);
+                DrawButtonBase(tr, active, hovered, bg, active ? _colBtnHighlightBorder : _colBorder, available: tabAvailable);
 
                 string key = ProdIconKeys[i];
                 string uri = null;
@@ -981,12 +1061,60 @@ namespace Cnc.Rendering
                 DrawShadowedLabel(new Rect(tr.x + 3f, tr.y + 1f, 16f, 15f), TabShortTags[i], _smallStyle);
                 _smallStyle.normal.textColor = _colText;
 
-                if (GUI.Button(tr, GUIContent.none, GUIStyle.none))
+                // RA2 status indicator on Q (Buildings) / W (Defenses): slim progress bar while building, pulsing gold when Ready!
+                string tabStatusHint = string.Empty;
+                if (i == 0 || i == 1)
                 {
-                    ToggleOrSelectTab(tabEnum);
+                    var slot = _world.GetStructureBuildSlot(_seat.SeatId, isDefense: i == 1);
+                    if (slot.HasActive)
+                    {
+                        if (slot.IsReady)
+                        {
+                            float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6.5f);
+                            Color readyCol = new Color(_colFunds.r, _colFunds.g, _colFunds.b, pulse);
+                            DrawSolid(new Rect(tr.x + 3f, tr.yMax - 5f, tr.width - 6f, 3f), readyCol);
+                            DrawBorder(tr, readyCol);
+                            tabStatusHint = $"\n[就绪] 按 [{TabShortTags[i]}] 立即选中摆放！";
+                        }
+                        else
+                        {
+                            DrawSolid(new Rect(tr.x + 3f, tr.yMax - 4f, (tr.width - 6f) * slot.Progress, 2f), _colProgressBar);
+                            tabStatusHint = $"\n建造中: {slot.RemainingSec:F1}s";
+                        }
+                    }
                 }
 
-                RegisterHover(tr, TabNames[i], $"单建造序列 | 可用项: {itemCount}\n快捷键 [{TabShortTags[i]}] 切换或折叠；多座同类工厂自动加速生产。", false);
+                if (GUI.Button(tr, GUIContent.none, GUIStyle.none))
+                {
+                    SelectProductionTab(tabEnum);
+                }
+
+                string tabDesc;
+                if (i == 0)
+                {
+                    tabDesc = hasProducer
+                        ? $"单建造序列 | 可用项: {itemCount}\n快捷键 [Q] 选中主基地并展开建筑栏（就绪时自动拿起摆放，双击 Q 聚焦，再次按下不隐藏）。{tabStatusHint}"
+                        : "当前无已部署建造厂，建筑栏不可用。\n按 [Q] 选中主基地车后按 [F] 展开基地即可建造。";
+                }
+                else if (i == 1)
+                {
+                    tabDesc = hasProducer
+                        ? $"单建造序列 | 可用项: {itemCount}\n快捷键 [W] 选中主基地并切换防御栏（取消建筑摆放，就绪时自动拿起摆放，再次按下不隐藏）。{tabStatusHint}"
+                        : "当前无已部署建造厂，防御栏不可用。\n请先按 [Q] 选中主基地车并按 [F] 展开基地。";
+                }
+                else if (i == 2)
+                {
+                    tabDesc = hasProducer
+                        ? $"单建造序列 | 可用项: {itemCount}\n快捷键 [E] 选中主兵营并展开步兵栏（双击 E 聚焦，再次按下不隐藏）；选中任意兵营按 [空格] 或双击可设为主要建筑。"
+                        : "当前无已建成的兵营，步兵栏不可用。\n请先在建筑栏 (Q) 建造兵营。";
+                }
+                else
+                {
+                    tabDesc = hasProducer
+                        ? $"单建造序列 | 可用项: {itemCount}\n快捷键 [R] 选中主重工并展开重工栏（双击 R 聚焦，再次按下不隐藏）；选中任意重工按 [空格] 或双击可设为主要建筑。"
+                        : "当前无已建成的重工/空指部/船厂，重工栏不可用。\n请先在建筑栏 (Q) 建造机甲工厂。";
+                }
+                RegisterHover(tr, TabNames[i], tabDesc, false);
             }
         }
 
@@ -1066,11 +1194,36 @@ namespace Cnc.Rendering
                 var spec = list[i];
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
-                bool isActivePlace = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
                 bool hasPrereq = _world.SeatHasPrerequisites(_seat.SeatId, spec.Prerequisites);
-                bool canBuild = hasPrereq && funds >= spec.Cost;
                 bool hovered = Event.current != null && card.Contains(Event.current.mousePosition);
-                GetQueueInfo(spec.Id, out int qCount, out float progress);
+
+                bool isThisStructSlot = false;
+                bool isOtherStructBusy = false;
+                bool isStructReady = false;
+                bool isStructBuilding = false;
+                float structRemainingSec = 0f;
+                int qCount = 0;
+                float progress = 0f;
+
+                if (isStruct)
+                {
+                    var slot = _world.GetStructureBuildSlot(_seat.SeatId, SimulationWorld.IsDefenseStructure(spec));
+                    isThisStructSlot = slot.HasActive && string.Equals(slot.DefId, spec.Id, StringComparison.OrdinalIgnoreCase);
+                    isOtherStructBusy = slot.HasActive && !isThisStructSlot;
+                    isStructReady = isThisStructSlot && slot.IsReady;
+                    isStructBuilding = isThisStructSlot && !slot.IsReady;
+                    structRemainingSec = slot.RemainingSec;
+                    if (isStructBuilding) progress = slot.Progress;
+                }
+                else
+                {
+                    GetQueueInfo(spec.Id, out qCount, out progress);
+                }
+
+                bool isActivePlace = isStructReady && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
+                bool canBuild = isStruct
+                    ? (isThisStructSlot || (!isOtherStructBusy && hasPrereq && funds >= spec.Cost))
+                    : (hasPrereq && funds >= spec.Cost);
 
                 DrawSolid(card, canBuild ? _colCardBg : _colCardDisabledBg);
                 Rect innerCard = new Rect(card.x + 1f, card.y + 1f, card.width - 2f, card.height - 2f);
@@ -1082,6 +1235,10 @@ namespace Cnc.Rendering
                         GUI.color = Color.Lerp(Color.white, _colDisabledCardTint, _disabledDimAlpha);
                     GUI.DrawTexture(innerCard, cameo, ScaleMode.ScaleAndCrop);
                     GUI.color = prevCol;
+                    if (!canBuild && !isThisStructSlot)
+                    {
+                        DrawSolid(innerCard, new Color(0.05f, 0.06f, 0.08f, 0.45f));
+                    }
                 }
                 else
                 {
@@ -1089,7 +1246,7 @@ namespace Cnc.Rendering
                 }
 
                 // 4-mode GPU anti-aliased frosted progress veil (CW / CCW / TopDown / BottomUp) + optional bottom bar
-                if (progress > 0.001f)
+                if (isStructBuilding || (!isStruct && progress > 0.001f))
                 {
                     DrawCardProgressVeil(innerCard, progress, veilTex);
                     if (_progressBarHeightPx > 0)
@@ -1098,7 +1255,7 @@ namespace Cnc.Rendering
                     }
                 }
 
-                // Distinct Active/Selected Frame vs Hover Frame vs Normal Card Frame
+                // Distinct Active/Selected Frame vs Ready Pulse vs Hover Frame vs Normal Card Frame
                 if (isActivePlace && selFrameTex != null)
                     GUI.DrawTexture(card, selFrameTex, ScaleMode.StretchToFill);
                 else if (hovered && (hoverFrameTex ?? selFrameTex) != null)
@@ -1108,16 +1265,59 @@ namespace Cnc.Rendering
                 else
                     DrawBorder(card, isActivePlace ? _colBtnHighlightBorder : (hovered ? _factionAccent : _colBorder));
 
-                // Pure Kane's Wrath card: NO price bar clutter; show white count ONLY when queued!
-                if (qCount > 0)
+                // RA2 "READY / 就绪" badge on completed structure card
+                if (isStructReady)
+                {
+                    float pulse = isActivePlace ? 1f : (0.70f + 0.30f * Mathf.Sin(Time.unscaledTime * 6.5f));
+                    DrawBorder(innerCard, new Color(_colFunds.r, _colFunds.g, _colFunds.b, pulse));
+                    Rect badge = new Rect(innerCard.x + 4f, innerCard.yMax - 20f, innerCard.width - 8f, 16f);
+                    DrawSolid(badge, new Color(0.06f, 0.08f, 0.10f, 0.86f));
+                    Color origCol = _centerBoldStyle.normal.textColor;
+                    _centerBoldStyle.normal.textColor = isActivePlace ? Color.white : _colFunds;
+                    DrawShadowedLabel(badge, isActivePlace ? "摆放中" : "就绪", _centerBoldStyle);
+                    _centerBoldStyle.normal.textColor = origCol;
+                }
+                // Pure Kane's Wrath unit card: NO price bar clutter; show white count ONLY when queued!
+                else if (qCount > 0)
                 {
                     DrawShadowedLabel(new Rect(card.x, card.y, card.width, card.height - 4f), qCount.ToString(), _bigCountStyle);
                 }
 
-                if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+                var ev = Event.current;
+                if (ev != null && ev.type == EventType.MouseDown && card.Contains(ev.mousePosition))
                 {
-                    if (isStruct) _humanInput.BeginBuildPlacement(spec.Id);
-                    else _humanInput.SubmitProduce(spec.Id);
+                    if (ev.button == 0)
+                    {
+                        if (isStruct)
+                        {
+                            if (isStructReady)
+                            {
+                                _humanInput.BeginBuildPlacement(spec.Id);
+                            }
+                            else if (!isStructBuilding && !isOtherStructBusy)
+                            {
+                                _humanInput.SubmitProduce(spec.Id);
+                            }
+                        }
+                        else
+                        {
+                            _humanInput.SubmitProduce(spec.Id);
+                        }
+                        ev.Use();
+                    }
+                    else if (ev.button == 1)
+                    {
+                        if (isStruct && isThisStructSlot)
+                        {
+                            _humanInput.SubmitCancelProduction(spec.Id);
+                            ev.Use();
+                        }
+                        else if (!isStruct && qCount > 0)
+                        {
+                            _humanInput.SubmitCancelProduction(spec.Id);
+                            ev.Use();
+                        }
+                    }
                 }
 
                 if (hovered)
@@ -1130,10 +1330,25 @@ namespace Cnc.Rendering
                             : spec.Prerequisites[0];
                         prereqLine = $"\n[未解锁] 前置需要: {pName}";
                     }
+                    string buildStateLine = string.Empty;
+                    if (isStruct)
+                    {
+                        string tabKey = TabShortTags[(int)_activeTab];
+                        if (isStructReady)
+                            buildStateLine = $"\n>> [就绪] 左键或按 [{tabKey}] 选中摆放 | 右键取消并退款";
+                        else if (isStructBuilding)
+                            buildStateLine = $"\n>> 建造计时中 ({structRemainingSec:F1}s) | 右键取消并退款";
+                        else if (isOtherStructBusy)
+                            buildStateLine = "\n>> 当前建造栏已有建筑在建或就绪";
+                    }
+                    else if (qCount > 0)
+                    {
+                        buildStateLine = $"\n>> 队列中: ×{qCount} | 左键追加 | 右键取消并退款";
+                    }
                     RegisterHover(card, spec.DisplayName,
                         $"造价: ${spec.Cost} | 耗时: {spec.BuildTimeSec:F0}s\n生命: {spec.MaxHp:F0} | 护甲: {spec.ArmorType}" +
                         (spec.PowerDelta != 0 ? $"\n电力: {spec.PowerDelta:+0;-0;0}" : string.Empty) +
-                        prereqLine +
+                        prereqLine + buildStateLine +
                         (!string.IsNullOrEmpty(spec.DeployIntoEntityId) ? "\n>> 主动技能 (F): 可部署 / 收纳" : string.Empty), false);
                 }
             }
@@ -1294,7 +1509,9 @@ namespace Cnc.Rendering
                 DrawSolid(hpRect, new Color(hpCol.r * 0.65f, hpCol.g * 0.65f, hpCol.b * 0.65f, 0.92f));
             }
             DrawOverlayFrame(titleBar, texs?.TitleBarFrameUri, _colBorder, _instrumentFrameBleedPx);
-            string titleText = isMixed ? $"混合编队 ({_selectedEntitiesScratch.Count})" : primary.Spec.DisplayName;
+            string titleText = isMixed
+                ? $"混合编队 ({_selectedEntitiesScratch.Count})"
+                : (_world.IsPrimaryBuilding(primary) ? $"{primary.Spec.DisplayName} [主要]" : primary.Spec.DisplayName);
             DrawShadowedLabel(titleBar, titleText, _headerStyle);
 
             // 2. Upper-Left Count Slot (x: 8..86, y: 34..94, 78 x 60, aligned with M2 Col 0!)

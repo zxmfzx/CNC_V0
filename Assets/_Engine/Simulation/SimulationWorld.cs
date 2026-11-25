@@ -32,6 +32,7 @@ namespace Cnc.Simulation
         private readonly List<SimEvent> _tickEvents = new List<SimEvent>(64);
 
         private int _nextEntityId = 1;
+        private int _nextCreatedOrder = 1;
         private int _nextProjectileId = 1;
         private float _hazardAccumulator;
 
@@ -139,7 +140,10 @@ namespace Cnc.Simulation
                 finalPos = new Float3(position.X, baseY, position.Z);
             }
 
-            var entity = new SimEntity(_nextEntityId++, handle, spec, ownerSeatId, finalPos, yawDeg);
+            var entity = new SimEntity(_nextEntityId++, handle, spec, ownerSeatId, finalPos, yawDeg)
+            {
+                CreatedOrder = _nextCreatedOrder++
+            };
             _entities.Add(entity);
             _entityById[entity.EntityId] = entity;
 
@@ -248,25 +252,67 @@ namespace Cnc.Simulation
             switch (cmd.Kind)
             {
                 case SeatCommandKind.ProduceEntity:
+                    if (!_db.Entities.TryGetById(cmd.DefId, out var prodDefCheck))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
+                    }
+                    bool isStructProd = string.Equals(prodDefCheck.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                    if (isStructProd)
+                    {
+                        if (IsConstructionYard(prodDefCheck))
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                                $"Construction Yard '{prodDefCheck.Id}' cannot be built directly; deploy an MCV instead.");
+                        }
+                        if (CountBuildHubs(seat.SeatId) <= 0)
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
+                                "Deploy an MCV into a Construction Yard before constructing structures.");
+                        }
+                        bool isDefense = IsDefenseStructure(prodDefCheck);
+                        var activeSlot = seat.GetStructureSlot(isDefense);
+                        if (activeSlot != null)
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.CooldownActive,
+                                activeSlot.IsReady
+                                    ? $"Structure '{activeSlot.DefId}' is ready to place."
+                                    : $"Already constructing '{activeSlot.DefId}'.");
+                        }
+                    }
+                    if (seat.Funds < prodDefCheck.Cost)
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds, $"Need {prodDefCheck.Cost}, have {seat.Funds}.");
+                    }
+                    if (!HasPrerequisites(seat.SeatId, prodDefCheck.Prerequisites))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked, $"Missing prerequisite for '{prodDefCheck.Id}'.");
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
                 case SeatCommandKind.PlaceStructure:
                     if (!_db.Entities.TryGetById(cmd.DefId, out var def))
                     {
                         return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
                     }
-                    if (cmd.Kind == SeatCommandKind.ProduceEntity &&
-                        string.Equals(def.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(def.Category, "Structure", StringComparison.OrdinalIgnoreCase))
                     {
-                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Structure '{def.Id}' must be placed via PlaceStructure.");
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Entity '{def.Id}' is not a Structure.");
                     }
-                    if (seat.Funds < def.Cost)
+                    bool placeIsDefense = IsDefenseStructure(def);
+                    var readySlot = seat.GetStructureSlot(placeIsDefense);
+                    bool consumingReadySlot = readySlot != null && readySlot.IsReady &&
+                        string.Equals(readySlot.DefId, def.Id, StringComparison.OrdinalIgnoreCase);
+                    if (!consumingReadySlot)
                     {
-                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds, $"Need {def.Cost}, have {seat.Funds}.");
+                        if (seat.Funds < def.Cost)
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds, $"Need {def.Cost}, have {seat.Funds}.");
+                        }
+                        if (!HasPrerequisites(seat.SeatId, def.Prerequisites))
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked, $"Missing prerequisite for '{def.Id}'.");
+                        }
                     }
-                    if (!HasPrerequisites(seat.SeatId, def.Prerequisites))
-                    {
-                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked, $"Missing prerequisite for '{def.Id}'.");
-                    }
-                    if (cmd.Kind == SeatCommandKind.PlaceStructure)
                     {
                         GetStructureGridSize(def, out int fw, out int fh);
                         bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
@@ -292,6 +338,26 @@ namespace Cnc.Simulation
                         {
                             return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.OutOfBuildRadius, "Target location is outside friendly Construction Yard build radius.");
                         }
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.CancelProduction:
+                    if (!_db.Entities.TryGetById(cmd.DefId, out var cancelDef))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
+                    }
+                    if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var slot = seat.GetStructureSlot(IsDefenseStructure(cancelDef));
+                        if (slot == null || !string.Equals(slot.DefId, cancelDef.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"No active build for '{cancelDef.Id}'.");
+                        }
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+                    }
+                    if (!HasQueuedUnit(seat.SeatId, cancelDef.Id))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"No queued unit for '{cancelDef.Id}'.");
                     }
                     return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
 
@@ -344,6 +410,20 @@ namespace Cnc.Simulation
                         !Enum.TryParse<TacticalReflexStance>(cmd.StanceTag, ignoreCase: true, out _))
                     {
                         return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, $"Unknown reflex stance '{cmd.StanceTag}'.");
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.SetPrimaryBuilding:
+                    int primaryId = cmd.TargetEntityId > 0
+                        ? cmd.TargetEntityId
+                        : (cmd.EntityIds != null && cmd.EntityIds.Count > 0 ? cmd.EntityIds[0] : -1);
+                    if (!_entityById.TryGetValue(primaryId, out var primaryCand) || !primaryCand.IsAlive || primaryCand.OwnerSeatId != seat.SeatId)
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "Target building or MCV not found.");
+                    }
+                    if (!CanBePrimaryBuilding(primaryCand.Spec))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"'{primaryCand.Spec.DisplayName}' cannot be set as Primary Building.");
                     }
                     return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
 
@@ -427,15 +507,23 @@ namespace Cnc.Simulation
                     if (_db.Entities.TryGetById(cmd.DefId, out var prodDef))
                     {
                         seat.Funds -= prodDef.Cost;
-                        SimEntity factory = FindProducerForSeat(seat.SeatId, prodDef);
-                        if (factory != null)
+                        if (string.Equals(prodDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
                         {
-                            factory.ProductionQueue.Enqueue(new ProductionQueueItem(prodDef.Id, prodDef.BuildTimeSec));
+                            bool isDef = IsDefenseStructure(prodDef);
+                            seat.SetStructureSlot(isDef, new StructureBuildSlot(prodDef.Id, prodDef.BuildTimeSec, prodDef.Cost));
                         }
                         else
                         {
-                            Float3 spawnPos = FindSeatAnchorPosition(seat.SeatId);
-                            SpawnEntity(prodDef.Id, seat.SeatId, spawnPos);
+                            SimEntity factory = FindProducerForSeat(seat.SeatId, prodDef);
+                            if (factory != null)
+                            {
+                                factory.ProductionQueue.Enqueue(new ProductionQueueItem(prodDef.Id, prodDef.BuildTimeSec));
+                            }
+                            else
+                            {
+                                Float3 spawnPos = FindSeatAnchorPosition(seat.SeatId);
+                                SpawnEntity(prodDef.Id, seat.SeatId, spawnPos);
+                            }
                         }
                     }
                     break;
@@ -450,8 +538,37 @@ namespace Cnc.Simulation
                             bool onWater = string.Equals(structDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                             TacticalReflexExecutor.TrySolveSemanticPlacement(_map.Terrain, _map.Nav, _map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out pos);
                         }
-                        seat.Funds -= structDef.Cost;
+                        bool isDef = IsDefenseStructure(structDef);
+                        var ready = seat.GetStructureSlot(isDef);
+                        if (ready != null && ready.IsReady && string.Equals(ready.DefId, structDef.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            seat.SetStructureSlot(isDef, null);
+                        }
+                        else
+                        {
+                            seat.Funds -= structDef.Cost;
+                        }
                         SpawnEntity(structDef.Id, seat.SeatId, pos);
+                    }
+                    break;
+
+                case SeatCommandKind.CancelProduction:
+                    if (_db.Entities.TryGetById(cmd.DefId, out var cancelDef))
+                    {
+                        if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool isDef = IsDefenseStructure(cancelDef);
+                            var slot = seat.GetStructureSlot(isDef);
+                            if (slot != null && string.Equals(slot.DefId, cancelDef.Id, StringComparison.OrdinalIgnoreCase))
+                            {
+                                seat.Funds += slot.PaidCost;
+                                seat.SetStructureSlot(isDef, null);
+                            }
+                        }
+                        else if (CancelLastQueuedUnit(seat.SeatId, cancelDef.Id))
+                        {
+                            seat.Funds += cancelDef.Cost;
+                        }
                     }
                     break;
 
@@ -467,13 +584,47 @@ namespace Cnc.Simulation
                         string targetId = deployer.Spec.DeployIntoEntityId;
                         Float3 deployPos = deployer.Position;
                         float yaw = deployer.YawDeg;
+                        int preservedOrder = deployer.CreatedOrder;
+                        var oldPrimaryCat = ResolvePrimaryCategory(deployer.Spec);
+                        bool wasPrimary = oldPrimaryCat != PrimaryBuildingCategory.None &&
+                            seat.GetPrimaryEntityId(oldPrimaryCat) == deployer.EntityId;
 
                         RemoveEntityImmediate(deployer);
                         var spawned = SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
                         if (spawned != null)
                         {
                             spawned.Hp = Math.Max(1f, spawned.MaxHp * hpRatio);
+                            spawned.CreatedOrder = preservedOrder;
+                            if (wasPrimary && ResolvePrimaryCategory(spawned.Spec) == oldPrimaryCat)
+                            {
+                                seat.SetPrimaryEntityId(oldPrimaryCat, spawned.EntityId);
+                            }
                             _tickEvents.Add(new SimEvent(SimEventKind.EntityDeployed, WorldTick, seat.SeatId, spawned.EntityId, -1, targetId, deployPos));
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.SetPrimaryBuilding:
+                    int setPrimaryId = cmd.TargetEntityId > 0
+                        ? cmd.TargetEntityId
+                        : (cmd.EntityIds != null && cmd.EntityIds.Count > 0 ? cmd.EntityIds[0] : -1);
+                    if (_entityById.TryGetValue(setPrimaryId, out var newPrimary) && newPrimary.IsAlive && newPrimary.OwnerSeatId == seat.SeatId)
+                    {
+                        var cat = ResolvePrimaryCategory(newPrimary.Spec);
+                        if (cat != PrimaryBuildingCategory.None)
+                        {
+                            var oldPrimary = GetPrimaryBuilding(seat.SeatId, cat);
+                            seat.SetPrimaryEntityId(cat, newPrimary.EntityId);
+                            seat.MarkExplicitPrimary(cat);
+
+                            // Single-queue RA2 transfer: keep active production queue unified on the new Primary factory.
+                            if (oldPrimary != null && oldPrimary.EntityId != newPrimary.EntityId && oldPrimary.ProductionQueue.Count > 0)
+                            {
+                                while (oldPrimary.ProductionQueue.Count > 0)
+                                {
+                                    newPrimary.ProductionQueue.Enqueue(oldPrimary.ProductionQueue.Dequeue());
+                                }
+                            }
                         }
                     }
                     break;
@@ -522,6 +673,15 @@ namespace Cnc.Simulation
         private void TickProductionQueues(float dt)
         {
             float bonusPerExtra = Math.Max(0f, _db.GlobalRules.ExtraFactorySpeedBonus);
+
+            // 1. RA2-style per-seat timed structure construction slots (Buildings Q & Defenses W)
+            foreach (var seat in _seats.Values)
+            {
+                TickStructureSlot(seat, isDefense: false, dt, bonusPerExtra);
+                TickStructureSlot(seat, isDefense: true, dt, bonusPerExtra);
+            }
+
+            // 2. Unit production queues on live factories
             for (int i = 0; i < _entities.Count; i++)
             {
                 var factory = _entities[i];
@@ -551,6 +711,36 @@ namespace Cnc.Simulation
                     Float3 rallyPos = new Float3(factory.Position.X + exitOffset, factory.Position.Y, factory.Position.Z);
                     SpawnEntity(current.DefId, factory.OwnerSeatId, rallyPos);
                 }
+            }
+        }
+
+        private void TickStructureSlot(SeatRuntime seat, bool isDefense, float dt, float bonusPerExtra)
+        {
+            var slot = seat.GetStructureSlot(isDefense);
+            if (slot == null) return;
+
+            int hubCount = CountBuildHubs(seat.SeatId);
+            if (hubCount <= 0)
+            {
+                // Last Construction Yard was packed or destroyed: cancel & refund like RA2.
+                seat.Funds += slot.PaidCost;
+                seat.SetStructureSlot(isDefense, null);
+                return;
+            }
+
+            if (!slot.IsReady)
+            {
+                if (_db.Entities.TryGetById(slot.DefId, out var slotSpec) &&
+                    !HasPrerequisites(seat.SeatId, slotSpec.Prerequisites))
+                {
+                    seat.Funds += slot.PaidCost;
+                    seat.SetStructureSlot(isDefense, null);
+                    return;
+                }
+
+                float conYardMul = 1f + Math.Max(0, hubCount - 1) * bonusPerExtra;
+                float powerMul = seat.IsLowPower ? 0.5f : 1.0f;
+                slot.RemainingSec = Math.Max(0f, slot.RemainingSec - dt * powerMul * conYardMul);
             }
         }
 
@@ -1183,6 +1373,14 @@ namespace Cnc.Simulation
         private void RemoveEntityAtIndex(int index)
         {
             var ent = _entities[index];
+            var primaryCat = ResolvePrimaryCategory(ent.Spec);
+            List<ProductionQueueItem> orphanedQueue = null;
+            if (ent.ProductionQueue.Count > 0)
+            {
+                orphanedQueue = new List<ProductionQueueItem>(ent.ProductionQueue);
+                ent.ProductionQueue.Clear();
+            }
+
             if (ent.IsStructure)
             {
                 GetStructureGridSize(ent.Spec, out int fw, out int fh);
@@ -1195,6 +1393,21 @@ namespace Cnc.Simulation
             if (_seats.TryGetValue(ent.OwnerSeatId, out var seat))
             {
                 seat.RecalculatePower(_entities);
+                if (primaryCat != PrimaryBuildingCategory.None && seat.GetPrimaryEntityId(primaryCat) == ent.EntityId)
+                {
+                    seat.ClearPrimaryEntityId(primaryCat);
+                }
+                if (orphanedQueue != null && primaryCat != PrimaryBuildingCategory.None)
+                {
+                    var nextPrimary = GetPrimaryBuilding(ent.OwnerSeatId, primaryCat);
+                    if (nextPrimary != null)
+                    {
+                        for (int q = 0; q < orphanedQueue.Count; q++)
+                        {
+                            nextPrimary.ProductionQueue.Enqueue(orphanedQueue[q]);
+                        }
+                    }
+                }
             }
         }
 
@@ -1307,6 +1520,254 @@ namespace Cnc.Simulation
 
         public bool SeatHasPrerequisites(int seatId, List<string> prereqs) => HasPrerequisites(seatId, prereqs);
 
+        public static bool IsConstructionYard(EntitySpec spec)
+        {
+            if (spec == null || !string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return HasEntityTag(spec, "ConstructionYard");
+        }
+
+        public static bool IsMcv(EntitySpec spec)
+        {
+            if (spec == null) return false;
+            if (HasEntityTag(spec, "MCV")) return true;
+            return !string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrEmpty(spec.DeployIntoEntityId);
+        }
+
+        public static PrimaryBuildingCategory ResolvePrimaryCategory(EntitySpec spec)
+        {
+            if (spec == null) return PrimaryBuildingCategory.None;
+            if (IsConstructionYard(spec) || IsMcv(spec)) return PrimaryBuildingCategory.MainBase;
+            if (!string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                return PrimaryBuildingCategory.None;
+            if (HasEntityTag(spec, "InfantryFactory")) return PrimaryBuildingCategory.InfantryFactory;
+            if (HasEntityTag(spec, "VehicleFactory")) return PrimaryBuildingCategory.VehicleFactory;
+            if (HasEntityTag(spec, "AircraftFactory")) return PrimaryBuildingCategory.AircraftFactory;
+            if (HasEntityTag(spec, "NavalFactory")) return PrimaryBuildingCategory.NavalFactory;
+            return PrimaryBuildingCategory.None;
+        }
+
+        public static bool CanBePrimaryBuilding(EntitySpec spec) =>
+            ResolvePrimaryCategory(spec) != PrimaryBuildingCategory.None;
+
+        /// <summary>
+        /// Returns the seat's active Primary Main Base (Construction Yard or MCV).
+        /// Defaults to earliest creation order; if #1 is destroyed, automatically falls back to #2, #3, etc.
+        /// </summary>
+        public SimEntity GetPrimaryMainBase(int seatId) =>
+            GetPrimaryBuilding(seatId, PrimaryBuildingCategory.MainBase);
+
+        /// <summary>
+        /// Returns the seat's Primary deployed Construction Yard (ordered by creation time, or player-designated Primary).
+        /// Returns null when the seat has no deployed Construction Yard.
+        /// </summary>
+        public SimEntity GetPrimaryConstructionYard(int seatId)
+        {
+            if (!_seats.TryGetValue(seatId, out var seat)) return null;
+
+            int designatedId = seat.GetPrimaryEntityId(PrimaryBuildingCategory.MainBase);
+            if (designatedId > 0 && _entityById.TryGetValue(designatedId, out var designated) &&
+                designated.IsAlive && designated.OwnerSeatId == seatId && IsConstructionYard(designated.Spec))
+            {
+                return designated;
+            }
+
+            SimEntity earliest = null;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (e.IsAlive && e.OwnerSeatId == seatId && IsConstructionYard(e.Spec))
+                {
+                    if (earliest == null || e.CreatedOrder < earliest.CreatedOrder) earliest = e;
+                }
+            }
+            return earliest;
+        }
+
+        /// <summary>
+        /// Returns the seat's Primary undeployed MCV (ordered by creation time, or player-designated Primary).
+        /// </summary>
+        public SimEntity GetPrimaryMcv(int seatId)
+        {
+            if (!_seats.TryGetValue(seatId, out var seat)) return null;
+
+            int designatedId = seat.GetPrimaryEntityId(PrimaryBuildingCategory.MainBase);
+            if (designatedId > 0 && _entityById.TryGetValue(designatedId, out var designated) &&
+                designated.IsAlive && designated.OwnerSeatId == seatId && IsMcv(designated.Spec))
+            {
+                return designated;
+            }
+
+            SimEntity earliest = null;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (e.IsAlive && e.OwnerSeatId == seatId && IsMcv(e.Spec))
+                {
+                    if (earliest == null || e.CreatedOrder < earliest.CreatedOrder) earliest = e;
+                }
+            }
+            return earliest;
+        }
+
+        /// <summary>
+        /// Returns the single Primary Building for the given category (MainBase / InfantryFactory / VehicleFactory / etc.),
+        /// respecting player designation (double-click / Ctrl+Space) and falling back by creation order when destroyed.
+        /// </summary>
+        public SimEntity GetPrimaryBuilding(int seatId, PrimaryBuildingCategory category)
+        {
+            if (category == PrimaryBuildingCategory.None || !_seats.TryGetValue(seatId, out var seat))
+                return null;
+
+            int designatedId = seat.GetPrimaryEntityId(category);
+            if (designatedId > 0 && _entityById.TryGetValue(designatedId, out var designated) &&
+                designated.IsAlive && designated.OwnerSeatId == seatId &&
+                ResolvePrimaryCategory(designated.Spec) == category)
+            {
+                return designated;
+            }
+
+            SimEntity earliest = null;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (!e.IsAlive || e.OwnerSeatId != seatId) continue;
+                if (ResolvePrimaryCategory(e.Spec) != category) continue;
+                if (earliest == null || e.CreatedOrder < earliest.CreatedOrder)
+                {
+                    earliest = e;
+                }
+            }
+
+            if (earliest != null)
+            {
+                seat.SetPrimaryEntityId(category, earliest.EntityId);
+            }
+            else
+            {
+                seat.ClearPrimaryEntityId(category);
+            }
+            return earliest;
+        }
+
+        public bool IsPrimaryBuilding(SimEntity entity)
+        {
+            if (entity == null || !entity.IsAlive) return false;
+            var cat = ResolvePrimaryCategory(entity.Spec);
+            if (cat == PrimaryBuildingCategory.None) return false;
+            var primary = GetPrimaryBuilding(entity.OwnerSeatId, cat);
+            return primary != null && primary.EntityId == entity.EntityId;
+        }
+
+        public bool ShouldShowPrimaryBadge(SimEntity entity)
+        {
+            if (entity == null || !entity.IsAlive) return false;
+            var cat = ResolvePrimaryCategory(entity.Spec);
+            if (cat == PrimaryBuildingCategory.None) return false;
+            if (!_seats.TryGetValue(entity.OwnerSeatId, out var seat)) return false;
+
+            var primary = GetPrimaryBuilding(entity.OwnerSeatId, cat);
+            if (primary == null || primary.EntityId != entity.EntityId) return false;
+
+            if (seat.IsExplicitPrimary(cat)) return true;
+
+            int sameCatCount = 0;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (e.IsAlive && e.OwnerSeatId == entity.OwnerSeatId && ResolvePrimaryCategory(e.Spec) == cat)
+                {
+                    sameCatCount++;
+                    if (sameCatCount >= 2) return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsDefenseStructure(EntitySpec spec)
+        {
+            if (spec == null || !string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return HasEntityTag(spec, "Defense") || HasEntityTag(spec, "Turret");
+        }
+
+        public StructureBuildSlotView GetStructureBuildSlot(int seatId, bool isDefense)
+        {
+            if (_seats.TryGetValue(seatId, out var seat))
+            {
+                var slot = seat.GetStructureSlot(isDefense);
+                if (slot != null)
+                {
+                    return new StructureBuildSlotView(true, slot.DefId, slot.Progress, slot.RemainingSec, slot.TotalSec, slot.IsReady);
+                }
+            }
+            return default;
+        }
+
+        public string GetReadyStructureDefId(int seatId, bool isDefense)
+        {
+            if (_seats.TryGetValue(seatId, out var seat))
+            {
+                var slot = seat.GetStructureSlot(isDefense);
+                if (slot != null && slot.IsReady)
+                {
+                    return slot.DefId;
+                }
+            }
+            return null;
+        }
+
+        private int CountBuildHubs(int seatId)
+        {
+            int count = 0;
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (e.IsAlive && e.OwnerSeatId == seatId && e.Spec.ProvidesBuildRadiusMeters > 0.1f)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private bool HasQueuedUnit(int seatId, string defId)
+        {
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var e = _entities[i];
+                if (!e.IsAlive || e.OwnerSeatId != seatId || e.ProductionQueue.Count == 0) continue;
+                foreach (var item in e.ProductionQueue)
+                {
+                    if (string.Equals(item.DefId, defId, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private bool CancelLastQueuedUnit(int seatId, string defId)
+        {
+            for (int i = _entities.Count - 1; i >= 0; i--)
+            {
+                var e = _entities[i];
+                if (!e.IsAlive || e.OwnerSeatId != seatId || e.ProductionQueue.Count == 0) continue;
+                var items = new List<ProductionQueueItem>(e.ProductionQueue);
+                for (int k = items.Count - 1; k >= 0; k--)
+                {
+                    if (string.Equals(items[k].DefId, defId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        items.RemoveAt(k);
+                        e.ProductionQueue.Clear();
+                        for (int m = 0; m < items.Count; m++) e.ProductionQueue.Enqueue(items[m]);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private bool HasPrerequisites(int seatId, List<string> prereqs)
         {
             if (prereqs == null || prereqs.Count == 0) return true;
@@ -1343,34 +1804,27 @@ namespace Cnc.Simulation
 
         private SimEntity FindProducerForSeat(int seatId, EntitySpec prodDef)
         {
-            string requiredFactoryTag = ResolveFactoryTagForCategory(prodDef?.Category);
-            SimEntity bestMatched = null;
-            SimEntity fallbackAny = null;
+            var primaryCat = ResolveFactoryPrimaryCategory(prodDef?.Category);
+            var primary = GetPrimaryBuilding(seatId, primaryCat);
+            if (primary != null) return primary;
 
             for (int i = 0; i < _entities.Count; i++)
             {
                 var e = _entities[i];
-                if (!e.IsAlive || e.OwnerSeatId != seatId || !e.IsStructure) continue;
-                fallbackAny ??= e;
-
-                if (!string.IsNullOrEmpty(requiredFactoryTag) && HasEntityTag(e.Spec, requiredFactoryTag))
+                if (e.IsAlive && e.OwnerSeatId == seatId && e.IsStructure)
                 {
-                    if (bestMatched == null || e.ProductionQueue.Count < bestMatched.ProductionQueue.Count)
-                    {
-                        bestMatched = e;
-                    }
+                    return e;
                 }
             }
-
-            return bestMatched ?? fallbackAny;
+            return null;
         }
 
-        private static string ResolveFactoryTagForCategory(string category)
+        private static PrimaryBuildingCategory ResolveFactoryPrimaryCategory(string category)
         {
-            if (string.Equals(category, "Infantry", StringComparison.OrdinalIgnoreCase)) return "InfantryFactory";
-            if (string.Equals(category, "Aircraft", StringComparison.OrdinalIgnoreCase)) return "AircraftFactory";
-            if (string.Equals(category, "Ship", StringComparison.OrdinalIgnoreCase)) return "NavalFactory";
-            return "VehicleFactory";
+            if (string.Equals(category, "Infantry", StringComparison.OrdinalIgnoreCase)) return PrimaryBuildingCategory.InfantryFactory;
+            if (string.Equals(category, "Aircraft", StringComparison.OrdinalIgnoreCase)) return PrimaryBuildingCategory.AircraftFactory;
+            if (string.Equals(category, "Ship", StringComparison.OrdinalIgnoreCase)) return PrimaryBuildingCategory.NavalFactory;
+            return PrimaryBuildingCategory.VehicleFactory;
         }
 
         private static bool HasEntityTag(EntitySpec spec, string tag)
@@ -1453,6 +1907,33 @@ namespace Cnc.Simulation
             public bool IsLowPower => PowerConsumed > PowerProduced;
             public SeatFogOfWar Fog { get; }
             public SeatFogOfWar FogState => Fog;
+            private StructureBuildSlot _buildingSlot;
+            private StructureBuildSlot _defenseSlot;
+            private readonly Dictionary<PrimaryBuildingCategory, int> _primaryByCategory = new Dictionary<PrimaryBuildingCategory, int>(6);
+            private readonly HashSet<PrimaryBuildingCategory> _explicitPrimaryCategories = new HashSet<PrimaryBuildingCategory>();
+
+            public StructureBuildSlot GetStructureSlot(bool isDefense) => isDefense ? _defenseSlot : _buildingSlot;
+
+            public void SetStructureSlot(bool isDefense, StructureBuildSlot slot)
+            {
+                if (isDefense) _defenseSlot = slot;
+                else _buildingSlot = slot;
+            }
+
+            public int GetPrimaryEntityId(PrimaryBuildingCategory category) =>
+                _primaryByCategory.TryGetValue(category, out int id) ? id : -1;
+
+            public void SetPrimaryEntityId(PrimaryBuildingCategory category, int entityId) =>
+                _primaryByCategory[category] = entityId;
+
+            public void ClearPrimaryEntityId(PrimaryBuildingCategory category) =>
+                _primaryByCategory.Remove(category);
+
+            public void MarkExplicitPrimary(PrimaryBuildingCategory category) =>
+                _explicitPrimaryCategories.Add(category);
+
+            public bool IsExplicitPrimary(PrimaryBuildingCategory category) =>
+                _explicitPrimaryCategories.Contains(category);
 
             public SeatRuntime(SimulationWorld world, int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds, int gridW, int gridH)
             {

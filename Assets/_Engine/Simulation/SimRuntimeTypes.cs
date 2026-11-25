@@ -14,6 +14,16 @@ namespace Cnc.Simulation
         EntityDeployed = 6
     }
 
+    public enum PrimaryBuildingCategory
+    {
+        None = 0,
+        MainBase = 1,
+        InfantryFactory = 2,
+        VehicleFactory = 3,
+        AircraftFactory = 4,
+        NavalFactory = 5
+    }
+
     public enum HarvesterCycleState
     {
         None = 0,
@@ -83,9 +93,50 @@ namespace Cnc.Simulation
         }
     }
 
+    public sealed class StructureBuildSlot
+    {
+        public string DefId { get; }
+        public float TotalSec { get; }
+        public float RemainingSec { get; set; }
+        public int PaidCost { get; }
+        public bool IsReady => RemainingSec <= 0f;
+        public float Progress => IsReady
+            ? 1f
+            : (TotalSec > 0.001f ? System.Math.Max(0f, System.Math.Min(1f, 1f - RemainingSec / TotalSec)) : 1f);
+
+        public StructureBuildSlot(string defId, float buildTimeSec, int paidCost)
+        {
+            DefId = defId;
+            TotalSec = buildTimeSec > 0.05f ? buildTimeSec : 0.05f;
+            RemainingSec = TotalSec;
+            PaidCost = paidCost;
+        }
+    }
+
+    public readonly struct StructureBuildSlotView
+    {
+        public readonly bool HasActive;
+        public readonly string DefId;
+        public readonly float Progress;
+        public readonly float RemainingSec;
+        public readonly float TotalSec;
+        public readonly bool IsReady;
+
+        public StructureBuildSlotView(bool hasActive, string defId, float progress, float remainingSec, float totalSec, bool isReady)
+        {
+            HasActive = hasActive;
+            DefId = defId ?? string.Empty;
+            Progress = progress;
+            RemainingSec = remainingSec;
+            TotalSec = totalSec;
+            IsReady = isReady;
+        }
+    }
+
     public sealed class SimEntity
     {
         public int EntityId { get; }
+        public int CreatedOrder { get; set; }
         public DefHandle<EntitySpec> Handle { get; set; }
         public EntitySpec Spec { get; set; }
         public int OwnerSeatId { get; }

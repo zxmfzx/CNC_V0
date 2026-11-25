@@ -165,6 +165,7 @@ namespace Cnc.Rendering
                 startingFunds: 5000);
 
             Vector3 initialCamFocus = Vector3.zero;
+            int humanStartingMcvId = -1;
             var spawns = _map.Spec.GameplayAnchors?.SpawnPoints;
             if (spawns != null)
             {
@@ -176,17 +177,23 @@ namespace Cnc.Rendering
                     int seatOwner = sp.SeatIndex > 0 ? sp.SeatIndex : 1;
                     var seatFaction = seatOwner == 1 ? fac1 : fac2;
 
-                    string defId = !string.IsNullOrEmpty(sp.EntityId) ? sp.EntityId : seatFaction?.StartingEntityId;
-                    if (!string.IsNullOrEmpty(defId))
+                    // Classic RA2 match start: every seat always starts with a default MCV right at its spawn anchor.
+                    string builderId = FindDeployableBuilderId(seatFaction?.Id);
+                    SimEntity spawnedMcv = null;
+                    if (!string.IsNullOrEmpty(builderId))
                     {
-                        _world.SpawnEntity(defId, seatOwner, new Float3(px, 0f, pz), sp.YawDeg);
+                        spawnedMcv = _world.SpawnEntity(builderId, seatOwner, new Float3(px, 0f, pz), sp.YawDeg);
+                        if (seatOwner == 1 && spawnedMcv != null && humanStartingMcvId < 0)
+                        {
+                            humanStartingMcvId = spawnedMcv.EntityId;
+                        }
                     }
 
-                    // Also spawn faction's deployable builder (MCV) if defined in ContentDatabase.
-                    string builderId = FindDeployableBuilderId(seatFaction?.Id);
-                    if (!string.IsNullOrEmpty(builderId) && !string.Equals(builderId, defId, StringComparison.OrdinalIgnoreCase))
+                    string defId = !string.IsNullOrEmpty(sp.EntityId) ? sp.EntityId : seatFaction?.StartingEntityId;
+                    if (!string.IsNullOrEmpty(defId) && !string.Equals(defId, builderId, StringComparison.OrdinalIgnoreCase))
                     {
-                        _world.SpawnEntity(builderId, seatOwner, new Float3(px + 8f, 0f, pz), sp.YawDeg);
+                        float unitOffset = spawnedMcv != null ? 8f : 0f;
+                        _world.SpawnEntity(defId, seatOwner, new Float3(px + unitOffset, 0f, pz), sp.YawDeg);
                     }
 
                     if (seatOwner == 1)
@@ -221,6 +228,11 @@ namespace Cnc.Rendering
             _sidebar = gameObject.GetComponent<CncClassicSidebar>();
             if (_sidebar == null) _sidebar = gameObject.AddComponent<CncClassicSidebar>();
             _sidebar.Bind(this, _world, _humanSeat, _humanInput, _cameraController, _assets, _matchScope);
+
+            if (humanStartingMcvId > 0)
+            {
+                _humanInput.SelectSingleEntity(humanStartingMcvId);
+            }
 
             RefreshCachedVisibilityFilter();
 
@@ -295,17 +307,19 @@ namespace Cnc.Rendering
 
         private string FindDeployableBuilderId(string factionId)
         {
+            string anyFallback = null;
             for (int i = 0; i < _db.Entities.Count; i++)
             {
                 var e = _db.Entities[i];
                 if (string.IsNullOrEmpty(e.DeployIntoEntityId)) continue;
                 if (string.Equals(e.Category, "Structure", StringComparison.OrdinalIgnoreCase)) continue;
+                anyFallback ??= e.Id;
                 if (string.IsNullOrEmpty(factionId) || string.Equals(e.FactionId, factionId, StringComparison.OrdinalIgnoreCase))
                 {
                     return e.Id;
                 }
             }
-            return null;
+            return anyFallback;
         }
 
         private void ApplyHotReloadIncremental()

@@ -35,10 +35,13 @@ namespace Cnc.Rendering
         private Float3 _ghostSnappedPos;
 
         private Texture2D _whitePixel;
+        private GUIStyle _primaryBadgeStyle;
         private bool _attackMoveArmed;
         private int _escapeConsumedFrame = -1;
         private int _selectionRevision;
         private int _emptyGroundClickRevision;
+        private int _lastSingleClickEntityId = -1;
+        private float _lastSingleClickTime = -10f;
         private string _activeStanceTag = "Default";
         private string _lastAckStatus = "Ready.";
         private bool _lastAckIsError;
@@ -181,6 +184,18 @@ namespace Cnc.Rendering
                 EntityIds = new List<int>(_selectedIds)
             });
             SetStatus($"[{ack.Code}] {ack.Message}", ack.Code != CommandResultCode.Ok);
+            if (ack.Code == CommandResultCode.Ok && _world != null)
+            {
+                var events = _world.LastTickEvents;
+                for (int i = events.Count - 1; i >= 0; i--)
+                {
+                    if (events[i].Kind == SimEventKind.EntityDeployed && events[i].SeatId == _seat.SeatId)
+                    {
+                        SelectSingleEntity(events[i].SourceEntityId);
+                        break;
+                    }
+                }
+            }
             RefreshObservationCache();
         }
 
@@ -197,6 +212,60 @@ namespace Cnc.Rendering
             SetStatus($"[{ack.Code}] Produce {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
             RefreshObservationCache();
             return ack;
+        }
+
+        public CommandAck SubmitCancelProduction(string entityDefId)
+        {
+            if (_seat == null || string.IsNullOrEmpty(entityDefId)) return null;
+            if (string.Equals(_activeBuildStructureId, entityDefId, StringComparison.OrdinalIgnoreCase))
+            {
+                CancelPlacementGhost(silent: true);
+            }
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.CancelProduction,
+                DefId = entityDefId
+            });
+            SetStatus($"[{ack.Code}] Cancel {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            RefreshObservationCache();
+            return ack;
+        }
+
+        public CommandAck SubmitSetPrimaryBuilding(int entityId)
+        {
+            if (_seat == null || entityId <= 0) return null;
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.SetPrimaryBuilding,
+                TargetEntityId = entityId
+            });
+            SetStatus($"[{ack.Code}] Primary #{entityId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            return ack;
+        }
+
+        public bool TrySetPrimaryFromSelection()
+        {
+            if (_world == null || _seat == null || _selectedIds.Count == 0) return false;
+            var ents = _world.Entities;
+            for (int s = 0; s < _selectedIds.Count; s++)
+            {
+                int id = _selectedIds[s];
+                for (int i = 0; i < ents.Count; i++)
+                {
+                    var e = ents[i];
+                    if (e.EntityId == id && e.IsAlive && e.OwnerSeatId == _seat.SeatId &&
+                        SimulationWorld.CanBePrimaryBuilding(e.Spec))
+                    {
+                        var ack = SubmitSetPrimaryBuilding(e.EntityId);
+                        return ack != null && ack.Code == CommandResultCode.Ok;
+                    }
+                }
+            }
+            return false;
         }
 
         private void SetStatus(string msg, bool isError)
@@ -321,11 +390,22 @@ namespace Cnc.Rendering
 
         private void UpdatePlacementGhostMode()
         {
-            if (CncInputReader.WasKeyPressed(Key.Escape) || CncInputReader.RightMouseDown)
+            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var activeSpec))
             {
-                if (CncInputReader.WasKeyPressed(Key.Escape)) _escapeConsumedFrame = Time.frameCount;
+                string readyId = _world.GetReadyStructureDefId(_seat.SeatId, SimulationWorld.IsDefenseStructure(activeSpec));
+                if (!string.Equals(readyId, _activeBuildStructureId, StringComparison.OrdinalIgnoreCase))
+                {
+                    CancelPlacementGhost(silent: true);
+                    return;
+                }
+            }
+
+            bool escPressed = CncInputReader.WasKeyPressed(Key.Escape);
+            bool rmbBattlefield = CncInputReader.RightMouseDown && !CncInputReader.IsMouseOverUi();
+            if (escPressed || rmbBattlefield)
+            {
+                if (escPressed) _escapeConsumedFrame = Time.frameCount;
                 CancelPlacementGhost();
-                _lastAckStatus = "Placement cancelled.";
                 return;
             }
 
@@ -365,10 +445,10 @@ namespace Cnc.Rendering
                         DefId = _activeBuildStructureId,
                         TargetPosition = _ghostSnappedPos
                     });
-                    _lastAckStatus = $"[{ack.Code}] Place {_activeBuildStructureId} -> {ack.Message}";
+                    SetStatus($"[{ack.Code}] Place {_activeBuildStructureId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
                     if (ack.Code == CommandResultCode.Ok)
                     {
-                        CancelPlacementGhost();
+                        CancelPlacementGhost(silent: true);
                         RefreshObservationCache();
                     }
                 }
@@ -409,10 +489,15 @@ namespace Cnc.Rendering
             }
         }
 
-        private void CancelPlacementGhost()
+        public void CancelPlacementGhost(bool silent = false)
         {
+            bool hadActive = !string.IsNullOrEmpty(_activeBuildStructureId);
             _activeBuildStructureId = null;
             CancelGhostObjectOnly();
+            if (!silent && hadActive)
+            {
+                SetStatus("Placement cancelled.", isError: false);
+            }
         }
 
         private void OnDisable()
@@ -486,6 +571,32 @@ namespace Cnc.Rendering
             {
                 _selectedIds.Add(bestSingleId);
                 _selectedLookup.Add(bestSingleId);
+
+                bool isDoubleClick = (bestSingleId == _lastSingleClickEntityId) &&
+                    (Time.unscaledTime - _lastSingleClickTime <= 0.35f);
+                if (isDoubleClick)
+                {
+                    _lastSingleClickEntityId = -1;
+                    for (int i = 0; i < entities.Count; i++)
+                    {
+                        var e = entities[i];
+                        if (e.EntityId == bestSingleId && e.IsAlive && e.OwnerSeatId == _seat.SeatId &&
+                            SimulationWorld.CanBePrimaryBuilding(e.Spec))
+                        {
+                            SubmitSetPrimaryBuilding(bestSingleId);
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    _lastSingleClickEntityId = bestSingleId;
+                    _lastSingleClickTime = Time.unscaledTime;
+                }
+            }
+            else
+            {
+                _lastSingleClickEntityId = -1;
             }
             if (_selectedIds.Count == 0)
             {
@@ -621,7 +732,34 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 2. Box-select marquee
+            // 2. Overhead "[主要]" Primary Building badge (RA2 style)
+            if (_primaryBadgeStyle == null)
+            {
+                _primaryBadgeStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 11,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _primaryBadgeStyle.normal.textColor = new Color(1f, 0.88f, 0.35f, 1f);
+            }
+            var worldEnts = _world.Entities;
+            for (int i = 0; i < worldEnts.Count; i++)
+            {
+                var we = worldEnts[i];
+                if (!we.IsAlive || we.OwnerSeatId != _seat.SeatId || !_world.ShouldShowPrimaryBadge(we)) continue;
+                Vector3 sp = _camera.WorldToScreenPoint(new Vector3(we.Position.X, we.Position.Y + 4.6f, we.Position.Z));
+                if (sp.z <= 0f) continue;
+                float gx = sp.x;
+                float gy = Screen.height - sp.y;
+                Rect pill = new Rect(gx - 22f, gy - 9f, 44f, 17f);
+                DrawRect(pill, new Color(0.05f, 0.06f, 0.08f, 0.82f));
+                DrawRect(new Rect(pill.x, pill.y, pill.width, 1f), new Color(1f, 0.84f, 0.25f, 0.95f));
+                DrawRect(new Rect(pill.x, pill.yMax - 1f, pill.width, 1f), new Color(1f, 0.84f, 0.25f, 0.95f));
+                GUI.Label(pill, "主要", _primaryBadgeStyle);
+            }
+
+            // 3. Box-select marquee
             if (_isDragging && Vector2.Distance(_dragStartScreen, _dragCurrentScreen) > 8f)
             {
                 float x = Mathf.Min(_dragStartScreen.x, _dragCurrentScreen.x);

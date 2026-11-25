@@ -6,7 +6,7 @@ Shader "CNC/UiCardVeil"
         _VeilColor ("Veil Color", Color) = (0.05, 0.06, 0.08, 0.62)
         _EdgeColor ("Edge Glow Color", Color) = (1.0, 0.89, 0.50, 0.75)
         _Progress ("Progress (0..1)", Range(0, 1)) = 0.0
-        _Mode ("Mode (0=CW, 1=CCW, 2=TopDown, 3=BottomUp)", Float) = 1.0
+        _Mode ("Mode (0=CW, 1=CCW, 2=TopDown, 3=BottomUp)", Float) = 0.0
     }
     SubShader
     {

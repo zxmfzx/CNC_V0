@@ -357,7 +357,7 @@ namespace Cnc.Core
     public sealed class UiThemeCardOverlaySpec
     {
         // "RadialClockwise" | "RadialCounterClockwise" | "VerticalTopDown" | "VerticalBottomUp"
-        [JsonProperty("progressMode")] public string ProgressMode { get; init; } = "RadialCounterClockwise";
+        [JsonProperty("progressMode")] public string ProgressMode { get; init; } = "RadialClockwise";
         [JsonProperty("progressBarHeightPx")] public int ProgressBarHeightPx { get; init; } = 0;
     }
 
