@@ -82,7 +82,8 @@
     "radarFrameBleedPx": 8,
     "powerFrameBleedPx": 5,
     "instrumentFrameBleedPx": 4,
-    "fundsTextLeftPadPx": 28
+    "fundsTextLeftPadPx": 28,
+    "showCollapseButton": true
   },
   "textures": {
     "m1PanelBgUri": "pack://ui/empire_skin/m1_panel_bg.png",
@@ -114,6 +115,8 @@
     "progressVeilUri": "pack://ui/empire_skin/card_frosted_veil.png",
     "disabledOverlayUri": null,
     "factionEmblemUri": "pack://ui/empire_skin/empire_emblem.png",
+    "collapseIconUri": "pack://ui/empire_skin/tab_collapse.png",
+    "collapseIconOnUri": "pack://ui/empire_skin/tab_collapse_on.png",
     "categoryIconUris": {
       "Buildings": "pack://ui/empire_skin/tab_buildings_on.png",
       "Defenses": "pack://ui/empire_skin/tab_defenses_on.png",

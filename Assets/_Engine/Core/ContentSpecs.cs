@@ -415,6 +415,7 @@ namespace Cnc.Core
         [JsonProperty("powerFrameBleedPx")] public int PowerFrameBleedPx { get; init; } = 0;
         [JsonProperty("instrumentFrameBleedPx")] public int InstrumentFrameBleedPx { get; init; } = 0;
         [JsonProperty("fundsTextLeftPadPx")] public int FundsTextLeftPadPx { get; init; } = 0;
+        [JsonProperty("showCollapseButton")] public bool ShowCollapseButton { get; init; } = false;
     }
 
     public sealed class UiThemeTexturesSpec
@@ -453,8 +454,10 @@ namespace Cnc.Core
         [JsonProperty("progressVeilUri")] public string ProgressVeilUri { get; init; }
         [JsonProperty("disabledOverlayUri")] public string DisabledOverlayUri { get; init; }
 
-        // Faction emblem & icon dictionaries
+        // Faction emblem, optional M2 collapse toggle icons & icon dictionaries
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
+        [JsonProperty("collapseIconUri")] public string CollapseIconUri { get; init; }
+        [JsonProperty("collapseIconOnUri")] public string CollapseIconOnUri { get; init; }
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

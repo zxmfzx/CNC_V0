@@ -149,6 +149,7 @@ namespace Cnc.Rendering
         private int _powerFrameBleedPx = 0;
         private int _instrumentFrameBleedPx = 0;
         private int _fundsTextLeftPadPx = 0;
+        private bool _showCollapseButton = false;
         private int _shadowOffsetPx = 1;
         private Font _themeFont;
         private Font _numericFont;
@@ -372,6 +373,7 @@ namespace Cnc.Rendering
             _powerFrameBleedPx = Mathf.Clamp(l.PowerFrameBleedPx, 0, 16);
             _instrumentFrameBleedPx = Mathf.Clamp(l.InstrumentFrameBleedPx, 0, 16);
             _fundsTextLeftPadPx = Mathf.Clamp(l.FundsTextLeftPadPx, 0, 64);
+            _showCollapseButton = l.ShowCollapseButton;
             _shadowOffsetPx = Mathf.Clamp(t.ShadowOffsetPx, 0, 3);
             _themeFont = _assets?.TryLoadFont(t.FontUri);
             _numericFont = _assets?.TryLoadFont(t.NumericFontUri) ?? _themeFont;
@@ -577,10 +579,12 @@ namespace Cnc.Rendering
             float rxM1 = vw - M1UpperWidth;
             float rx = vw - SidebarWidth;
 
-            // M1 stepped logic blocking: Upper radar+power (316x338) + Lower tabs (260x54).
-            // The 56x54 bottom-left notch under the power bar stays 100% pass-through to the battlefield!
+            // M1 stepped logic blocking: Upper radar+power (316x338) + Lower tabs (260x54, or full 316x54 when left Collapse latch is enabled).
             CncInputReader.RegisterUiBlockingRect("KwM1Radar", new Rect(rxM1 * s, 0f, M1UpperWidth * s, M1UpperHeight * s));
-            CncInputReader.RegisterUiBlockingRect("KwM1Tabs", new Rect(rx * s, M1UpperHeight * s, SidebarWidth * s, M1TabBandHeight * s));
+            if (_showCollapseButton)
+                CncInputReader.RegisterUiBlockingRect("KwM1Tabs", new Rect(rxM1 * s, M1UpperHeight * s, M1UpperWidth * s, M1TabBandHeight * s));
+            else
+                CncInputReader.RegisterUiBlockingRect("KwM1Tabs", new Rect(rx * s, M1UpperHeight * s, SidebarWidth * s, M1TabBandHeight * s));
 
             // M2 (mid-right dynamic) - ONLY blocks its actual visible height!
             float m2H = ComputeCurrentM2Height();
@@ -929,7 +933,34 @@ namespace Cnc.Rendering
             DrawShadowedLabel(fundsTextRect, econ.Funds.ToString(CultureInfo.InvariantCulture), _fundsStyle);
             RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: ${econ.Funds:N0}\n矿车自动采矿返航持续增加。", false);
 
-            // 5. Stepped Lower Tab Band (width 260px, aligned directly above M2 3-column grid: 4 x 58x46, gap 4 -> 244px!)
+            // 5. Optional Dedicated Left-Overhang Collapse/Expand Latch (occupies the 56x54 step slot to the left of Q!)
+            if (_showCollapseButton)
+            {
+                Rect colBtn = new Rect(r.x + 8f, r.y + 342f, 48f, 46f);
+                bool colHover = IsHovered(colBtn);
+                DrawButtonBase(colBtn, _m2Expanded, colHover, _m2Expanded ? _colBtnHighlight : _colCardBg, _m2Expanded ? _colBtnHighlightBorder : _colBorder);
+
+                string colUri = _m2Expanded && !string.IsNullOrEmpty(texs?.CollapseIconOnUri)
+                    ? texs.CollapseIconOnUri
+                    : texs?.CollapseIconUri;
+                var colIcon = TryGetUiTexture(colUri);
+                if (colIcon != null)
+                {
+                    GUI.DrawTexture(new Rect(colBtn.x + 7f, colBtn.y + 7f, colBtn.width - 14f, colBtn.height - 14f), colIcon, ScaleMode.ScaleToFit);
+                }
+                else
+                {
+                    DrawShadowedLabel(colBtn, _m2Expanded ? "▲" : "▼", _centerBoldStyle);
+                }
+
+                if (GUI.Button(colBtn, GUIContent.none, GUIStyle.none))
+                {
+                    _m2Expanded = !_m2Expanded;
+                }
+                RegisterHover(colBtn, _m2Expanded ? "收起面板" : "展开面板", "折叠或展开下方建造 / 编队网格面板，释放右侧战场视野。", false);
+            }
+
+            // 6. Stepped Lower Tab Band (width 260px, aligned directly above M2 3-column grid: 4 x 58x46, gap 4 -> 244px!)
             for (int i = 0; i < 4; i++)
             {
                 Rect tr = new Rect(lowerColumnX + 8f + i * 62f, r.y + 342f, 58f, 46f);
