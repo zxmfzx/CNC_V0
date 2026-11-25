@@ -28,7 +28,8 @@
     "disabledDimAlpha": 0.52
   },
   "layout": {
-    "sliceBorderPx": 16
+    "sliceBorderPx": 12,
+    "m2VerticalCapPx": 28
   },
   "textures": {
     "m1PanelBgUri": null,

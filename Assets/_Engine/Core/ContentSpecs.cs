@@ -353,12 +353,13 @@ namespace Cnc.Core
 
     public sealed class UiThemeLayoutSpec
     {
-        [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 14;
+        [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 12;
+        [JsonProperty("m2VerticalCapPx")] public int M2VerticalCapPx { get; init; } = 28;
     }
 
     public sealed class UiThemeTexturesSpec
     {
-        // Per-module panel plates (support arbitrary shaped armor / rivets / alpha silhouettes)
+        // Per-module visual canvas plates (rendered in loose bleed canvases; transparent areas pass clicks through)
         [JsonProperty("m1PanelBgUri")] public string M1PanelBgUri { get; init; }
         [JsonProperty("m2PanelBgUri")] public string M2PanelBgUri { get; init; }
         [JsonProperty("m3PanelBgUri")] public string M3PanelBgUri { get; init; }
@@ -372,8 +373,9 @@ namespace Cnc.Core
         [JsonProperty("buttonHoverUri")] public string ButtonHoverUri { get; init; }
         [JsonProperty("buttonActiveUri")] public string ButtonActiveUri { get; init; }
 
-        // Recessed instrument wells, gauges, portrait & card sockets
+        // Recessed instrument wells, gauges, radar mask, portrait & card sockets
         [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
+        [JsonProperty("radarMaskUri")] public string RadarMaskUri { get; init; }
         [JsonProperty("fundsBgUri")] public string FundsBgUri { get; init; }
         [JsonProperty("powerBarFrameUri")] public string PowerBarFrameUri { get; init; }
         [JsonProperty("powerBarFillUri")] public string PowerBarFillUri { get; init; }

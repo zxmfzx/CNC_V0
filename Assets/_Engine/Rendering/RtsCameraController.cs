@@ -22,6 +22,7 @@ namespace Cnc.Rendering
         private float _yawDeg;
 
         private const float EdgeScrollMarginPx = 16f;
+        private const float ExtremeEdgeScrollMarginPx = 3f;
         private const float AltScrollPitchStepDeg = 4.5f;
         private const float AltMiddleYawSensitivity = 0.28f;
 
@@ -89,17 +90,23 @@ namespace Cnc.Rendering
             if (CncInputReader.IsKeyHeld(Key.RightArrow)) _focusXZ += right * (panSpeed * dt);
             if (CncInputReader.IsKeyHeld(Key.LeftArrow)) _focusXZ -= right * (panSpeed * dt);
 
-            // 2. Screen-edge scrolling (only when focused, mouse inside viewport, not dragging middle mouse or over UI)
-            if (Application.isFocused && !CncInputReader.IsMouseOverUi() && !CncInputReader.MiddleMouseHeld)
+            // 2. Screen-edge scrolling:
+            //    - Outside UI: comfortable 16px margin.
+            //    - Over UI (e.g., right sidebar): only the outermost 3px physical screen stop scrolls (when no mouse button is held),
+            //      so clicking rightmost cards (8px inset) never accidentally pans, while slamming the cursor right always pans smoothly.
+            bool noButtonsHeld = !CncInputReader.LeftMouseHeld && !CncInputReader.RightMouseHeld && !CncInputReader.MiddleMouseHeld;
+            bool overUi = CncInputReader.IsMouseOverUi();
+            if (Application.isFocused && (!overUi || noButtonsHeld) && !CncInputReader.MiddleMouseHeld)
             {
                 Vector2 m = CncInputReader.MousePosition;
                 if (m.x >= 0f && m.x <= Screen.width && m.y >= 0f && m.y <= Screen.height)
                 {
-                    if (m.x <= EdgeScrollMarginPx) _focusXZ -= right * (panSpeed * dt);
-                    else if (m.x >= Screen.width - EdgeScrollMarginPx) _focusXZ += right * (panSpeed * dt);
+                    float margin = overUi ? ExtremeEdgeScrollMarginPx : EdgeScrollMarginPx;
+                    if (m.x <= margin) _focusXZ -= right * (panSpeed * dt);
+                    else if (m.x >= Screen.width - margin) _focusXZ += right * (panSpeed * dt);
 
-                    if (m.y <= EdgeScrollMarginPx) _focusXZ -= fwd * (panSpeed * dt);
-                    else if (m.y >= Screen.height - EdgeScrollMarginPx) _focusXZ += fwd * (panSpeed * dt);
+                    if (m.y <= margin) _focusXZ -= fwd * (panSpeed * dt);
+                    else if (m.y >= Screen.height - margin) _focusXZ += fwd * (panSpeed * dt);
                 }
             }
 

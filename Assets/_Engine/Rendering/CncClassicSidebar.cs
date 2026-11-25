@@ -18,23 +18,36 @@ namespace Cnc.Rendering
     }
 
     /// <summary>
-    /// Fixed Kane's Wrath (C&amp;C3 KW) 5-Module Tactical UI Skeleton (1920x1080 reference, HiDPI scaled).
-    /// Skeleton geometry &amp; state machine stay fixed; all colors, alpha, panel plates, button bases,
-    /// instrument bezels, card sockets, icons, and emblems are 100% driven by UiThemeSpec (*.uitheme.json).
-    ///   - M1 (280x370, top-right): Top Tools + Menu, Left Slim Power Bar, Square Radar (with frustum), Funds, 4 Square Tabs (Q/W/E/R)
-    ///   - M2 (280xDyn, mid-right): State A (Fixed 3x5=15 Production Grid), State B (Same-Type Unit Cards), State C (Mixed-Type Grouped Cards)
-    ///   - M3 (280x244, bot-right): Title+HP, Count Slot, Big F Ability Slot, Big Portrait/Faction Emblem, 3 Extension Slots (hidden when nothing selected)
-    ///   - M4 (460x36,  bot-left) : Permanent ultra-thin Command (5) + Stance (4) micro bar
-    ///   - M5 (floating)          : Read-only Hover Detail Tooltip + Esc System Menu
+    /// Transparent Logic Skeleton + Loose Custom Visual Canvas (1920x1080 reference, HiDPI scaled).
+    /// - Logic Skeleton (interaction rects, input blocking, collapse state) is strictly fixed on a 260px / 244px integer grid.
+    /// - Visual Canvas (theme PNG plates) extends into fixed bleed margins around each logic box (purely visual, clicks pass through).
+    ///   - M1 Logic (260x356, top-right)    | Canvas (324x372: L+64, B+16)
+    ///   - M2 Logic (260x0/80..360, mid)    | Canvas (300xH+24: L+40, T+12, B+12, vertical 3-slice)
+    ///   - M3 Logic (260x236, bot-right)    | Canvas (300x252: L+40, T+16, hidden when 0 selected)
+    ///   - M4 Logic (484x42,  bot-left)     | Canvas (516x58: R+32, T+16)
+    ///   - M5 Floating Tooltip &amp; Esc Menu
     /// </summary>
     public sealed class CncClassicSidebar : MonoBehaviour
     {
-        public const float SidebarWidth = 280f;
+        public const float SidebarWidth = 260f;
         public const float ReferenceHeight = 1080f;
-        private const float M1Height = 370f;
-        private const float M3Height = 244f;
-        private const float M4Width = 460f;
-        private const float M4Height = 36f;
+        private const float M1Height = 356f;
+        private const float M3Height = 236f;
+        private const float M4Width = 484f;
+        private const float M4Height = 42f;
+        private const float CardWidth = 78f;
+        private const float CardHeight = 66f;
+        private const float CardGapX = 5f;
+        private const float CardGapY = 4f;
+        private const float CardPadY = 7f;
+        private const float M1BleedLeft = 64f;
+        private const float M1BleedBottom = 16f;
+        private const float M2BleedLeft = 40f;
+        private const float M2BleedVert = 12f;
+        private const float M3BleedLeft = 40f;
+        private const float M3BleedTop = 16f;
+        private const float M4BleedRight = 32f;
+        private const float M4BleedTop = 16f;
         private const int RadarResolution = 96;
         private const int MaxGridSlots = 15;
 
@@ -97,7 +110,8 @@ namespace Cnc.Rendering
         private Color32 _colRadarEnemy = new Color32(245, 65, 60, 255);
         private float _progressVeilAlpha = 0.50f;
         private float _disabledDimAlpha = 0.52f;
-        private int _sliceBorderPx = 14;
+        private int _sliceBorderPx = 12;
+        private int _m2VerticalCapPx = 28;
         private string _overrideThemeId;
 
         // Radar & UI state
@@ -105,6 +119,8 @@ namespace Cnc.Rendering
         private Texture2D _radarTex;
         private Color32[] _radarBasePixels;
         private Color32[] _radarFramePixels;
+        private byte[] _radarAlphaMask;
+        private string _bakedRadarMaskUri;
         private float _nextRadarRefreshTime;
         private bool _radarDragging;
         private bool _escMenuOpen;
@@ -265,6 +281,9 @@ namespace Cnc.Rendering
             _progressVeilAlpha = Mathf.Clamp01(c.ProgressVeilAlpha);
             _disabledDimAlpha = Mathf.Clamp01(c.DisabledDimAlpha);
             _sliceBorderPx = Mathf.Clamp(l.SliceBorderPx, 2, 48);
+            _m2VerticalCapPx = Mathf.Clamp(l.M2VerticalCapPx, 4, 96);
+            _bakedRadarMaskUri = null;
+            _radarAlphaMask = null;
             _stylesBuilt = false;
         }
 
@@ -422,20 +441,21 @@ namespace Cnc.Rendering
         private float ComputeCurrentM2Height()
         {
             if (!_m2Expanded) return 0f;
+            int rows;
             if (_showingSelectionGrid)
             {
                 RefreshSelectionScratch();
                 if (_selectedEntitiesScratch.Count == 0) return 0f;
                 bool isGrouped = _selectionGroupsScratch.Count > 1 || _selectedEntitiesScratch.Count > MaxGridSlots;
                 int cards = Mathf.Min(MaxGridSlots, isGrouped ? _selectionGroupsScratch.Count : _selectedEntitiesScratch.Count);
-                int rows = Mathf.Clamp((cards + 2) / 3, 1, 5);
-                return 4f + rows * 88f + 2f;
+                rows = Mathf.Clamp((cards + 2) / 3, 1, 5);
             }
             else
             {
-                // Production tabs always display the fixed 3x5 = 15-slot Kane's Wrath grid when expanded.
-                return 4f + 5 * 88f + 2f;
+                // Production tabs always display the fixed 3x5 = 15-slot grid when expanded (5 rows = 360px).
+                rows = 5;
             }
+            return CardPadY * 2f + rows * CardHeight + (rows - 1) * CardGapY;
         }
 
         private void UpdateInputBlockingRects()
@@ -603,23 +623,24 @@ namespace Cnc.Rendering
             _hoverTitle = null;
             _hoverBody = null;
 
-            // M1: Top-Right Radar, Tools, Power, Funds & 4 Square Tabs (280 x 370)
-            DrawM1RadarPanel(new Rect(rx, 0f, SidebarWidth, M1Height), obs);
-
-            // M2: Mid-Right Dynamic Content (Production Grid OR Same-Type Cards OR Mixed-Type Groups)
+            // Z-Order: Draw M2 FIRST so M1's bottom lip & shadow cleanly overlap M2's top tuck!
+            // When M2 collapses (m2H == 0), M2 is completely skipped and M1's standalone bottom edge sits cleanly over the battlefield.
             float m2H = ComputeCurrentM2Height();
             if (m2H > 1f)
             {
                 DrawM2DynamicPanel(new Rect(rx, M1Height, SidebarWidth, m2H), obs.Economy.Funds);
             }
 
-            // M3: Bottom-Right Selection Detail Panel (280 x 244) - ONLY shown when 1+ entity is selected!
+            // M1: Top-Right Radar, Tools, Power, Funds & 4 Tabs (Logic 260x356 | Canvas 324x372)
+            DrawM1RadarPanel(new Rect(rx, 0f, SidebarWidth, M1Height), obs);
+
+            // M3: Bottom-Right Selection Detail Panel (Logic 260x236 | Canvas 300x252) - ONLY shown when 1+ entity is selected!
             if (_selectedEntitiesScratch.Count > 0)
             {
                 DrawM3SelectionPanel(new Rect(rx, vh - M3Height, SidebarWidth, M3Height));
             }
 
-            // M4: Bottom-Left Permanent Ultra-Thin Command & Stance Bar (460 x 36)
+            // M4: Bottom-Left Permanent Micro Command & Stance Bar (Logic 484x42 | Canvas 516x58)
             DrawM4BottomCommandBar(new Rect(0f, vh - M4Height, M4Width, M4Height));
 
             // M5: Global Floating Tooltip (read-only)
@@ -637,28 +658,30 @@ namespace Cnc.Rendering
         }
 
         // =====================================================================
-        // M1: TOP-RIGHT RADAR & STRATEGIC HEADER (280 x 370)
+        // M1: TOP-RIGHT RADAR & STRATEGIC HEADER (Logic 260x356 | Canvas 324x372)
         // =====================================================================
         private void DrawM1RadarPanel(Rect r, SeatObservationSnapshot obs)
         {
             var texs = _activeTheme.Textures;
-            DrawPanelPlate(r, texs?.M1PanelBgUri, texs?.WindowFrameUri);
+            Rect canvas = new Rect(r.x - M1BleedLeft, r.y, r.width + M1BleedLeft, r.height + M1BleedBottom);
+            DrawPanelPlate(r, canvas, texs?.M1PanelBgUri, texs?.WindowFrameUri);
 
-            // 1. Top Tool Bar: Sell ($), Power (⚡), Repair (🔧) + Right Menu Button
-            DrawKwToolButton(new Rect(r.x + 10f, r.y + 8f, 50f, 26f), "Sell", "$", "变卖建筑", "建筑变卖模式（后续接入变卖逻辑）。");
-            DrawKwToolButton(new Rect(r.x + 64f, r.y + 8f, 50f, 26f), "Power", "⚡", "电力开关", "开关单个建筑供电。");
-            DrawKwToolButton(new Rect(r.x + 118f, r.y + 8f, 50f, 26f), "Repair", "🔧", "修理模式", "建筑修理模式。");
+            // 1. Top Tool Bar: Sell ($), Power (⚡), Repair (🔧) + Right Menu Button (y: 6..34, h: 28)
+            DrawKwToolButton(new Rect(r.x + 8f,   r.y + 6f, 48f, 28f), "Sell",   "$", "变卖建筑", "建筑变卖模式（后续接入变卖逻辑）。");
+            DrawKwToolButton(new Rect(r.x + 60f,  r.y + 6f, 48f, 28f), "Power",  "⚡", "电力开关", "开关单个建筑供电。");
+            DrawKwToolButton(new Rect(r.x + 112f, r.y + 6f, 48f, 28f), "Repair", "🔧", "修理模式", "建筑修理模式。");
 
-            Rect menuBtn = new Rect(r.x + 236f, r.y + 8f, 34f, 26f);
+            Rect menuBtn = new Rect(r.x + 216f, r.y + 6f, 36f, 28f);
             bool menuHover = IsHovered(menuBtn);
             DrawButtonBase(menuBtn, _escMenuOpen, menuHover, _escMenuOpen ? _factionAccent : _colCardBg, _factionAccent);
             GUI.Label(menuBtn, "≡", _centerBoldStyle);
             if (GUI.Button(menuBtn, GUIContent.none, GUIStyle.none)) _escMenuOpen = !_escMenuOpen;
             RegisterHover(menuBtn, "系统菜单 (Esc)", "打开暂停 / 重开 / 退出游戏菜单。", false);
 
-            // 2. Left Slim Vertical Power Gauge (14 x 244, strictly flush with Radar bottom!)
-            Rect pwr = new Rect(r.x + 8f, r.y + 40f, 14f, 244f);
-            DrawSolid(pwr, _colInstrumentBg);
+            // 2. Left Slim Vertical Power Gauge (14 x 224, flush with Radar top=40 & bottom=264!)
+            Rect pwr = new Rect(r.x + 8f, r.y + 40f, 14f, 224f);
+            if (TryGetUiTexture(texs?.PowerBarFrameUri) == null)
+                DrawSolid(pwr, _colInstrumentBg);
             var econ = obs.Economy;
             float maxPwr = Mathf.Max(50f, econ.PowerProduced, econ.PowerConsumed);
             float supH = (pwr.height - 4f) * Mathf.Clamp01(econ.PowerProduced / maxPwr);
@@ -683,15 +706,16 @@ namespace Cnc.Rendering
             DrawOverlayFrame(pwr, texs?.PowerBarFrameUri, _colBorder);
             RegisterHover(pwr, "电力仪 (Power)", $"发电: {econ.PowerProduced} | 耗电: {econ.PowerConsumed}\n状态: {(econ.IsLowPower ? "低电警告！" : "供电正常")}", false);
 
-            // 3. Square Live Radar (244 x 244, bottom flush at y = 284)
-            Rect radarRect = new Rect(r.x + 28f, r.y + 40f, 244f, 244f);
-            DrawSolid(radarRect, _colInstrumentBg);
+            // 3. Square Live Radar (224 x 224, x: 28..252, y: 40..264; supports optional radarMaskUri for circular/shaped radars!)
+            Rect radarRect = new Rect(r.x + 28f, r.y + 40f, 224f, 224f);
+            if (_radarAlphaMask == null)
+                DrawSolid(radarRect, _colInstrumentBg);
             if (_radarTex != null) GUI.DrawTexture(radarRect, _radarTex, ScaleMode.StretchToFill);
             DrawOverlayFrame(radarRect, texs?.RadarFrameUri, _colBorder);
             HandleRadarInteraction(radarRect);
 
-            // 4. Thin Centered Funds Readout spanning full width below Radar + Power Bar (264 x 20, no commas)
-            Rect fundsRect = new Rect(r.x + 8f, r.y + 286f, 264f, 20f);
+            // 4. Thin Centered Funds Readout spanning full 244px inner width (x: 8..252, y: 268..290)
+            Rect fundsRect = new Rect(r.x + 8f, r.y + 268f, 244f, 22f);
             DrawWellBox(fundsRect, texs?.FundsBgUri, _colInstrumentBg, _colBorder);
             int prevFundsSize = _fundsStyle.fontSize;
             _fundsStyle.fontSize = 14;
@@ -699,14 +723,10 @@ namespace Cnc.Rendering
             _fundsStyle.fontSize = prevFundsSize;
             RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: ${econ.Funds:N0}\n矿车自动采矿返航持续增加。", false);
 
-            // 5. Bottom 4 Perfect 1:1 Square Tabs (56 x 56): Q 建筑 / W 防御 / E 步兵 / R 重工
-            float tabSize = 56f;
-            float tabStep = 69.3f;
-            float startX = r.x + 8f;
-            float tabY = r.y + 310f;
+            // 5. Bottom 4 Exact Integer Tabs (58 x 52, gap 4 -> 4*58 + 3*4 = 244px, x: 8..252, y: 296..348)
             for (int i = 0; i < 4; i++)
             {
-                Rect tr = new Rect(startX + i * tabStep, tabY, tabSize, tabSize);
+                Rect tr = new Rect(r.x + 8f + i * 62f, r.y + 296f, 58f, 52f);
                 var tabEnum = (CncSidebarTab)i;
                 bool active = _m2Expanded && !_showingSelectionGrid && _activeTab == tabEnum;
                 bool hovered = IsHovered(tr);
@@ -749,12 +769,13 @@ namespace Cnc.Rendering
         }
 
         // =====================================================================
-        // M2: MID-RIGHT DYNAMIC CONTENT (PRODUCTION / SAME-TYPE / MIXED-TYPE)
+        // M2: MID-RIGHT DYNAMIC CONTENT (Logic 260x80..360 | Canvas 300xH+24, Vertical 3-Slice)
         // =====================================================================
         private void DrawM2DynamicPanel(Rect r, int funds)
         {
             var texs = _activeTheme.Textures;
-            DrawPanelPlate(r, texs?.M2PanelBgUri, texs?.WindowFrameUri);
+            Rect canvas = new Rect(r.x - M2BleedLeft, r.y - M2BleedVert, r.width + M2BleedLeft, r.height + M2BleedVert * 2f);
+            DrawM2ThreeSlicePlate(r, canvas, texs?.M2PanelBgUri, texs?.WindowFrameUri);
 
             if (_showingSelectionGrid)
             {
@@ -770,6 +791,17 @@ namespace Cnc.Rendering
             }
         }
 
+        private static Rect GetGridCardRect(Rect panelRect, int index)
+        {
+            int col = index % 3;
+            int row = index / 3;
+            return new Rect(
+                panelRect.x + 8f + col * (CardWidth + CardGapX),
+                panelRect.y + CardPadY + row * (CardHeight + CardGapY),
+                CardWidth,
+                CardHeight);
+        }
+
         private void DrawM2ProductionGrid(Rect r, int funds)
         {
             var list = _prodTabEntities[(int)_activeTab];
@@ -781,10 +813,7 @@ namespace Cnc.Rendering
             var selFrameTex = TryGetUiTexture(texs?.CardSelectedFrameUri);
             for (int i = 0; i < MaxGridSlots; i++)
             {
-                int col = i % 3;
-                int row = i / 3;
-                // Fixed 3x5 = 15-slot Kane's Wrath grid: 86x86 slots, 2px gap
-                Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
+                Rect card = GetGridCardRect(r, i);
 
                 if (i >= itemCount)
                 {
@@ -877,16 +906,16 @@ namespace Cnc.Rendering
             for (int i = 0; i < count; i++)
             {
                 var ent = _selectedEntitiesScratch[i];
-                int col = i % 3;
-                int row = i / 3;
-                Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
+                Rect card = GetGridCardRect(r, i);
 
-                DrawSolid(card, _colCardBg);
                 var cameo = TryGetUiTexture(ent.Spec.IconUri);
                 if (cameo != null)
                     GUI.DrawTexture(new Rect(card.x + 2f, card.y + 2f, card.width - 4f, card.height - 8f), cameo, ScaleMode.ScaleAndCrop);
                 else
+                {
+                    DrawSolid(card, _colCardBg);
                     GUI.Label(card, ent.Spec.DisplayName, _centerBoldStyle);
+                }
 
                 if (selFrameTex != null)
                     GUI.DrawTexture(card, selFrameTex, ScaleMode.StretchToFill);
@@ -932,16 +961,16 @@ namespace Cnc.Rendering
             for (int i = 0; i < count; i++)
             {
                 var grp = _selectionGroupsScratch[i];
-                int col = i % 3;
-                int row = i / 3;
-                Rect card = new Rect(r.x + 9f + col * 88f, r.y + 4f + row * 88f, 86f, 86f);
+                Rect card = GetGridCardRect(r, i);
 
-                DrawSolid(card, _colCardBg);
                 var cameo = TryGetUiTexture(grp.Spec.IconUri);
                 if (cameo != null)
                     GUI.DrawTexture(new Rect(card.x + 2f, card.y + 2f, card.width - 4f, card.height - 8f), cameo, ScaleMode.ScaleAndCrop);
                 else
+                {
+                    DrawSolid(card, _colCardBg);
                     GUI.Label(card, grp.Spec.DisplayName, _centerBoldStyle);
+                }
 
                 if (selFrameTex != null)
                     GUI.DrawTexture(card, selFrameTex, ScaleMode.StretchToFill);
@@ -978,12 +1007,13 @@ namespace Cnc.Rendering
         }
 
         // =====================================================================
-        // M3: BOTTOM-RIGHT SELECTION DETAIL & ACTIVE SKILL PANEL (280 x 244)
+        // M3: BOTTOM-RIGHT SELECTION DETAIL & ACTIVE SKILL PANEL (Logic 260x236 | Canvas 300x252)
         // =====================================================================
         private void DrawM3SelectionPanel(Rect r)
         {
             var texs = _activeTheme.Textures;
-            DrawPanelPlate(r, texs?.M3PanelBgUri, texs?.WindowFrameUri);
+            Rect canvas = new Rect(r.x - M3BleedLeft, r.y - M3BleedTop, r.width + M3BleedLeft, r.height + M3BleedTop);
+            DrawPanelPlate(r, canvas, texs?.M3PanelBgUri, texs?.WindowFrameUri);
 
             bool hasSel = _selectedEntitiesScratch.Count > 0;
             bool isMixed = _selectionGroupsScratch.Count > 1;
@@ -1004,9 +1034,10 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 1. Top Merged Title + Full-Bar HP Gauge (Kane's Wrath style: name centered directly over HP bar!)
-            Rect titleBar = new Rect(r.x + 8f, r.y + 6f, 264f, 20f);
-            DrawSolid(titleBar, _colInstrumentBg);
+            // 1. Top Merged Title + Full-Bar HP Gauge (x: 8..252, y: 6..28, 244 x 22)
+            Rect titleBar = new Rect(r.x + 8f, r.y + 6f, 244f, 22f);
+            if (TryGetUiTexture(texs?.TitleBarFrameUri) == null)
+                DrawSolid(titleBar, _colInstrumentBg);
             float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
             Color hpCol = Color.Lerp(_colPowerDemand, _colPowerSupply, hpRatio);
             DrawSolid(new Rect(titleBar.x + 1f, titleBar.y + 1f, (titleBar.width - 2f) * hpRatio, titleBar.height - 2f),
@@ -1015,8 +1046,8 @@ namespace Cnc.Rendering
             string titleText = isMixed ? $"混合编队 ({_selectedEntitiesScratch.Count})" : primary.Spec.DisplayName;
             GUI.Label(titleBar, titleText, _headerStyle);
 
-            // 2. Upper-Left Count Slot (84 x 66): recessed socket on single-select, bold xN on multi-select!
-            Rect countSlot = new Rect(r.x + 8f, r.y + 32f, 84f, 66f);
+            // 2. Upper-Left Count Slot (x: 8..86, y: 34..94, 78 x 60, aligned with M2 Col 0!)
+            Rect countSlot = new Rect(r.x + 8f, r.y + 34f, 78f, 60f);
             DrawWellBox(countSlot, texs?.EmptySlotUri, _colInstrumentBg, _colBorder);
             if (!isMixed && _selectedEntitiesScratch.Count > 1)
             {
@@ -1025,8 +1056,8 @@ namespace Cnc.Rendering
                 _bigCountStyle.alignment = TextAnchor.LowerCenter;
             }
 
-            // 3. Lower-Left Big Active Ability Slot (84 x 76, full-bleed icon + subtle light F corner text)
-            Rect abilSlot = new Rect(r.x + 8f, r.y + 102f, 84f, 76f);
+            // 3. Lower-Left Big Active Ability Slot (x: 8..86, y: 98..174, 78 x 76)
+            Rect abilSlot = new Rect(r.x + 8f, r.y + 98f, 78f, 76f);
             bool abilHover = hasDeployOrPack && IsHovered(abilSlot);
             DrawButtonBase(abilSlot, hasDeployOrPack, abilHover, hasDeployOrPack ? _colBtnHighlight : _colCardDisabledBg, hasDeployOrPack ? _colBtnHighlightBorder : _colBorder);
             {
@@ -1052,9 +1083,10 @@ namespace Cnc.Rendering
                     hasDeployOrPack ? ">> 按 F 或点击立即部署 / 收纳变形。" : "当前对象无额外主动技能。", false);
             }
 
-            // 4. Right Big Portrait / Faction Emblem Frame (174 x 146)
-            Rect portraitBox = new Rect(r.x + 98f, r.y + 32f, 174f, 146f);
-            DrawSolid(portraitBox, _colInstrumentBg);
+            // 4. Right Big Portrait / Faction Emblem Frame (x: 91..252, y: 34..174, 161 x 140, spans M2 Col 1+2!)
+            Rect portraitBox = new Rect(r.x + 91f, r.y + 34f, 161f, 140f);
+            if (TryGetUiTexture(texs?.PortraitFrameUri) == null)
+                DrawSolid(portraitBox, _colInstrumentBg);
             if (!isMixed)
             {
                 string pUri = !string.IsNullOrEmpty(primary.Spec.PortraitUri) ? primary.Spec.PortraitUri : primary.Spec.IconUri;
@@ -1070,10 +1102,10 @@ namespace Cnc.Rendering
             }
             DrawOverlayFrame(portraitBox, texs?.PortraitFrameUri, _colBorder);
 
-            // 5. Bottom 3 Compact Extension Slots (84 x 48 each, reserved for upgrades / rally / extra skills)
+            // 5. Bottom 3 Compact Extension Slots (78 x 50 each, aligned 1:1 with M2 3 columns!)
             for (int i = 0; i < 3; i++)
             {
-                Rect ext = new Rect(r.x + 8f + i * 90f, r.y + 186f, 84f, 48f);
+                Rect ext = new Rect(r.x + 8f + i * (CardWidth + CardGapX), r.y + 180f, CardWidth, 50f);
                 DrawWellBox(ext, texs?.EmptySlotUri, _colCardDisabledBg, _colBorder * 0.75f);
             }
         }
@@ -1101,25 +1133,26 @@ namespace Cnc.Rendering
         private void DrawM4BottomCommandBar(Rect bar)
         {
             var texs = _activeTheme.Textures;
-            DrawPanelPlate(bar, texs?.M4PanelBgUri, texs?.WindowFrameUri);
+            Rect canvas = new Rect(bar.x, bar.y - M4BleedTop, bar.width + M4BleedRight, bar.height + M4BleedTop);
+            DrawPanelPlate(bar, canvas, texs?.M4PanelBgUri, texs?.WindowFrameUri);
 
             float bx = bar.x + 8f;
-            float by = bar.y + 3f;
-            float bw = 42f;
-            float bh = 30f;
+            float by = bar.y + 5f;
+            float bw = 46f;
+            float bh = 32f;
 
-            // Left 5 tactical commands
+            // Left 5 tactical commands (x: 8..254, 46x32, gap 4)
             for (int i = 0; i < LeftCmdItems.Length; i++)
             {
                 var item = LeftCmdItems[i];
-                Rect r = new Rect(bx + i * 46f, by, bw, bh);
+                Rect r = new Rect(bx + i * 50f, by, bw, bh);
                 bool active = (item.Key == "AttackMove" && _humanInput.IsAttackMoveArmed);
                 bool hovered = IsHovered(r);
                 DrawButtonBase(r, active, hovered, active ? _factionAccent : _colCardBg, active ? _colFunds : _colBorder);
 
                 Texture2D tex = ResolveAuxOrSkillTex(item.Key);
                 if (tex != null)
-                    GUI.DrawTexture(new Rect(r.x + 4f, r.y + 2f, r.width - 8f, r.height - 4f), tex, ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(r.x + 5f, r.y + 3f, r.width - 10f, r.height - 6f), tex, ScaleMode.ScaleToFit);
                 else
                     GUI.Label(r, item.Label, _smallStyle);
 
@@ -1132,17 +1165,17 @@ namespace Cnc.Rendering
                 RegisterHover(r, item.Title, item.Desc, fromBottomBar: true);
             }
 
-            // Vertical divider
-            float divX = bx + 5 * 46f + 4f;
-            DrawSolid(new Rect(divX, bar.y + 5f, 2f, bar.height - 10f), _factionAccent);
+            // Vertical divider (x: 262..264)
+            float divX = bar.x + 262f;
+            DrawSolid(new Rect(divX, bar.y + 7f, 2f, bar.height - 14f), _factionAccent);
 
-            // Right 4 stances (active stance highlighted!)
-            float sx = divX + 10f;
+            // Right 4 stances (x: 272..476, 48x32, gap 4)
+            float sx = bar.x + 272f;
             string activeStance = _humanInput.ActiveStanceTag ?? "Default";
             for (int i = 0; i < RightStanceItems.Length; i++)
             {
                 var st = RightStanceItems[i];
-                Rect r = new Rect(sx + i * 48f, by, 44f, bh);
+                Rect r = new Rect(sx + i * 52f, by, 48f, bh);
                 bool active = string.Equals(activeStance, st.StanceTag, StringComparison.OrdinalIgnoreCase);
                 bool hovered = IsHovered(r);
 
@@ -1226,7 +1259,7 @@ namespace Cnc.Rendering
             float mw = 300f;
             float mh = 228f;
             Rect modal = new Rect((vw - mw) * 0.5f, (vh - mh) * 0.5f, mw, mh);
-            DrawPanelPlate(modal, _activeTheme.Textures?.ModalFrameUri, _activeTheme.Textures?.WindowFrameUri);
+            DrawPanelPlate(modal, modal, _activeTheme.Textures?.ModalFrameUri, _activeTheme.Textures?.WindowFrameUri);
 
             GUI.Label(new Rect(modal.x, modal.y + 14f, modal.width, 28f), "SYSTEM MENU", _headerStyle);
 
@@ -1291,24 +1324,43 @@ namespace Cnc.Rendering
             }
         }
 
-        private void DrawPanelPlate(Rect rect, string modulePlateUri, string fallbackWindowUri)
+        private void DrawPanelPlate(Rect logicRect, Rect visualCanvasRect, string modulePlateUri, string fallbackWindowUri)
         {
             var plateTex = TryGetUiTexture(modulePlateUri);
             if (plateTex != null)
             {
-                // Per-module plates (M1/M2/M3/M4) support custom shaped armor silhouettes, chamfers, and rivets.
-                GUI.DrawTexture(rect, plateTex, ScaleMode.StretchToFill);
+                // Visual canvas plate may extend outside logicRect (bleed margins); extra overhang is purely visual & passes clicks through.
+                GUI.DrawTexture(visualCanvasRect, plateTex, ScaleMode.StretchToFill);
                 return;
             }
             var frameTex = TryGetUiTexture(fallbackWindowUri);
             if (frameTex != null)
             {
-                DrawSlicedTexture(rect, frameTex);
+                DrawSlicedTexture(logicRect, frameTex);
                 return;
             }
-            DrawSolid(rect, _colPanelBg);
-            DrawSolid(new Rect(rect.x, rect.y, 2f, rect.height), _factionAccent);
-            DrawBorder(rect, _colBorder);
+            DrawSolid(logicRect, _colPanelBg);
+            DrawSolid(new Rect(logicRect.x, logicRect.y, 2f, logicRect.height), _factionAccent);
+            DrawBorder(logicRect, _colBorder);
+        }
+
+        private void DrawM2ThreeSlicePlate(Rect logicRect, Rect visualCanvasRect, string modulePlateUri, string fallbackWindowUri)
+        {
+            var plateTex = TryGetUiTexture(modulePlateUri);
+            if (plateTex != null)
+            {
+                // Horizontal width is fixed (300px) so left/right borders = 0 preserves arbitrary horizontal silhouettes 1:1;
+                // top/bottom vertical caps prevent squashing bevels & rivets across 1..5 dynamic rows!
+                if (Event.current == null || Event.current.type == EventType.Repaint)
+                {
+                    int maxTexCap = plateTex.height / 3;
+                    int maxRectCap = Mathf.Max(1, Mathf.FloorToInt(visualCanvasRect.height * 0.42f));
+                    int cap = Mathf.Clamp(_m2VerticalCapPx, 1, Mathf.Min(maxTexCap, maxRectCap));
+                    Graphics.DrawTexture(visualCanvasRect, plateTex, 0, 0, cap, cap);
+                }
+                return;
+            }
+            DrawPanelPlate(logicRect, visualCanvasRect, null, fallbackWindowUri);
         }
 
         private void DrawButtonBase(Rect rect, bool active, bool hovered, Color fallbackBg, Color fallbackBorder)
@@ -1510,8 +1562,59 @@ namespace Cnc.Rendering
                 DrawTrapezoid(_radarFramePixels, cx, cy, 8, 5, 4, _colRadarFrustum);
             }
 
+            EnsureRadarAlphaMaskBaked();
+            if (_radarAlphaMask != null && _radarAlphaMask.Length == _radarFramePixels.Length)
+            {
+                for (int i = 0; i < _radarFramePixels.Length; i++)
+                {
+                    var p = _radarFramePixels[i];
+                    p.a = _radarAlphaMask[i];
+                    _radarFramePixels[i] = p;
+                }
+            }
+
             _radarTex.SetPixels32(_radarFramePixels);
             _radarTex.Apply(false, false);
+        }
+
+        private void EnsureRadarAlphaMaskBaked()
+        {
+            string maskUri = _activeTheme.Textures?.RadarMaskUri;
+            if (string.IsNullOrWhiteSpace(maskUri))
+            {
+                _radarAlphaMask = null;
+                _bakedRadarMaskUri = null;
+                return;
+            }
+            if (string.Equals(_bakedRadarMaskUri, maskUri, StringComparison.OrdinalIgnoreCase) && _radarAlphaMask != null)
+                return;
+
+            var maskTex = TryGetUiTexture(maskUri);
+            if (maskTex == null || !maskTex.isReadable) return;
+
+            _radarAlphaMask = new byte[RadarResolution * RadarResolution];
+            for (int y = 0; y < RadarResolution; y++)
+            {
+                float v = (y + 0.5f) / RadarResolution;
+                for (int x = 0; x < RadarResolution; x++)
+                {
+                    float u = (x + 0.5f) / RadarResolution;
+                    Color c = maskTex.GetPixelBilinear(u, v);
+                    float maskVal = Mathf.Min(c.a, Mathf.Max(c.r, Mathf.Max(c.g, c.b)));
+                    _radarAlphaMask[y * RadarResolution + x] = (byte)Mathf.Clamp(Mathf.RoundToInt(maskVal * 255f), 0, 255);
+                }
+            }
+            _bakedRadarMaskUri = maskUri;
+        }
+
+        private bool IsInsideRadarMask(Rect radarRect, Vector2 guiMouse)
+        {
+            if (_radarAlphaMask == null) return true;
+            float nx = Mathf.Clamp01((guiMouse.x - radarRect.x) / Mathf.Max(1f, radarRect.width));
+            float ny = 1f - Mathf.Clamp01((guiMouse.y - radarRect.y) / Mathf.Max(1f, radarRect.height));
+            int px = Mathf.Clamp(Mathf.FloorToInt(nx * RadarResolution), 0, RadarResolution - 1);
+            int py = Mathf.Clamp(Mathf.FloorToInt(ny * RadarResolution), 0, RadarResolution - 1);
+            return _radarAlphaMask[py * RadarResolution + px] >= 128;
         }
 
         private void HandleRadarInteraction(Rect radarImgRect)
@@ -1519,7 +1622,7 @@ namespace Cnc.Rendering
             var ev = Event.current;
             if (ev == null || _world?.Map?.Terrain == null || _camera == null) return;
 
-            if (ev.type == EventType.MouseDown && ev.button == 0 && radarImgRect.Contains(ev.mousePosition))
+            if (ev.type == EventType.MouseDown && ev.button == 0 && radarImgRect.Contains(ev.mousePosition) && IsInsideRadarMask(radarImgRect, ev.mousePosition))
             {
                 _radarDragging = true;
                 JumpCameraFromRadar(radarImgRect, ev.mousePosition);

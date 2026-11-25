@@ -28,7 +28,8 @@
     "disabledDimAlpha": 0.52
   },
   "layout": {
-    "sliceBorderPx": 12
+    "sliceBorderPx": 12,
+    "m2VerticalCapPx": 28
   },
   "textures": {
     "m1PanelBgUri": "pack://ui/empire_skin/m1_panel_bg.png",
@@ -42,6 +43,7 @@
     "buttonHoverUri": "pack://ui/empire_skin/btn_hover.png",
     "buttonActiveUri": "pack://ui/empire_skin/btn_active.png",
     "radarFrameUri": "pack://ui/empire_skin/radar_frame.png",
+    "radarMaskUri": null,
     "fundsBgUri": "pack://ui/empire_skin/funds_bg.png",
     "powerBarFrameUri": "pack://ui/empire_skin/power_bar_frame.png",
     "powerBarFillUri": "pack://ui/empire_skin/power_bar_fill.png",
