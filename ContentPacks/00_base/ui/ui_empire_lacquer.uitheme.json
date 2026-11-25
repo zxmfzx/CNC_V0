@@ -75,12 +75,12 @@
     "sliderHeightPx": 13
   },
   "layout": {
-    "sliceBorderPx": 10,
-    "m2VerticalCapPx": 28
+    "sliceBorderPx": 8,
+    "m2VerticalCapPx": 36
   },
   "textures": {
     "m1PanelBgUri": "pack://ui/empire_skin/m1_panel_bg.png",
-    "m1ShoulderWingUri": "pack://ui/empire_skin/m1_shoulder_wing.png",
+    "m1ShoulderWingUri": null,
     "m2PanelBgUri": "pack://ui/empire_skin/m2_panel_bg.png",
     "m3PanelBgUri": "pack://ui/empire_skin/m3_panel_bg.png",
     "m4PanelBgUri": "pack://ui/empire_skin/m4_panel_bg.png",
