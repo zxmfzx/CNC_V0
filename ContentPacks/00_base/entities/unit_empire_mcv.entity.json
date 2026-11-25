@@ -28,5 +28,8 @@
     "turnRateDeg": 95.0,
     "crushLevel": 3,
     "crushableLevel": 4
-  }
+  },
+  "prerequisites": [
+    "struct_empire_warfactory"
+  ]
 }

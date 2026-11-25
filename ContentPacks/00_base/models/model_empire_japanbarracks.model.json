@@ -14,13 +14,7 @@
   },
   "rendering": {
     "castShadows": true,
-    "receiveShadows": true,
-    "lodScreenHeights": [
-      0.4,
-      0.15,
-      0.04
-    ],
-    "visualBoundsRadius": 6.05
+    "receiveShadows": true
   },
   "materialSlots": {
     "*": "mat_empire_japanbarracks"

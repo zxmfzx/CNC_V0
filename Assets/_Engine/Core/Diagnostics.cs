@@ -26,7 +26,6 @@ namespace Cnc.Core
         public const string TextureMissing = "CNC-TEX-404";
         public const string MeshMissing = "CNC-MESH-404";
         public const string MapDataMissing = "CNC-MAP-404";
-        public const string HotReloadReadFailed = "CNC-RELOAD-500";
     }
 
     public readonly struct DiagnosticEntry

@@ -16,7 +16,6 @@ namespace Cnc.Editor
         private const string ScenesDir = "Assets/Scenes";
         private const string RendererAssetPath = SettingsDir + "/CNC_URP_Renderer.asset";
         private const string PipelineAssetPath = SettingsDir + "/CNC_URP_Asset.asset";
-        private const string LookDevScenePath = ScenesDir + "/LookDev_Benchmark.unity";
         private const string BattlefieldScenePath = ScenesDir + "/Battlefield.unity";
 
         [MenuItem("CNC/Run Game (Borderless Fullscreen)", priority = 1)]
@@ -62,7 +61,7 @@ namespace Cnc.Editor
                 CncShaderIds.ShaderPropInstanced,
                 CncShaderIds.ShaderDecal,
                 CncShaderIds.ShaderFallbackError,
-                "CNC/UiCardVeil",
+                CncShaderIds.ShaderUiCardVeil,
                 "Universal Render Pipeline/Unlit",
                 "Universal Render Pipeline/Lit",
                 "Universal Render Pipeline/Particles/Unlit",
@@ -176,13 +175,7 @@ namespace Cnc.Editor
             QualitySettings.renderPipeline = pipelineAsset;
             EnsureAlwaysIncludedShaders();
 
-            // 2. Clean <30KB LookDev_Benchmark.unity shell scene
-            var lookDevScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var lookDevGo = new GameObject("LookDevBootstrap");
-            lookDevGo.AddComponent<LookDevBenchmarkBootstrap>();
-            EditorSceneManager.SaveScene(lookDevScene, LookDevScenePath);
-
-            // 3. Clean <30KB Battlefield.unity unified all-in-one scene
+            // 2. Clean <30KB Battlefield.unity unified shell scene
             var battleScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var battleGo = new GameObject("BattlefieldBootstrap");
             battleGo.AddComponent<BattlefieldBootstrap>();
@@ -192,16 +185,14 @@ namespace Cnc.Editor
 
             EditorBuildSettings.scenes = new[]
             {
-                new EditorBuildSettingsScene(LookDevScenePath, true),
                 new EditorBuildSettingsScene(BattlefieldScenePath, true)
             };
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            long lookDevBytes = new FileInfo(LookDevScenePath).Length;
             long battleBytes = new FileInfo(BattlefieldScenePath).Length;
-            Debug.Log($"[CNC-SETUP] URP Pipeline & shell scenes created cleanly. LookDev_Benchmark.unity={lookDevBytes} bytes, Battlefield.unity={battleBytes} bytes.");
+            Debug.Log($"[CNC-SETUP] URP Pipeline & shell scene created cleanly. Battlefield.unity={battleBytes} bytes.");
         }
     }
 }

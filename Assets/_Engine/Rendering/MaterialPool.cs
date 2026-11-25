@@ -108,7 +108,6 @@ namespace Cnc.Rendering
         public async Task<Material> BuildTerrainMaterialAsync(
             BiomeSpec biome,
             Texture2D splatMask,
-            Texture2D cliffWaterMask,
             float waterLevelMeters)
         {
             var shader = Shader.Find(CncShaderIds.ShaderTerrain);
@@ -122,7 +121,6 @@ namespace Cnc.Rendering
             _scope.Track(mat, UnityObjectReleaser.Release);
 
             mat.SetTexture(CncShaderIds.SplatMap, splatMask != null ? splatMask : _assets.WhiteTex);
-            mat.SetTexture(CncShaderIds.CliffWaterMask, cliffWaterMask != null ? cliffWaterMask : _assets.BlackTex);
 
             var tileMeters = new Vector4(12f, 12f, 12f, 12f);
             var normalScales = new Vector4(1f, 1f, 1f, 1f);
@@ -247,7 +245,7 @@ namespace Cnc.Rendering
             if (mat.HasProperty(CncShaderIds.EmissiveMap))
                 mat.SetTexture(CncShaderIds.EmissiveMap, await LoadSlotOrFallbackAsync(t?.Emissive, TextureFallbackKind.Black));
 
-            if (string.Equals(spec.Workflow, "LegacySpecRemap", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(spec.Workflow, "SpecRemap", StringComparison.OrdinalIgnoreCase))
             {
                 mat.EnableKeyword("_WORKFLOW_SPEC_REMAP");
             }
@@ -288,6 +286,8 @@ namespace Cnc.Rendering
 
             if (mat.HasProperty(CncShaderIds.RoughnessRemap) && pbr.RoughnessRemap != null && pbr.RoughnessRemap.Length >= 2)
                 mat.SetVector(CncShaderIds.RoughnessRemap, new Vector4(pbr.RoughnessRemap[0], pbr.RoughnessRemap[1], 0f, 0f));
+            if (mat.HasProperty(CncShaderIds.Roughness) && pbr.RoughnessRemap != null && pbr.RoughnessRemap.Length >= 1)
+                mat.SetFloat(CncShaderIds.Roughness, Mathf.Clamp(pbr.RoughnessRemap[0], 0.05f, 1.0f));
             if (mat.HasProperty(CncShaderIds.MetallicRemap) && pbr.MetallicRemap != null && pbr.MetallicRemap.Length >= 2)
                 mat.SetVector(CncShaderIds.MetallicRemap, new Vector4(pbr.MetallicRemap[0], pbr.MetallicRemap[1], 0f, 0f));
 

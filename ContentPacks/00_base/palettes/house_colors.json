@@ -2,13 +2,53 @@
   "schemaVersion": 1,
   "id": "house_colors",
   "slots": [
-    { "slot": 0, "id": "neutral", "primaryHex": "#8E969E", "accentHex": "#4B525A", "emissiveHex": "#C5CDD6" },
-    { "slot": 1, "id": "blue",    "primaryHex": "#2673E8", "accentHex": "#143A7A", "emissiveHex": "#66B8FF" },
-    { "slot": 2, "id": "red",     "primaryHex": "#D92B2B", "accentHex": "#6E1313", "emissiveHex": "#FF6A55" },
-    { "slot": 3, "id": "gold",    "primaryHex": "#E3A61E", "accentHex": "#78530A", "emissiveHex": "#FFD466" },
-    { "slot": 4, "id": "teal",    "primaryHex": "#1BA89B", "accentHex": "#0E5650", "emissiveHex": "#5EF2E2" },
-    { "slot": 5, "id": "orange",  "primaryHex": "#E86C1F", "accentHex": "#7A340C", "emissiveHex": "#FFA35C" },
-    { "slot": 6, "id": "purple",  "primaryHex": "#8C4AE0", "accentHex": "#451F75", "emissiveHex": "#C594FF" },
-    { "slot": 7, "id": "green",   "primaryHex": "#3AA642", "accentHex": "#1B5720", "emissiveHex": "#78F080" }
+    {
+      "slot": 0,
+      "id": "neutral",
+      "primaryHex": "#8E969E",
+      "accentHex": "#4B525A"
+    },
+    {
+      "slot": 1,
+      "id": "blue",
+      "primaryHex": "#2673E8",
+      "accentHex": "#143A7A"
+    },
+    {
+      "slot": 2,
+      "id": "red",
+      "primaryHex": "#D92B2B",
+      "accentHex": "#6E1313"
+    },
+    {
+      "slot": 3,
+      "id": "gold",
+      "primaryHex": "#E3A61E",
+      "accentHex": "#78530A"
+    },
+    {
+      "slot": 4,
+      "id": "teal",
+      "primaryHex": "#1BA89B",
+      "accentHex": "#0E5650"
+    },
+    {
+      "slot": 5,
+      "id": "orange",
+      "primaryHex": "#E86C1F",
+      "accentHex": "#7A340C"
+    },
+    {
+      "slot": 6,
+      "id": "purple",
+      "primaryHex": "#8C4AE0",
+      "accentHex": "#451F75"
+    },
+    {
+      "slot": 7,
+      "id": "green",
+      "primaryHex": "#3AA642",
+      "accentHex": "#1B5720"
+    }
   ]
 }

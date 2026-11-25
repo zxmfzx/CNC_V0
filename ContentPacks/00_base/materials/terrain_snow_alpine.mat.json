@@ -4,16 +4,34 @@
   "shaderProfile": "TerrainLayer",
   "workflow": "StandardOrm",
   "textures": {
-    "albedo": { "uri": "pack://textures/terrain/snow_alb.png", "srgb": true },
-    "normal": { "uri": "pack://textures/terrain/snow_nrm.png", "srgb": false },
-    "orm":    { "uri": "pack://textures/terrain/snow_orm.png", "srgb": false },
-    "height": { "uri": "pack://textures/terrain/snow_hgt.png", "srgb": false }
+    "albedo": {
+      "uri": "pack://textures/terrain/snow_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/snow_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/snow_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/snow_hgt.png",
+      "srgb": false
+    }
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
-    "normalScale": 1.10,
-    "roughnessRemap": [0.32, 0.80],
-    "metallicRemap": [0.0, 0.0],
+    "normalScale": 1.1,
+    "roughnessRemap": [
+      0.32,
+      0.8
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
     "aoStrength": 0.82,
     "wetnessSmoothness": 0.78
   },
@@ -21,12 +39,6 @@
     "tileMeters": 12.0,
     "antiTilingRotateDeg": 37.0,
     "antiTilingBlend": 0.42,
-    "heightBlendSharpness": 0.20
-  },
-  "surfaceInteraction": {
-    "surfaceTag": "Snow",
-    "infantryFootprintDecalId": "decal_footprint_snow",
-    "vehicleTrackDecalId": "decal_tread_snow",
-    "moveWheelFxId": "fx_snow_puff"
+    "heightBlendSharpness": 0.2
   }
 }

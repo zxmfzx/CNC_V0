@@ -379,10 +379,8 @@ namespace Cnc.LookDev
                     AmbientSkyHex = cur.Lighting.AmbientSkyHex,
                     AmbientEquatorHex = cur.Lighting.AmbientEquatorHex,
                     AmbientGroundHex = cur.Lighting.AmbientGroundHex,
-                    EnvironmentMapUri = cur.Lighting.EnvironmentMapUri,
                     IblIntensity = cur.Lighting.IblIntensity,
-                    ShadowStrength = cur.Lighting.ShadowStrength,
-                    ShadowMaxDistanceMeters = cur.Lighting.ShadowMaxDistanceMeters
+                    ShadowStrength = cur.Lighting.ShadowStrength
                 },
                 ColorGrading = new StyleColorGradingSpec
                 {
@@ -399,7 +397,6 @@ namespace Cnc.LookDev
                     PropSaturationMul = cur.Readability.PropSaturationMul,
                     UnitSaturationMul = _unitSat,
                     HouseColorSaturationMul = cur.Readability.HouseColorSaturationMul,
-                    ContactAoStrength = cur.Readability.ContactAoStrength,
                     UnitRimHighlight = _unitRim
                 },
                 Atmosphere = new StyleAtmosphereSpec

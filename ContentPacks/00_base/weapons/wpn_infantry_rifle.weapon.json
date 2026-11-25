@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_infantry_rifle",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 22.0,
+  "reloadSec": 0.8,
+  "damage": 18.0,
+  "damageType": "SmallArms",
+  "targetDomains": [
+    "Land"
+  ],
+  "deliveryType": "Instant",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 0.0,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true
+}

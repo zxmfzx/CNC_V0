@@ -11,17 +11,17 @@ namespace Cnc.Simulation
     public enum TacticalReflexStance
     {
         Default = 0,
-        FocusAntiArmor = 1,
-        KiteAtMaxRange = 2,
-        HarassHarvesters = 3,
-        RetreatBelowHp = 4,
-        HoldHighGround = 5
+        Aggressive = 1,
+        FocusAntiArmor = 2,
+        KiteAtMaxRange = 3,
+        HarassHarvesters = 4,
+        RetreatBelowHp = 5
     }
 
     /// <summary>
-    /// Local 50ms tactical adjutant bridging LLM high-level strategic intent (1-4s latency)
-    /// to legal per-tick micro commands (focus-fire, max-range kiting, low-HP retreat)
-    /// and semantic non-blocking building placement.
+    /// Local 50ms tactical adjutant bridging high-level human/AI stance intent
+    /// to legal per-tick micro commands (aggressive pursuit, anti-armor focus-fire,
+    /// max-range kiting, harvester raiding, low-HP retreat) and semantic building placement.
     /// </summary>
     public static class TacticalReflexExecutor
     {
@@ -40,6 +40,7 @@ namespace Cnc.Simulation
             // 1. Low-HP automatic disengagement
             if (unit.ReflexStance == TacticalReflexStance.RetreatBelowHp && unit.Hp / unit.MaxHp <= 0.30f)
             {
+                unit.TargetEntityId = -1;
                 unit.Waypoints.Clear();
                 unit.Waypoints.Add(friendlyRetreatAnchor);
                 unit.WaypointIndex = 0;
@@ -75,14 +76,18 @@ namespace Cnc.Simulation
                 if (dist > maxRange) continue;
 
                 float score = 100f - dist;
-                if (unit.ReflexStance == TacticalReflexStance.FocusAntiArmor)
+                if (unit.ReflexStance == TacticalReflexStance.Aggressive)
+                {
+                    // Prioritize wounded targets within weapon range to secure kills rapidly.
+                    score += (1f - cand.Hp / cand.MaxHp) * 60f;
+                }
+                else if (unit.ReflexStance == TacticalReflexStance.FocusAntiArmor)
                 {
                     if (string.Equals(cand.Spec.Category, "Vehicle", StringComparison.OrdinalIgnoreCase) ||
                         cand.Spec.ArmorType.Contains("Armor", StringComparison.OrdinalIgnoreCase))
                     {
                         score += 200f;
                     }
-                    // Finish off low-HP armored targets first (focus-fire!).
                     score += (1f - cand.Hp / cand.MaxHp) * 80f;
                 }
                 else if (unit.ReflexStance == TacticalReflexStance.HarassHarvesters)
@@ -103,6 +108,17 @@ namespace Cnc.Simulation
             if (bestFocusTarget != null)
             {
                 unit.TargetEntityId = bestFocusTarget.EntityId;
+            }
+            else if (unit.ReflexStance == TacticalReflexStance.Aggressive &&
+                     closestThreat != null &&
+                     closestThreatDist > maxRange * 0.90f &&
+                     unit.WaypointIndex >= unit.Waypoints.Count)
+            {
+                // Aggressive pursuit: close distance automatically toward nearby spotted enemy outside weapon range.
+                unit.TargetEntityId = closestThreat.EntityId;
+                unit.Waypoints.Clear();
+                unit.Waypoints.Add(closestThreat.Position);
+                unit.WaypointIndex = 0;
             }
 
             // 2. Max-range kiting: back away when hostile closes inside 65% of our weapon range.

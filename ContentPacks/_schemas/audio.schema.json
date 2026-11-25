@@ -2,17 +2,55 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC AudioSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "bus": { "enum": ["SFX_Weapon", "SFX_Explosion", "Voice_Unit", "EVA", "BGM", "Ambient"] },
-    "clips": { "type": "array", "items": { "type": "string" } },
-    "volumeRange": { "type": "array", "items": { "type": "number" } },
-    "pitchRange": { "type": "array", "items": { "type": "number" } },
-    "minDistanceMeters": { "type": "number" },
-    "maxDistanceMeters": { "type": "number" },
-    "maxConcurrent": { "type": "integer" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "volumeRange": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "pitchRange": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "minDistanceMeters": {
+      "type": "number"
+    },
+    "maxDistanceMeters": {
+      "type": "number"
+    },
+    "maxConcurrent": {
+      "type": "integer"
+    }
   }
 }

@@ -47,10 +47,9 @@
     "progressEdgeGlowAlpha": 0.82,
     "progressBarHex": "#FFE076",
     "disabledCardTintHex": "#7A7F88",
-    "disabledDimAlpha": 0.40
+    "disabledDimAlpha": 0.4
   },
   "typography": {
-    "fontUri": null,
     "numericFontUri": "pack://ui/fonts/RA3_HudFont_Numeric.ttf",
     "fundsFontSize": 17,
     "headerFontSize": 13,
@@ -87,7 +86,6 @@
   },
   "textures": {
     "m1PanelBgUri": "pack://ui/empire_skin/m1_panel_bg.png",
-    "m1ShoulderWingUri": null,
     "m2PanelBgUri": "pack://ui/empire_skin/m2_panel_bg.png",
     "m3PanelBgUri": "pack://ui/empire_skin/m3_panel_bg.png",
     "m4PanelBgUri": "pack://ui/empire_skin/m4_panel_bg.png",
@@ -100,7 +98,6 @@
     "buttonActiveUri": "pack://ui/empire_skin/btn_active.png",
     "radarBgUri": "pack://ui/empire_skin/radar_bg.png",
     "radarFrameUri": "pack://ui/empire_skin/radar_frame.png",
-    "radarMaskUri": null,
     "fundsBgUri": "pack://ui/empire_skin/funds_bg.png",
     "powerBarFrameUri": "pack://ui/empire_skin/power_bar_frame.png",
     "powerBarFillUri": "pack://ui/empire_skin/power_bar_fill.png",
@@ -113,7 +110,6 @@
     "cardHoverFrameUri": "pack://ui/empire_skin/empire_card_hover.png",
     "cardSelectedFrameUri": "pack://ui/empire_skin/empire_card_selected.png",
     "progressVeilUri": "pack://ui/empire_skin/card_frosted_veil.png",
-    "disabledOverlayUri": null,
     "factionEmblemUri": "pack://ui/empire_skin/empire_emblem.png",
     "collapseIconUri": "pack://ui/empire_skin/tab_collapse.png",
     "collapseIconOnUri": "pack://ui/empire_skin/tab_collapse_on.png",
@@ -135,12 +131,9 @@
       "Power": "pack://ui/empire_skin/tool_power.png",
       "Menu": "pack://ui/empire_skin/tool_menu.png"
     },
-    "toolIconOnUris": {},
     "skillIconUris": {
       "Deploy": "pack://ui/empire_skin/skill_deploy.png",
-      "Pack": "pack://ui/empire_skin/skill_pack.png",
-      "AttackMove": "pack://ui/empire_skin/cmd_attackmove.png",
-      "Stop": "pack://ui/empire_skin/cmd_stop.png"
+      "Pack": "pack://ui/empire_skin/skill_pack.png"
     },
     "auxButtonUris": {
       "Aggressive": "pack://ui/empire_skin/stance_aggressive.png",
@@ -149,7 +142,8 @@
       "HoldFire": "pack://ui/empire_skin/stance_evade.png",
       "Stop": "pack://ui/empire_skin/cmd_stop.png",
       "Planning": "pack://ui/empire_skin/cmd_forceattack.png",
-      "Formation": "pack://ui/empire_skin/cmd_formation.png"
+      "Formation": "pack://ui/empire_skin/cmd_formation.png",
+      "AttackMove": "pack://ui/empire_skin/cmd_attackmove.png"
     }
   }
 }

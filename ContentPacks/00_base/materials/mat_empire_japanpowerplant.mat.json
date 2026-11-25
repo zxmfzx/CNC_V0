@@ -4,20 +4,20 @@
   "shaderProfile": "UnitBuilding",
   "workflow": "SpecRemap",
   "textures": {
-    "baseMap": {
+    "houseMask": {
+      "uri": "pack://textures/empire/JBPowerPlant_HouseMask.png",
+      "srgb": false
+    },
+    "albedo": {
       "uri": "pack://textures/empire/JBPowerPlant_Albedo.png",
       "srgb": true
     },
-    "normalMap": {
+    "normal": {
       "uri": "pack://textures/empire/JBPowerPlant_NRM_Normal.png",
       "srgb": false
     },
-    "specMap": {
+    "specular": {
       "uri": "pack://textures/empire/JBPowerPlant_SPM_Spec.png",
-      "srgb": false
-    },
-    "houseMask": {
-      "uri": "pack://textures/empire/JBPowerPlant_HouseMask.png",
       "srgb": false
     }
   },

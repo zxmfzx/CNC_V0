@@ -4,10 +4,12 @@
   "minRangeMeters": 0.0,
   "maxRangeMeters": 34.0,
   "reloadSec": 2.1,
-  "burstCount": 1,
   "damage": 120.0,
   "damageType": "ArmorPiercing",
-  "targetDomains": ["Land", "Naval"],
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
   "deliveryType": "Ballistic",
   "projectileSpeed": 75.0,
   "gravityMul": 0.35,

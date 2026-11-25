@@ -40,46 +40,58 @@
   "surfaceRules": [
     {
       "surfaceTag": "Default",
-      "speedMulByDomain": { "Land": 1.0, "Amphibious": 1.0 },
+      "speedMulByDomain": {
+        "Land": 1.0,
+        "Amphibious": 1.0
+      },
       "hazardDps": 0.0,
-      "coverDamageMul": 1.0,
-      "concealInfantry": false
+      "coverDamageMul": 1.0
     },
     {
       "surfaceTag": "Road",
-      "speedMulByDomain": { "Land": 1.2, "Amphibious": 1.15 },
+      "speedMulByDomain": {
+        "Land": 1.2,
+        "Amphibious": 1.15
+      },
       "hazardDps": 0.0,
-      "coverDamageMul": 1.0,
-      "concealInfantry": false
+      "coverDamageMul": 1.0
     },
     {
       "surfaceTag": "Snow",
-      "speedMulByDomain": { "Land": 0.92, "Amphibious": 0.96 },
+      "speedMulByDomain": {
+        "Land": 0.92,
+        "Amphibious": 0.96
+      },
       "hazardDps": 0.0,
-      "coverDamageMul": 1.0,
-      "concealInfantry": false
+      "coverDamageMul": 1.0
     },
     {
       "surfaceTag": "Mud",
-      "speedMulByDomain": { "Land": 0.75, "Amphibious": 0.95 },
+      "speedMulByDomain": {
+        "Land": 0.75,
+        "Amphibious": 0.95
+      },
       "hazardDps": 0.0,
-      "coverDamageMul": 1.0,
-      "concealInfantry": false
+      "coverDamageMul": 1.0
     },
     {
       "surfaceTag": "ForestCover",
-      "speedMulByDomain": { "Land": 0.85, "Amphibious": 0.85 },
+      "speedMulByDomain": {
+        "Land": 0.85,
+        "Amphibious": 0.85
+      },
       "hazardDps": 0.0,
-      "coverDamageMul": 0.65,
-      "concealInfantry": true
+      "coverDamageMul": 0.65
     },
     {
       "surfaceTag": "RadiationZone",
-      "speedMulByDomain": { "Land": 0.9, "Amphibious": 0.95 },
+      "speedMulByDomain": {
+        "Land": 0.9,
+        "Amphibious": 0.95
+      },
       "hazardDps": 15.0,
       "hazardDamageType": "Radiation",
-      "coverDamageMul": 1.0,
-      "concealInfantry": false
+      "coverDamageMul": 1.0
     }
   ],
   "elevationRules": {

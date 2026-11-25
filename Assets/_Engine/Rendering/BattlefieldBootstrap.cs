@@ -315,7 +315,6 @@ namespace Cnc.Rendering
             _world.ReloadDatabase(_db);
             _materials.UpdateDatabase(_db);
             _fxAudio.UpdateDatabase(_db);
-            _humanInput?.ResolveFactionCatalog();
             _sidebar?.RebuildCatalog();
 
             if (_styleDirector?.ActiveStyle != null && _db.Styles.TryGetById(_styleDirector.ActiveStyle.Id, out var refreshedStyle))

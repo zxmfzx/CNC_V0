@@ -20,8 +20,8 @@ namespace Cnc.Rendering
     /// <summary>
     /// Transparent Logic Skeleton (316 -> 260 Stepped Big-Radar Layout) + Loose Custom Visual Canvas (1920x1080 reference, HiDPI scaled).
     /// - Logic Skeleton (interaction rects, input blocking, collapse state) is strictly fixed on a 316->260 / 244px integer grid.
-    /// - Visual Canvas (theme PNG plates + optional M1 independent shoulder wing) extends into fixed bleed margins (purely visual, clicks pass through).
-    ///   - M1 Logic Upper (316x338) + Lower Tabs (260x54) = 392h | Canvas (352x408) + Shoulder Wing (100x360)
+    /// - Visual Canvas (theme PNG plates) extends into fixed bleed margins (purely visual, clicks pass through).
+    ///   - M1 Logic Upper (316x338) + Lower Tabs (260x54) = 392h | Canvas (352x408)
     ///   - M2 Logic (260x0/76..348, mid-right)                   | Canvas (296xH+24, vertical 3-slice)
     ///   - M3 Logic (260x236, bot-right, hidden when 0 selected) | Canvas (296x252)
     ///   - M4 Logic (484x42,  bot-left)                          | Canvas (516x58)
@@ -45,9 +45,6 @@ namespace Cnc.Rendering
         private const float CardPadY = 6f;
         private const float M1BleedLeft = 36f;
         private const float M1BleedBottom = 16f;
-        private const float M1WingWidth = 100f;
-        private const float M1WingHeight = 360f;
-        private const float M1WingOverlapX = 20f;
         private const float M2BleedLeft = 36f;
         private const float M2BleedVert = 12f;
         private const float M3BleedLeft = 36f;
@@ -161,8 +158,6 @@ namespace Cnc.Rendering
         private Texture2D _radarTex;
         private Color32[] _radarBasePixels;
         private Color32[] _radarFramePixels;
-        private byte[] _radarAlphaMask;
-        private string _bakedRadarMaskUri;
         private float _nextRadarRefreshTime;
         private bool _radarDragging;
         private bool _escMenuOpen;
@@ -224,7 +219,7 @@ namespace Cnc.Rendering
 
             if (_cardVeilMat == null && _scope != null)
             {
-                var veilShader = Shader.Find("CNC/UiCardVeil");
+                var veilShader = Shader.Find(CncShaderIds.ShaderUiCardVeil);
                 if (veilShader != null)
                 {
                     _cardVeilMat = new Material(veilShader) { name = "CNC_UiCardVeilMat" };
@@ -377,8 +372,6 @@ namespace Cnc.Rendering
             _shadowOffsetPx = Mathf.Clamp(t.ShadowOffsetPx, 0, 3);
             _themeFont = _assets?.TryLoadFont(t.FontUri);
             _numericFont = _assets?.TryLoadFont(t.NumericFontUri) ?? _themeFont;
-            _bakedRadarMaskUri = null;
-            _radarAlphaMask = null;
             _stylesBuilt = false;
             if (_radarTex != null) BakeRadarTerrainBase();
         }
@@ -797,14 +790,6 @@ namespace Cnc.Rendering
         {
             var texs = _activeTheme.Textures;
 
-            // Optional independent left shoulder armor wing (purely visual, clicks pass through!)
-            var wingTex = TryGetUiTexture(texs?.M1ShoulderWingUri);
-            if (wingTex != null)
-            {
-                Rect wingRect = new Rect(r.x - (M1WingWidth - M1WingOverlapX), r.y, M1WingWidth, M1WingHeight);
-                DrawTintedPanelTexture(wingRect, wingTex);
-            }
-
             // Main M1 stepped visual canvas (352 x 408: L+36, B+16)
             Rect canvas = new Rect(r.x - M1BleedLeft, r.y, r.width + M1BleedLeft, r.height + M1BleedBottom);
             DrawPanelPlate(r, canvas, texs?.M1PanelBgUri, texs?.WindowFrameUri);
@@ -920,7 +905,7 @@ namespace Cnc.Rendering
             var radarBgTex = TryGetUiTexture(texs?.RadarBgUri);
             if (radarBgTex != null)
                 GUI.DrawTexture(radarRect, radarBgTex, ScaleMode.StretchToFill);
-            else if (_radarAlphaMask == null)
+            else
                 DrawSolid(radarRect, _colInstrumentBg);
             if (_radarTex != null) GUI.DrawTexture(radarRect, _radarTex, ScaleMode.StretchToFill);
             DrawOverlayFrame(radarRect, texs?.RadarFrameUri, _colBorder, _radarFrameBleedPx);
@@ -1050,7 +1035,6 @@ namespace Cnc.Rendering
             var hoverFrameTex = TryGetUiTexture(texs?.CardHoverFrameUri);
             var selFrameTex = TryGetUiTexture(texs?.CardSelectedFrameUri);
             var veilTex = TryGetUiTexture(texs?.ProgressVeilUri);
-            var disabledOvTex = TryGetUiTexture(texs?.DisabledOverlayUri);
             for (int i = 0; i < MaxGridSlots; i++)
             {
                 Rect card = GetGridCardRect(r, i);
@@ -1083,17 +1067,18 @@ namespace Cnc.Rendering
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                 bool isActivePlace = isStruct && string.Equals(_humanInput.ActiveBuildStructureId, spec.Id, StringComparison.OrdinalIgnoreCase);
-                bool canAfford = funds >= spec.Cost;
+                bool hasPrereq = _world.SeatHasPrerequisites(_seat.SeatId, spec.Prerequisites);
+                bool canBuild = hasPrereq && funds >= spec.Cost;
                 bool hovered = Event.current != null && card.Contains(Event.current.mousePosition);
                 GetQueueInfo(spec.Id, out int qCount, out float progress);
 
-                DrawSolid(card, canAfford ? _colCardBg : _colCardDisabledBg);
+                DrawSolid(card, canBuild ? _colCardBg : _colCardDisabledBg);
                 Rect innerCard = new Rect(card.x + 1f, card.y + 1f, card.width - 2f, card.height - 2f);
                 var cameo = TryGetUiTexture(spec.IconUri);
                 if (cameo != null)
                 {
                     Color prevCol = GUI.color;
-                    if (!canAfford)
+                    if (!canBuild)
                         GUI.color = Color.Lerp(Color.white, _colDisabledCardTint, _disabledDimAlpha);
                     GUI.DrawTexture(innerCard, cameo, ScaleMode.ScaleAndCrop);
                     GUI.color = prevCol;
@@ -1101,15 +1086,6 @@ namespace Cnc.Rendering
                 else
                 {
                     GUI.Label(card, spec.DisplayName, _centerBoldStyle);
-                }
-
-                // Optional custom disabled overlay texture (no double-darkening solid box when null!)
-                if (!canAfford && disabledOvTex != null)
-                {
-                    Color prev = GUI.color;
-                    GUI.color = new Color(1f, 1f, 1f, _disabledDimAlpha);
-                    GUI.DrawTexture(innerCard, disabledOvTex, ScaleMode.StretchToFill);
-                    GUI.color = prev;
                 }
 
                 // 4-mode GPU anti-aliased frosted progress veil (CW / CCW / TopDown / BottomUp) + optional bottom bar
@@ -1146,9 +1122,18 @@ namespace Cnc.Rendering
 
                 if (hovered)
                 {
+                    string prereqLine = string.Empty;
+                    if (!hasPrereq && spec.Prerequisites != null && spec.Prerequisites.Count > 0)
+                    {
+                        string pName = _world.Database.Entities.TryGetById(spec.Prerequisites[0], out var pSpec) && !string.IsNullOrEmpty(pSpec.DisplayName)
+                            ? pSpec.DisplayName
+                            : spec.Prerequisites[0];
+                        prereqLine = $"\n[未解锁] 前置需要: {pName}";
+                    }
                     RegisterHover(card, spec.DisplayName,
                         $"造价: ${spec.Cost} | 耗时: {spec.BuildTimeSec:F0}s\n生命: {spec.MaxHp:F0} | 护甲: {spec.ArmorType}" +
                         (spec.PowerDelta != 0 ? $"\n电力: {spec.PowerDelta:+0;-0;0}" : string.Empty) +
+                        prereqLine +
                         (!string.IsNullOrEmpty(spec.DeployIntoEntityId) ? "\n>> 主动技能 (F): 可部署 / 收纳" : string.Empty), false);
                 }
             }
@@ -1394,10 +1379,10 @@ namespace Cnc.Rendering
 
         private static readonly (string Key, string StanceTag, string Label, string Title, string Desc)[] RightStanceItems =
         {
-            ("Aggressive", "Aggressive",       "侵", "侵略姿态",     ">> 主动追击并全力攻击视野内所有敌军。"),
-            ("Guard",      "Default",          "警", "警戒姿态",     ">> 在当前位置附近自动迎击接近的敌军（默认）。"),
-            ("HoldGround", "KiteAtMaxRange",   "守", "固守 / 风筝姿态", ">> 保持最大射程拉扯输出，不盲目深入追击。"),
-            ("HoldFire",   "AutoRetreatLowHp", "避", "停火 / 规避姿态", ">> 血量过低时自动向基地方向后撤保命。"),
+            ("Aggressive", "Aggressive",     "侵", "侵略姿态",     ">> 主动追击并优先集火视野内残血敌军。"),
+            ("Guard",      "Default",        "警", "警戒姿态",     ">> 在当前位置附近自动迎击进入射程的敌军（默认）。"),
+            ("HoldGround", "KiteAtMaxRange", "守", "固守 / 风筝姿态", ">> 保持最大射程拉扯输出，不盲目深入追击。"),
+            ("HoldFire",   "RetreatBelowHp", "避", "规避后撤姿态",  ">> 生命低于 30% 时自动停火并向基地方向后撤保命。"),
         };
 
         private void DrawM4BottomCommandBar(Rect bar)
@@ -1569,10 +1554,7 @@ namespace Cnc.Rendering
             bool hovered = IsHovered(rect);
             DrawButtonBase(rect, false, hovered, _colCardBg, _colBorder);
             string uri = null;
-            if (hovered && _activeTheme.Textures?.ToolIconOnUris != null)
-                _activeTheme.Textures.ToolIconOnUris.TryGetValue(toolKey, out uri);
-            if (string.IsNullOrEmpty(uri))
-                _activeTheme.Textures?.ToolIconUris?.TryGetValue(toolKey, out uri);
+            _activeTheme.Textures?.ToolIconUris?.TryGetValue(toolKey, out uri);
             var tex = TryGetUiTexture(uri);
             if (tex != null)
                 GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 2f, rect.width - 6f, rect.height - 4f), tex, ScaleMode.ScaleToFit);
@@ -1930,59 +1912,8 @@ namespace Cnc.Rendering
                 DrawTrapezoid(_radarFramePixels, cx, cy, 22, 14, 11, _colRadarFrustum, _radarFrustumFillAlpha);
             }
 
-            EnsureRadarAlphaMaskBaked();
-            if (_radarAlphaMask != null && _radarAlphaMask.Length == _radarFramePixels.Length)
-            {
-                for (int i = 0; i < _radarFramePixels.Length; i++)
-                {
-                    var p = _radarFramePixels[i];
-                    p.a = _radarAlphaMask[i];
-                    _radarFramePixels[i] = p;
-                }
-            }
-
             _radarTex.SetPixels32(_radarFramePixels);
             _radarTex.Apply(false, false);
-        }
-
-        private void EnsureRadarAlphaMaskBaked()
-        {
-            string maskUri = _activeTheme.Textures?.RadarMaskUri;
-            if (string.IsNullOrWhiteSpace(maskUri))
-            {
-                _radarAlphaMask = null;
-                _bakedRadarMaskUri = null;
-                return;
-            }
-            if (string.Equals(_bakedRadarMaskUri, maskUri, StringComparison.OrdinalIgnoreCase) && _radarAlphaMask != null)
-                return;
-
-            var maskTex = TryGetUiTexture(maskUri);
-            if (maskTex == null || !maskTex.isReadable) return;
-
-            _radarAlphaMask = new byte[RadarResolution * RadarResolution];
-            for (int y = 0; y < RadarResolution; y++)
-            {
-                float v = (y + 0.5f) / RadarResolution;
-                for (int x = 0; x < RadarResolution; x++)
-                {
-                    float u = (x + 0.5f) / RadarResolution;
-                    Color c = maskTex.GetPixelBilinear(u, v);
-                    float maskVal = Mathf.Min(c.a, Mathf.Max(c.r, Mathf.Max(c.g, c.b)));
-                    _radarAlphaMask[y * RadarResolution + x] = (byte)Mathf.Clamp(Mathf.RoundToInt(maskVal * 255f), 0, 255);
-                }
-            }
-            _bakedRadarMaskUri = maskUri;
-        }
-
-        private bool IsInsideRadarMask(Rect radarRect, Vector2 guiMouse)
-        {
-            if (_radarAlphaMask == null) return true;
-            float nx = Mathf.Clamp01((guiMouse.x - radarRect.x) / Mathf.Max(1f, radarRect.width));
-            float ny = 1f - Mathf.Clamp01((guiMouse.y - radarRect.y) / Mathf.Max(1f, radarRect.height));
-            int px = Mathf.Clamp(Mathf.FloorToInt(nx * RadarResolution), 0, RadarResolution - 1);
-            int py = Mathf.Clamp(Mathf.FloorToInt(ny * RadarResolution), 0, RadarResolution - 1);
-            return _radarAlphaMask[py * RadarResolution + px] >= 128;
         }
 
         private void HandleRadarInteraction(Rect radarImgRect)
@@ -1990,7 +1921,7 @@ namespace Cnc.Rendering
             var ev = Event.current;
             if (ev == null || _world?.Map?.Terrain == null || _camera == null) return;
 
-            if (ev.type == EventType.MouseDown && ev.button == 0 && radarImgRect.Contains(ev.mousePosition) && IsInsideRadarMask(radarImgRect, ev.mousePosition))
+            if (ev.type == EventType.MouseDown && ev.button == 0 && radarImgRect.Contains(ev.mousePosition))
             {
                 _radarDragging = true;
                 JumpCameraFromRadar(radarImgRect, ev.mousePosition);

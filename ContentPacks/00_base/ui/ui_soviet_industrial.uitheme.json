@@ -9,7 +9,7 @@
     "instrumentBgHex": "#0D0909",
     "instrumentBgAlpha": 0.94,
     "cardBgHex": "#2E1E1E",
-    "cardBgAlpha": 0.90,
+    "cardBgAlpha": 0.9,
     "cardDisabledBgHex": "#161111",
     "cardDisabledBgAlpha": 0.72,
     "borderHex": "#783530",
@@ -48,24 +48,6 @@
     "m2VerticalCapPx": 28
   },
   "textures": {
-    "m1PanelBgUri": null,
-    "m2PanelBgUri": null,
-    "m3PanelBgUri": null,
-    "m4PanelBgUri": null,
-    "windowFrameUri": null,
-    "tooltipFrameUri": null,
-    "modalFrameUri": null,
-    "buttonNormalUri": null,
-    "buttonHoverUri": null,
-    "buttonActiveUri": null,
-    "radarFrameUri": null,
-    "fundsBgUri": null,
-    "powerBarFrameUri": null,
-    "powerBarFillUri": null,
-    "titleBarFrameUri": null,
-    "portraitFrameUri": null,
-    "emptySlotUri": null,
-    "cardFrameUri": null,
     "cardSelectedFrameUri": "pack://ui/ra3_hud/cameo_frame_hover_soviet.png",
     "factionEmblemUri": "pack://ui/ra3_hud/soviet_logo.png",
     "categoryIconUris": {
@@ -87,10 +69,7 @@
     },
     "skillIconUris": {
       "Deploy": "pack://ui/ra3_hud/ability_japan_unpack.png",
-      "Pack": "pack://ui/ra3_hud/ability_japan_pack.png",
-      "Ability": "pack://ui/ra3_hud/ability_japan_unpack.png",
-      "AttackMove": "pack://ui/ra3_hud/sel_btn_attack.png",
-      "Stop": "pack://ui/ra3_hud/sel_btn_stop.png"
+      "Pack": "pack://ui/ra3_hud/ability_japan_pack.png"
     },
     "auxButtonUris": {
       "Aggressive": "pack://ui/ra3_hud/adv_aggressive.png",
@@ -99,7 +78,8 @@
       "HoldFire": "pack://ui/ra3_hud/adv_holdfire.png",
       "Stop": "pack://ui/ra3_hud/adv_stop.png",
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
-      "Formation": "pack://ui/ra3_hud/adv_formation.png"
+      "Formation": "pack://ui/ra3_hud/adv_formation.png",
+      "AttackMove": "pack://ui/ra3_hud/sel_btn_attack.png"
     }
   }
 }

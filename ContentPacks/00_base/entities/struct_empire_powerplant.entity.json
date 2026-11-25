@@ -24,5 +24,8 @@
   "buildingGridSize": [
     3,
     3
+  ],
+  "prerequisites": [
+    "struct_empire_conyard"
   ]
 }

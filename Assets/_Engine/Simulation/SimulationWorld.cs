@@ -253,6 +253,11 @@ namespace Cnc.Simulation
                     {
                         return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
                     }
+                    if (cmd.Kind == SeatCommandKind.ProduceEntity &&
+                        string.Equals(def.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Structure '{def.Id}' must be placed via PlaceStructure.");
+                    }
                     if (seat.Funds < def.Cost)
                     {
                         return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds, $"Need {def.Cost}, have {seat.Funds}.");
@@ -324,10 +329,21 @@ namespace Cnc.Simulation
                 case SeatCommandKind.AttackTarget:
                 case SeatCommandKind.ForceAttack:
                 case SeatCommandKind.Stop:
+                    if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No entities selected.");
+                    }
+                    return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
                 case SeatCommandKind.SetReflexStance:
                     if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
                     {
                         return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No entities selected.");
+                    }
+                    if (string.IsNullOrWhiteSpace(cmd.StanceTag) ||
+                        !Enum.TryParse<TacticalReflexStance>(cmd.StanceTag, ignoreCase: true, out _))
+                    {
+                        return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, $"Unknown reflex stance '{cmd.StanceTag}'.");
                     }
                     return MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
 
@@ -411,7 +427,7 @@ namespace Cnc.Simulation
                     if (_db.Entities.TryGetById(cmd.DefId, out var prodDef))
                     {
                         seat.Funds -= prodDef.Cost;
-                        SimEntity factory = FindProducerForSeat(seat.SeatId);
+                        SimEntity factory = FindProducerForSeat(seat.SeatId, prodDef);
                         if (factory != null)
                         {
                             factory.ProductionQueue.Enqueue(new ProductionQueueItem(prodDef.Id, prodDef.BuildTimeSec));
@@ -632,7 +648,7 @@ namespace Cnc.Simulation
                     _db.Weapons.TryGetById(unit.Spec.WeaponIds[0], out primaryWpn);
                 }
 
-                float queryR = Math.Max(20f, primaryWpn?.MaxRangeMeters ?? 30f);
+                float queryR = Math.Max(unit.Spec.VisionRadiusMeters, primaryWpn?.MaxRangeMeters ?? 30f);
                 _spatialHash.QueryCircleXZ(unit.Position, queryR, _queryScratch);
                 Float3 retreatAnchor = FindSeatAnchorPosition(unit.OwnerSeatId);
                 TacticalReflexExecutor.ExecuteEntityMicro(unit, primaryWpn, _queryScratch, retreatAnchor, _map.Terrain);
@@ -734,7 +750,9 @@ namespace Cnc.Simulation
 
                 if (moveVx * moveVx + moveVz * moveVz > 0.05f)
                 {
-                    ent.YawDeg = (float)(Math.Atan2(moveVx, moveVz) * (180.0 / Math.PI));
+                    float targetYaw = (float)(Math.Atan2(moveVx, moveVz) * (180.0 / Math.PI));
+                    float turnRate = Math.Max(30f, ent.Spec.Locomotor?.TurnRateDeg ?? 180f);
+                    ent.YawDeg = MoveTowardsAngleDeg(ent.YawDeg, targetYaw, turnRate * dt);
                 }
 
                 // C&C Crush check: heavy tanks run over enemy infantry / sandbags.
@@ -798,52 +816,61 @@ namespace Cnc.Simulation
                     }
                 }
 
-                if (!_db.Weapons.TryGetById(attacker.Spec.WeaponIds[0], out var wpn)) continue;
+                int wCount = Math.Min(attacker.WeaponCooldowns.Length, attacker.Spec.WeaponIds?.Count ?? 0);
+                if (wCount == 0) continue;
 
-                SimEntity target = ResolveTargetSpatial(attacker, wpn);
-                bool firingAtGround = false;
-                Float3 aimTargetPos = default;
+                bool aimedTurret = false;
+                bool isMoving = attacker.Velocity.LengthSquared > 0.04f;
 
-                if (target != null)
+                for (int w = 0; w < wCount; w++)
                 {
-                    aimTargetPos = new Float3(target.Position.X, target.Position.Y + 1.0f, target.Position.Z);
-                }
-                else if (attacker.ForceAttackGroundActive)
-                {
-                    float dGround = DistanceXZ(attacker.Position, attacker.ForceAttackGroundPosition);
-                    if (dGround <= wpn.MaxRangeMeters && dGround >= wpn.MinRangeMeters)
+                    if (!_db.Weapons.TryGetById(attacker.Spec.WeaponIds[w], out var wpn)) continue;
+
+                    SimEntity target = ResolveTargetSpatial(attacker, wpn);
+                    bool firingAtGround = false;
+                    Float3 aimTargetPos = default;
+
+                    if (target != null)
                     {
-                        firingAtGround = true;
-                        aimTargetPos = attacker.ForceAttackGroundPosition;
+                        aimTargetPos = new Float3(target.Position.X, target.Position.Y + 1.0f, target.Position.Z);
+                    }
+                    else if (attacker.ForceAttackGroundActive)
+                    {
+                        float dGround = DistanceXZ(attacker.Position, attacker.ForceAttackGroundPosition);
+                        if (dGround <= wpn.MaxRangeMeters && dGround >= wpn.MinRangeMeters)
+                        {
+                            firingAtGround = true;
+                            aimTargetPos = attacker.ForceAttackGroundPosition;
+                        }
+                    }
+
+                    if (!aimedTurret && (target != null || firingAtGround))
+                    {
+                        float dx = aimTargetPos.X - attacker.Position.X;
+                        float dz = aimTargetPos.Z - attacker.Position.Z;
+                        attacker.TurretYawDeg = (float)(Math.Atan2(dx, dz) * (180.0 / Math.PI));
+                        aimedTurret = true;
+                    }
+
+                    if (target == null && !firingAtGround) continue;
+                    if (attacker.WeaponCooldowns[w] > 0f) continue;
+                    if (isMoving && !wpn.CanFireWhileMoving) continue;
+
+                    attacker.WeaponCooldowns[w] = Math.Max(0.1f, wpn.ReloadSec);
+                    attacker.LastFiredSec = MatchTimeSec;
+                    if (target != null)
+                    {
+                        FireWeapon(attacker, target, wpn);
+                    }
+                    else
+                    {
+                        FireWeaponAtPoint(attacker, aimTargetPos, wpn);
                     }
                 }
 
-                if (target != null || firingAtGround)
-                {
-                    float dx = aimTargetPos.X - attacker.Position.X;
-                    float dz = aimTargetPos.Z - attacker.Position.Z;
-                    attacker.TurretYawDeg = (float)(Math.Atan2(dx, dz) * (180.0 / Math.PI));
-                }
-                else
+                if (!aimedTurret)
                 {
                     attacker.TurretYawDeg = attacker.YawDeg;
-                    continue;
-                }
-
-                if (attacker.WeaponCooldowns[0] > 0f) continue;
-
-                bool isMoving = attacker.Velocity.LengthSquared > 0.04f;
-                if (isMoving && !wpn.CanFireWhileMoving) continue;
-
-                attacker.WeaponCooldowns[0] = Math.Max(0.1f, wpn.ReloadSec);
-                attacker.LastFiredSec = MatchTimeSec;
-                if (target != null)
-                {
-                    FireWeapon(attacker, target, wpn);
-                }
-                else
-                {
-                    FireWeaponAtPoint(attacker, aimTargetPos, wpn);
                 }
             }
         }
@@ -1278,6 +1305,8 @@ namespace Cnc.Simulation
             return best;
         }
 
+        public bool SeatHasPrerequisites(int seatId, List<string> prereqs) => HasPrerequisites(seatId, prereqs);
+
         private bool HasPrerequisites(int seatId, List<string> prereqs)
         {
             if (prereqs == null || prereqs.Count == 0) return true;
@@ -1312,16 +1341,55 @@ namespace Cnc.Simulation
             return cmd.TargetPosition;
         }
 
-        private SimEntity FindProducerForSeat(int seatId)
+        private SimEntity FindProducerForSeat(int seatId, EntitySpec prodDef)
         {
+            string requiredFactoryTag = ResolveFactoryTagForCategory(prodDef?.Category);
+            SimEntity bestMatched = null;
+            SimEntity fallbackAny = null;
+
             for (int i = 0; i < _entities.Count; i++)
             {
-                if (_entities[i].IsAlive && _entities[i].OwnerSeatId == seatId && _entities[i].IsStructure)
+                var e = _entities[i];
+                if (!e.IsAlive || e.OwnerSeatId != seatId || !e.IsStructure) continue;
+                fallbackAny ??= e;
+
+                if (!string.IsNullOrEmpty(requiredFactoryTag) && HasEntityTag(e.Spec, requiredFactoryTag))
                 {
-                    return _entities[i];
+                    if (bestMatched == null || e.ProductionQueue.Count < bestMatched.ProductionQueue.Count)
+                    {
+                        bestMatched = e;
+                    }
                 }
             }
-            return null;
+
+            return bestMatched ?? fallbackAny;
+        }
+
+        private static string ResolveFactoryTagForCategory(string category)
+        {
+            if (string.Equals(category, "Infantry", StringComparison.OrdinalIgnoreCase)) return "InfantryFactory";
+            if (string.Equals(category, "Aircraft", StringComparison.OrdinalIgnoreCase)) return "AircraftFactory";
+            if (string.Equals(category, "Ship", StringComparison.OrdinalIgnoreCase)) return "NavalFactory";
+            return "VehicleFactory";
+        }
+
+        private static bool HasEntityTag(EntitySpec spec, string tag)
+        {
+            if (spec?.Tags == null || string.IsNullOrEmpty(tag)) return false;
+            for (int i = 0; i < spec.Tags.Count; i++)
+            {
+                if (string.Equals(spec.Tags[i], tag, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static float MoveTowardsAngleDeg(float current, float target, float maxDelta)
+        {
+            float diff = (target - current) % 360f;
+            if (diff > 180f) diff -= 360f;
+            else if (diff < -180f) diff += 360f;
+            if (Math.Abs(diff) <= maxDelta) return target;
+            return current + Math.Sign(diff) * maxDelta;
         }
 
         private Float3 FindSeatAnchorPosition(int seatId)

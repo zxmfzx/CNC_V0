@@ -25,5 +25,8 @@
   "buildingGridSize": [
     4,
     4
+  ],
+  "prerequisites": [
+    "struct_empire_refinery"
   ]
 }

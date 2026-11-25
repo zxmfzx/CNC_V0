@@ -2,27 +2,86 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC WeaponSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "minRangeMeters": { "type": "number" },
-    "maxRangeMeters": { "type": "number" },
-    "reloadSec": { "type": "number" },
-    "burstCount": { "type": "integer" },
-    "damage": { "type": "number" },
-    "damageType": { "type": "string" },
-    "targetDomains": { "type": "array", "items": { "type": "string" } },
-    "deliveryType": { "enum": ["Instant", "Ballistic", "Guided", "Beam"] },
-    "projectileSpeed": { "type": "number" },
-    "gravityMul": { "type": "number" },
-    "splashRadiusMeters": { "type": "number" },
-    "friendlyFireMul": { "type": "number" },
-    "canFireWhileMoving": { "type": "boolean" },
-    "suppressionPower": { "type": "number" },
-    "fireFxId": { "type": ["string", "null"] },
-    "impactFxId": { "type": ["string", "null"] },
-    "fireAudioId": { "type": ["string", "null"] }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "minRangeMeters": {
+      "type": "number"
+    },
+    "maxRangeMeters": {
+      "type": "number"
+    },
+    "reloadSec": {
+      "type": "number"
+    },
+    "damage": {
+      "type": "number"
+    },
+    "damageType": {
+      "type": "string"
+    },
+    "targetDomains": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "deliveryType": {
+      "enum": [
+        "Instant",
+        "Ballistic",
+        "Guided",
+        "Beam"
+      ]
+    },
+    "projectileSpeed": {
+      "type": "number"
+    },
+    "gravityMul": {
+      "type": "number"
+    },
+    "splashRadiusMeters": {
+      "type": "number"
+    },
+    "friendlyFireMul": {
+      "type": "number"
+    },
+    "canFireWhileMoving": {
+      "type": "boolean"
+    },
+    "fireFxId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "impactFxId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fireAudioId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
   }
 }

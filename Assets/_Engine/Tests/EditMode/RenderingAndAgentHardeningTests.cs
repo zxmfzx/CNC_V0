@@ -145,14 +145,15 @@ namespace Cnc.Tests.EditMode
         }
 
         [Test]
-        public void ContentPacksSchemas_AllTenStandardJsonSchemasExist()
+        public void ContentPacksSchemas_AllThirteenStandardJsonSchemasExist()
         {
             string schemasDir = Path.Combine(ContentPacksPathResolver.ResolveDefaultRoot(), "_schemas");
             string[] expected =
             {
                 "style.schema.json", "material.schema.json", "model.schema.json", "biome.schema.json",
                 "map.schema.json", "entity.schema.json", "weapon.schema.json", "fx.schema.json",
-                "audio.schema.json", "global_rules.schema.json"
+                "audio.schema.json", "global_rules.schema.json", "uitheme.schema.json",
+                "faction.schema.json", "house_colors.schema.json"
             };
 
             foreach (string file in expected)

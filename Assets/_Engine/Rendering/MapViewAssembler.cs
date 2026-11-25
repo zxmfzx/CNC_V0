@@ -65,14 +65,11 @@ namespace Cnc.Rendering
             biome ??= db.Biomes.Count > 0 ? db.Biomes[0] : new BiomeSpec { Id = "default" };
 
             string splatUri = MapPackageLoader.CombineVirtual(map.MapFolderRelative, map.Spec.DataFiles?.SplatMask ?? "splat_biomes.png");
-            string cliffUri = MapPackageLoader.CombineVirtual(map.MapFolderRelative, map.Spec.DataFiles?.CliffWaterMask ?? "mask_cliff_water.png");
             var splatTex = await assets.LoadTextureAsync(splatUri, srgb: false, TextureFallbackKind.White);
-            var cliffTex = await assets.LoadTextureAsync(cliffUri, srgb: false, TextureFallbackKind.Black);
             splatTex.wrapMode = TextureWrapMode.Clamp;
-            cliffTex.wrapMode = TextureWrapMode.Clamp;
 
             var bounds = map.Spec.Bounds ?? new MapBoundsSpec();
-            var terrainMat = await materials.BuildTerrainMaterialAsync(biome, splatTex, cliffTex, bounds.WaterLevelMeters);
+            var terrainMat = await materials.BuildTerrainMaterialAsync(biome, splatTex, bounds.WaterLevelMeters);
 
             // 1. Chunked terrain meshes
             int chunkCount = BuildTerrainChunks(map, terrainMat, root.transform, scope);

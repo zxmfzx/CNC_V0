@@ -4,10 +4,12 @@
   "minRangeMeters": 0.0,
   "maxRangeMeters": 0.0,
   "reloadSec": 0.0,
-  "burstCount": 1,
   "damage": 160.0,
   "damageType": "HighExplosive",
-  "targetDomains": ["Land", "Naval"],
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
   "deliveryType": "Ballistic",
   "projectileSpeed": 0.0,
   "gravityMul": 1.0,

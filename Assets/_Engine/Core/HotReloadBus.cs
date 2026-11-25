@@ -21,7 +21,8 @@ namespace Cnc.Core
         Audio = 11,
         FactionOrPalette = 12,
         Texture = 13,
-        MeshBinary = 14
+        MeshBinary = 14,
+        UiTheme = 15
     }
 
     public readonly struct HotReloadChange
@@ -150,6 +151,8 @@ namespace Cnc.Core
 
             if (fileName == "pack.json") return HotReloadCategory.PackManifest;
             if (fileName.EndsWith(".style.json")) return HotReloadCategory.Style;
+            if (fileName.EndsWith(".uitheme.json") || fileName.EndsWith(".ttf") || fileName.EndsWith(".otf"))
+                return HotReloadCategory.UiTheme;
             if (fileName.EndsWith(".mat.json")) return HotReloadCategory.Material;
             if (fileName.EndsWith(".model.json")) return HotReloadCategory.Model;
             if (fileName.EndsWith(".biome.json")) return HotReloadCategory.Biome;

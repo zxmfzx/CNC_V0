@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
   "id": "modern_tactical_bright",
-  "extends": null,
   "displayName": "Modern Tactical Bright PBR",
   "lighting": {
     "sunAzimuthDeg": 38.0,
@@ -17,10 +16,8 @@
     "ambientSkyHex": "#7FA6D6",
     "ambientEquatorHex": "#A6B0BA",
     "ambientGroundHex": "#4B4843",
-    "environmentMapUri": null,
     "iblIntensity": 0.95,
-    "shadowStrength": 0.80,
-    "shadowMaxDistanceMeters": 180.0
+    "shadowStrength": 0.8
   },
   "colorGrading": {
     "tonemapper": "ACES",
@@ -31,11 +28,13 @@
   },
   "readability": {
     "terrainSaturationMul": 0.88,
-    "terrainLumaClamp": [0.12, 0.78],
+    "terrainLumaClamp": [
+      0.12,
+      0.78
+    ],
     "propSaturationMul": 0.92,
     "unitSaturationMul": 1.05,
     "houseColorSaturationMul": 0.94,
-    "contactAoStrength": 0.55,
     "unitRimHighlight": 0.11
   },
   "atmosphere": {
@@ -43,9 +42,11 @@
     "fogEndMeters": 460.0,
     "fogHeightFalloff": 0.04,
     "fogColorHex": "#B9CDE0",
-    "cloudShadowTexture": null,
     "cloudShadowScaleMeters": 220.0,
     "cloudShadowStrength": 0.22,
-    "cloudShadowVelocity": [0.012, 0.008]
+    "cloudShadowVelocity": [
+      0.012,
+      0.008
+    ]
   }
 }

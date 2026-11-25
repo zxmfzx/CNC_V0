@@ -2,20 +2,59 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC MapSpec",
   "type": "object",
-  "required": ["schemaVersion", "id", "biomeId", "bounds"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "biomeId",
+    "bounds"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "displayName": { "type": "string" },
-    "biomeId": { "type": "string" },
-    "styleOverrideId": { "type": ["string", "null"] },
-    "bounds": { "type": "object" },
-    "waterBodies": { "type": "array" },
-    "dataFiles": { "type": "object" },
-    "roads": { "type": "array" },
-    "placedProps": { "type": "array" },
-    "gameplayAnchors": { "type": "object" },
-    "tacticalTopology": { "type": "object" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "biomeId": {
+      "type": "string"
+    },
+    "styleOverrideId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "bounds": {
+      "type": "object"
+    },
+    "waterBodies": {
+      "type": "array"
+    },
+    "dataFiles": {
+      "type": "object"
+    },
+    "roads": {
+      "type": "array"
+    },
+    "placedProps": {
+      "type": "array"
+    },
+    "gameplayAnchors": {
+      "type": "object"
+    },
+    "tacticalTopology": {
+      "type": "object"
+    }
   }
 }

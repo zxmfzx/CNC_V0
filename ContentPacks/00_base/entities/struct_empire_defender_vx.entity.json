@@ -27,6 +27,9 @@
     2
   ],
   "weaponIds": [
-    "wpn_tank_cannon_120mm"
+    "wpn_aa_missile_vx"
+  ],
+  "prerequisites": [
+    "struct_empire_powerplant"
   ]
 }

@@ -32,5 +32,8 @@
     "carryCapacity": 1000.0,
     "harvestRatePerSec": 180.0,
     "unloadRatePerSec": 360.0
-  }
+  },
+  "prerequisites": [
+    "struct_empire_warfactory"
+  ]
 }

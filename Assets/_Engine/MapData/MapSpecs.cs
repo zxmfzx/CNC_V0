@@ -33,14 +33,12 @@ namespace Cnc.MapData
         [JsonProperty("kind")] public string Kind { get; init; } = "Lake";
         [JsonProperty("bounds")] public RectF Bounds { get; init; }
         [JsonProperty("waterLevelMeters")] public float WaterLevelMeters { get; init; } = 12f;
-        [JsonProperty("flowDirectionXZ")] public float[] FlowDirectionXZ { get; init; } = new[] { 0f, 0f };
     }
 
     public sealed class MapDataFilesSpec
     {
         [JsonProperty("heightmap")] public string Heightmap { get; init; } = "heightmap.bytes";
         [JsonProperty("splatMask")] public string SplatMask { get; init; } = "splat_biomes.png";
-        [JsonProperty("cliffWaterMask")] public string CliffWaterMask { get; init; } = "mask_cliff_water.png";
         [JsonProperty("navGrid")] public string NavGrid { get; init; } = "nav_static.bytes";
     }
 
@@ -58,7 +56,6 @@ namespace Cnc.MapData
         [JsonProperty("position")] public float[] Position { get; init; } = new[] { 0f, 0f, 0f };
         [JsonProperty("yawDeg")] public float YawDeg { get; init; } = 0f;
         [JsonProperty("scale")] public float Scale { get; init; } = 1f;
-        [JsonProperty("destructible")] public bool Destructible { get; init; } = false;
     }
 
     public sealed class MapAnchorSpec
@@ -67,7 +64,6 @@ namespace Cnc.MapData
         [JsonProperty("entityId")] public string EntityId { get; init; } = string.Empty;
         [JsonProperty("positionXZ")] public float[] PositionXZ { get; init; } = new[] { 0f, 0f };
         [JsonProperty("yawDeg")] public float YawDeg { get; init; } = 0f;
-        [JsonProperty("domain")] public string Domain { get; init; } = "Land";
         [JsonProperty("seatIndex")] public int SeatIndex { get; init; } = -1;
     }
 
@@ -75,7 +71,6 @@ namespace Cnc.MapData
     {
         [JsonProperty("spawnPoints")] public List<MapAnchorSpec> SpawnPoints { get; init; } = new List<MapAnchorSpec>();
         [JsonProperty("resourceNodes")] public List<MapAnchorSpec> ResourceNodes { get; init; } = new List<MapAnchorSpec>();
-        [JsonProperty("techStructures")] public List<MapAnchorSpec> TechStructures { get; init; } = new List<MapAnchorSpec>();
     }
 
     public sealed class TacticalZoneSpec

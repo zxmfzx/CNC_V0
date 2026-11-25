@@ -6,14 +6,8 @@ using Newtonsoft.Json.Linq;
 
 namespace Cnc.Core
 {
-    public interface ISchemaMigrator
-    {
-        int CurrentVersion { get; }
-        bool TryMigrate(JObject document, int fromVersion, DiagnosticSink diagnostics, string source);
-    }
-
     /// <summary>
-    /// Validates schemaVersion, runs optional migrations, flags unknown/misspelled JSON keys,
+    /// Validates strict v1 schemaVersion, required 'id', flags unknown/misspelled JSON keys recursively,
     /// and deserializes into immutable C# spec records.
     /// </summary>
     public static class SchemaValidator
@@ -36,7 +30,6 @@ namespace Cnc.Core
             JObject document,
             string source,
             DiagnosticSink diagnostics = null,
-            ISchemaMigrator migrator = null,
             int expectedVersion = CurrentSchemaVersion) where T : class
         {
             if (document == null)
@@ -46,32 +39,24 @@ namespace Cnc.Core
             }
 
             int version = document.Value<int?>("schemaVersion") ?? 0;
-            if (version <= 0)
+            if (version != expectedVersion)
             {
                 diagnostics?.Error(
                     CncErrorCodes.SchemaVersionInvalid,
                     source,
-                    $"Missing or invalid 'schemaVersion' (got {version}, expected {expectedVersion}).");
+                    $"Invalid 'schemaVersion' (got {version}, expected {expectedVersion}).");
                 return null;
             }
 
-            if (version > expectedVersion)
+            if (typeof(IIdentifiableSpec).IsAssignableFrom(typeof(T)))
             {
-                diagnostics?.Error(
-                    CncErrorCodes.SchemaVersionInvalid,
-                    source,
-                    $"Unsupported future schemaVersion {version} (engine supports <= {expectedVersion}).");
-                return null;
-            }
-
-            if (version < expectedVersion)
-            {
-                if (migrator == null || !migrator.TryMigrate(document, version, diagnostics, source))
+                string id = document.Value<string>("id");
+                if (string.IsNullOrWhiteSpace(id))
                 {
                     diagnostics?.Error(
-                        CncErrorCodes.SchemaVersionInvalid,
+                        CncErrorCodes.MissingRequiredId,
                         source,
-                        $"No migrator available to upgrade schemaVersion {version} -> {expectedVersion}.");
+                        $"Missing required non-empty 'id' on {typeof(T).Name}.");
                     return null;
                 }
             }
@@ -105,7 +90,6 @@ namespace Cnc.Core
                 return;
             }
 
-            // Skip dictionary-like types where keys are dynamic by design.
             if (IsDictionaryType(targetType))
             {
                 return;

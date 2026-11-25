@@ -29,11 +29,13 @@
   },
   "readability": {
     "terrainSaturationMul": 0.76,
-    "terrainLumaClamp": [0.09, 0.68],
-    "propSaturationMul": 0.80,
+    "terrainLumaClamp": [
+      0.09,
+      0.68
+    ],
+    "propSaturationMul": 0.8,
     "unitSaturationMul": 0.96,
     "houseColorSaturationMul": 0.84,
-    "contactAoStrength": 0.68,
     "unitRimHighlight": 0.07
   },
   "atmosphere": {
@@ -42,7 +44,10 @@
     "fogHeightFalloff": 0.055,
     "fogColorHex": "#8E9AA6",
     "cloudShadowScaleMeters": 190.0,
-    "cloudShadowStrength": 0.30,
-    "cloudShadowVelocity": [0.016, 0.010]
+    "cloudShadowStrength": 0.3,
+    "cloudShadowVelocity": [
+      0.016,
+      0.01
+    ]
   }
 }

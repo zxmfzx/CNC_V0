@@ -6,9 +6,6 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/LookDev_Benchmark.unity
-    guid: 6c53975ee0016dd4582be123f0422f88
-  - enabled: 1
     path: Assets/Scenes/Battlefield.unity
     guid: 9cca5c62cc3542c4f8f205730b74a83e
   m_configObjects: {}

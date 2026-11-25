@@ -14,15 +14,9 @@
   },
   "rendering": {
     "castShadows": true,
-    "receiveShadows": true,
-    "lodScreenHeights": [
-      0.4,
-      0.15,
-      0.04
-    ],
-    "visualBoundsRadius": 8.25
+    "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_empire_japanconstructionyard"
+    "*": "mat_empire_japanmcv"
   }
 }

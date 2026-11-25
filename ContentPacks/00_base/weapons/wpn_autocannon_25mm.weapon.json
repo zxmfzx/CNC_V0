@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_autocannon_25mm",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 26.0,
+  "reloadSec": 0.45,
+  "damage": 22.0,
+  "damageType": "SmallArms",
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
+  "deliveryType": "Ballistic",
+  "projectileSpeed": 95.0,
+  "gravityMul": 0.1,
+  "splashRadiusMeters": 0.0,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true
+}

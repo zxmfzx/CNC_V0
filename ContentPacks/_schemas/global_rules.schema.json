@@ -2,15 +2,42 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC GlobalRulesSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "simTickHz": { "type": "integer" },
-    "defaultBuildRadiusMeters": { "type": "number" },
-    "damageArmorMatrix": { "type": "object" },
-    "surfaceRules": { "type": "array" },
-    "elevationRules": { "type": "object" },
-    "cameraControls": { "type": "object" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "simTickHz": {
+      "type": "integer"
+    },
+    "extraFactorySpeedBonus": {
+      "type": "number"
+    },
+    "damageArmorMatrix": {
+      "type": "object"
+    },
+    "surfaceRules": {
+      "type": "array"
+    },
+    "elevationRules": {
+      "type": "object"
+    },
+    "cameraControls": {
+      "type": "object"
+    }
   }
 }

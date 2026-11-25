@@ -3,10 +3,22 @@
   "id": "biome_lookdev_alpine",
   "defaultStyleId": "modern_tactical_bright",
   "terrainLayers": [
-    { "channel": "R", "materialId": "terrain_snow_alpine" },
-    { "channel": "G", "materialId": "terrain_tundra_grass" },
-    { "channel": "B", "materialId": "terrain_gravel_coast" },
-    { "channel": "A", "materialId": "terrain_mud_road" }
+    {
+      "channel": "R",
+      "materialId": "terrain_snow_alpine"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_tundra_grass"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_gravel_coast"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_mud_road"
+    }
   ],
   "cliff": {
     "materialId": "terrain_cliff_granite",
@@ -19,23 +31,24 @@
     "deepColorHex": "#082442",
     "absorptionDepthMeters": 6.5,
     "refractionStrength": 0.08,
-    "causticsStrength": 0.40,
+    "causticsStrength": 0.4,
     "foamIntensity": 1.05,
-    "waveHeight": 0.10,
+    "waveHeight": 0.1,
     "waveScale": 0.24,
-    "waveSpeed": 0.70,
+    "waveSpeed": 0.7,
     "shoreWetHeightMeters": 1.2
   },
-  "ambientFxIds": [],
   "scatterPools": [
     {
       "id": "alpine_boulders",
       "modelIds": [],
-      "allowedChannels": ["R", "G"],
       "maxSlopeDeg": 24.0,
       "minAboveWaterMeters": 2.5,
       "densityPer100Sqm": 0.28,
-      "scaleRange": [0.7, 1.4],
+      "scaleRange": [
+        0.7,
+        1.4
+      ],
       "alignToSlope": 0.25
     }
   ]

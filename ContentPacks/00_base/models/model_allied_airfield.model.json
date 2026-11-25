@@ -6,13 +6,15 @@
   "transform": {
     "uniformScale": 0.9,
     "yawOffsetDeg": 0.0,
-    "pivotOffset": [0.0, 0.0, 0.0]
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
   },
   "rendering": {
     "castShadows": true,
-    "receiveShadows": true,
-    "lodScreenHeights": [0.45, 0.18, 0.05],
-    "visualBoundsRadius": 9.0
+    "receiveShadows": true
   },
   "materialSlots": {
     "*": "mat_unit_metallic_pbr"

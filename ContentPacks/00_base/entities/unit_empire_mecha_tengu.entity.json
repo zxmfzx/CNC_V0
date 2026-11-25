@@ -22,7 +22,7 @@
   "iconUri": "pack://ui/cameos/JapanAntiInfantryVehicle.png",
   "portraitUri": "pack://ui/cameos/JapanAntiInfantryVehicle.png",
   "weaponIds": [
-    "wpn_tank_cannon_120mm"
+    "wpn_autocannon_25mm"
   ],
   "locomotor": {
     "domain": "Amphibious",
@@ -30,5 +30,8 @@
     "turnRateDeg": 180.0,
     "crushLevel": 1,
     "crushableLevel": 3
-  }
+  },
+  "prerequisites": [
+    "struct_empire_warfactory"
+  ]
 }

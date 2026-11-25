@@ -3,7 +3,6 @@ Shader "CNC/TerrainPbr"
     Properties
     {
         _SplatMap ("Splat Mask (RGBA = 4 Layers)", 2D) = "red" {}
-        _CliffWaterMask ("Cliff/Water Mask", 2D) = "black" {}
 
         _Layer0Albedo ("Layer 0 Albedo (R)", 2D) = "white" {}
         _Layer0Normal ("Layer 0 Normal", 2D) = "bump" {}
@@ -62,7 +61,6 @@ Shader "CNC/TerrainPbr"
         CBUFFER_END
 
         TEXTURE2D(_SplatMap);
-        TEXTURE2D(_CliffWaterMask);
 
         TEXTURE2D(_Layer0Albedo); TEXTURE2D(_Layer0Normal); TEXTURE2D(_Layer0Orm); TEXTURE2D(_Layer0Height);
         TEXTURE2D(_Layer1Albedo); TEXTURE2D(_Layer1Normal); TEXTURE2D(_Layer1Orm); TEXTURE2D(_Layer1Height);

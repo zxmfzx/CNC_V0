@@ -12,7 +12,7 @@ namespace Cnc.Tests.EditMode
     public sealed class RenderingPipelineTests
     {
         [Test]
-        public void AllSixCoreShaders_ResolveWithoutCompileErrors()
+        public void AllSevenCoreShaders_ResolveWithoutCompileErrors()
         {
             string[] shaderNames =
             {
@@ -21,7 +21,8 @@ namespace Cnc.Tests.EditMode
                 CncShaderIds.ShaderWater,
                 CncShaderIds.ShaderPropInstanced,
                 CncShaderIds.ShaderDecal,
-                CncShaderIds.ShaderFallbackError
+                CncShaderIds.ShaderFallbackError,
+                CncShaderIds.ShaderUiCardVeil
             };
 
             foreach (string name in shaderNames)
@@ -42,6 +43,7 @@ namespace Cnc.Tests.EditMode
             var db = ContentDatabase.Load(fs, sink);
 
             Assert.IsFalse(sink.HasErrors, string.Join("\n", sink.Snapshot()));
+            Assert.IsFalse(sink.HasWarnings, string.Join("\n", sink.Snapshot()));
             var assets = new AssetProvider(fs, scope, sink);
             var pool = new MaterialPool(db, assets, scope, sink);
 
@@ -106,14 +108,13 @@ namespace Cnc.Tests.EditMode
         }
 
         [Test]
-        public void ShellScenes_ExistAndStayUnder30KB()
+        public void ShellScene_BattlefieldExistsAndStaysUnder30KB()
         {
-            string lookDevPath = Path.Combine(Application.dataPath, "Scenes", "LookDev_Benchmark.unity");
             string battlePath = Path.Combine(Application.dataPath, "Scenes", "Battlefield.unity");
+            string obsoleteLookDevPath = Path.Combine(Application.dataPath, "Scenes", "LookDev_Benchmark.unity");
 
-            Assert.IsTrue(File.Exists(lookDevPath), "LookDev_Benchmark.unity must exist.");
             Assert.IsTrue(File.Exists(battlePath), "Battlefield.unity must exist.");
-            Assert.Less(new FileInfo(lookDevPath).Length, 30 * 1024, "LookDev_Benchmark.unity must be < 30KB.");
+            Assert.IsFalse(File.Exists(obsoleteLookDevPath), "Obsolete duplicate LookDev_Benchmark.unity must not exist.");
             Assert.Less(new FileInfo(battlePath).Length, 30 * 1024, "Battlefield.unity must be < 30KB.");
         }
     }

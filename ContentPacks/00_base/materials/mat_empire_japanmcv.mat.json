@@ -4,20 +4,20 @@
   "shaderProfile": "UnitBuilding",
   "workflow": "SpecRemap",
   "textures": {
-    "baseMap": {
+    "houseMask": {
+      "uri": "pack://textures/empire/JUMCV_HouseMask.png",
+      "srgb": false
+    },
+    "albedo": {
       "uri": "pack://textures/empire/JUMCV_Albedo.png",
       "srgb": true
     },
-    "normalMap": {
+    "normal": {
       "uri": "pack://textures/empire/JUMCV_NRM_Normal.png",
       "srgb": false
     },
-    "specMap": {
+    "specular": {
       "uri": "pack://textures/empire/JUMCV_SPM_Spec.png",
-      "srgb": false
-    },
-    "houseMask": {
-      "uri": "pack://textures/empire/JUMCV_HouseMask.png",
       "srgb": false
     }
   },

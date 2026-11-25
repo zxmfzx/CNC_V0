@@ -2,16 +2,47 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC MaterialSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "shaderProfile": { "enum": ["UnitBuilding", "TerrainLayer", "PropInstanced", "Decal"] },
-    "workflow": { "enum": ["StandardOrm", "LegacySpecRemap"] },
-    "textures": { "type": "object" },
-    "pbr": { "type": "object" },
-    "mapping": { "type": "object" },
-    "surfaceInteraction": { "type": "object" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "shaderProfile": {
+      "enum": [
+        "UnitBuilding",
+        "TerrainLayer",
+        "PropInstanced",
+        "Decal"
+      ]
+    },
+    "workflow": {
+      "enum": [
+        "StandardOrm",
+        "SpecRemap"
+      ]
+    },
+    "textures": {
+      "type": "object"
+    },
+    "pbr": {
+      "type": "object"
+    },
+    "mapping": {
+      "type": "object"
+    }
   }
 }

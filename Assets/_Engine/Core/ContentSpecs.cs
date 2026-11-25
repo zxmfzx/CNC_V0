@@ -24,10 +24,8 @@ namespace Cnc.Core
         [JsonProperty("ambientSkyHex")] public string AmbientSkyHex { get; init; } = "#7FA6D6";
         [JsonProperty("ambientEquatorHex")] public string AmbientEquatorHex { get; init; } = "#A6B0BA";
         [JsonProperty("ambientGroundHex")] public string AmbientGroundHex { get; init; } = "#4B4843";
-        [JsonProperty("environmentMapUri")] public string EnvironmentMapUri { get; init; }
         [JsonProperty("iblIntensity")] public float IblIntensity { get; init; } = 0.95f;
         [JsonProperty("shadowStrength")] public float ShadowStrength { get; init; } = 0.82f;
-        [JsonProperty("shadowMaxDistanceMeters")] public float ShadowMaxDistanceMeters { get; init; } = 180f;
     }
 
     public sealed class StyleColorGradingSpec
@@ -46,7 +44,6 @@ namespace Cnc.Core
         [JsonProperty("propSaturationMul")] public float PropSaturationMul { get; init; } = 0.92f;
         [JsonProperty("unitSaturationMul")] public float UnitSaturationMul { get; init; } = 1.04f;
         [JsonProperty("houseColorSaturationMul")] public float HouseColorSaturationMul { get; init; } = 0.94f;
-        [JsonProperty("contactAoStrength")] public float ContactAoStrength { get; init; } = 0.55f;
         [JsonProperty("unitRimHighlight")] public float UnitRimHighlight { get; init; } = 0.10f;
     }
 
@@ -116,25 +113,17 @@ namespace Cnc.Core
         [JsonProperty("heightBlendSharpness")] public float HeightBlendSharpness { get; init; } = 0.20f;
     }
 
-    public sealed class SurfaceInteractionSpec
-    {
-        [JsonProperty("surfaceTag")] public string SurfaceTag { get; init; } = "Default";
-        [JsonProperty("infantryFootprintDecalId")] public string InfantryFootprintDecalId { get; init; }
-        [JsonProperty("vehicleTrackDecalId")] public string VehicleTrackDecalId { get; init; }
-        [JsonProperty("moveWheelFxId")] public string MoveWheelFxId { get; init; }
-    }
-
     public sealed class MaterialSpec : IIdentifiableSpec
     {
         [JsonProperty("schemaVersion")] public int SchemaVersion { get; init; } = 1;
         [JsonProperty("id")] public string Id { get; init; } = string.Empty;
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("shaderProfile")] public string ShaderProfile { get; init; } = "UnitBuilding";
+        // "StandardOrm" (R=AO, G=Roughness, B=Metallic) | "SpecRemap" (R=Metallic/Spec, G=Glossiness, B=AO)
         [JsonProperty("workflow")] public string Workflow { get; init; } = "StandardOrm";
         [JsonProperty("textures")] public MaterialTexturesSpec Textures { get; init; } = new MaterialTexturesSpec();
         [JsonProperty("pbr")] public MaterialPbrSpec Pbr { get; init; } = new MaterialPbrSpec();
         [JsonProperty("mapping")] public MaterialMappingSpec Mapping { get; init; } = new MaterialMappingSpec();
-        [JsonProperty("surfaceInteraction")] public SurfaceInteractionSpec SurfaceInteraction { get; init; } = new SurfaceInteractionSpec();
     }
 
     #endregion
@@ -152,16 +141,12 @@ namespace Cnc.Core
     {
         [JsonProperty("castShadows")] public bool CastShadows { get; init; } = true;
         [JsonProperty("receiveShadows")] public bool ReceiveShadows { get; init; } = true;
-        [JsonProperty("lodScreenHeights")] public float[] LodScreenHeights { get; init; } = new[] { 0.35f, 0.12f, 0.03f };
-        [JsonProperty("visualBoundsRadius")] public float VisualBoundsRadius { get; init; } = 3f;
     }
 
     public sealed class ModelSocketsSpec
     {
         [JsonProperty("turretYawBone")] public string TurretYawBone { get; init; }
-        [JsonProperty("barrelPitchBone")] public string BarrelPitchBone { get; init; }
         [JsonProperty("muzzlePrimary")] public List<string> MuzzlePrimary { get; init; } = new List<string>();
-        [JsonProperty("muzzleSecondary")] public List<string> MuzzleSecondary { get; init; } = new List<string>();
         [JsonProperty("damageSmoke")] public List<string> DamageSmoke { get; init; } = new List<string>();
     }
 
@@ -169,13 +154,6 @@ namespace Cnc.Core
     {
         [JsonProperty("clip")] public string Clip { get; init; } = string.Empty;
         [JsonProperty("loop")] public bool Loop { get; init; } = true;
-        [JsonProperty("treadScrollSpeed")] public float TreadScrollSpeed { get; init; } = 0f;
-    }
-
-    public sealed class ModelConditionSwapsSpec
-    {
-        [JsonProperty("damagedSubmeshesHide")] public List<string> DamagedSubmeshesHide { get; init; } = new List<string>();
-        [JsonProperty("wreckModelId")] public string WreckModelId { get; init; }
     }
 
     public sealed class ModelSpec : IIdentifiableSpec
@@ -190,7 +168,6 @@ namespace Cnc.Core
         [JsonProperty("materialSlots")] public Dictionary<string, string> MaterialSlots { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("sockets")] public ModelSocketsSpec Sockets { get; init; } = new ModelSocketsSpec();
         [JsonProperty("animations")] public Dictionary<string, ModelAnimationBindingSpec> Animations { get; init; } = new Dictionary<string, ModelAnimationBindingSpec>(StringComparer.OrdinalIgnoreCase);
-        [JsonProperty("conditionSwaps")] public ModelConditionSwapsSpec ConditionSwaps { get; init; } = new ModelConditionSwapsSpec();
     }
 
     #endregion
@@ -204,17 +181,11 @@ namespace Cnc.Core
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("kind")] public string Kind { get; init; } = "ParticleBurst";
         [JsonProperty("materialId")] public string MaterialId { get; init; }
-        [JsonProperty("textureUri")] public string TextureUri { get; init; }
-        [JsonProperty("defaultWidthMeters")] public float DefaultWidthMeters { get; init; } = 4f;
-        [JsonProperty("edgeFeatherMeters")] public float EdgeFeatherMeters { get; init; } = 0.5f;
-        [JsonProperty("normalBlendStrength")] public float NormalBlendStrength { get; init; } = 0.85f;
         [JsonProperty("durationSec")] public float DurationSec { get; init; } = 1.0f;
-        [JsonProperty("emitRate")] public float EmitRate { get; init; } = 0f;
         [JsonProperty("burstCount")] public int BurstCount { get; init; } = 0;
         [JsonProperty("startSizeRange")] public float[] StartSizeRange { get; init; } = new[] { 0.5f, 1.5f };
         [JsonProperty("colorStartHex")] public string ColorStartHex { get; init; } = "#FFFFFF";
         [JsonProperty("colorEndHex")] public string ColorEndHex { get; init; } = "#000000";
-        [JsonProperty("sortPriority")] public int SortPriority { get; init; } = 0;
         [JsonProperty("temporarySurfaceTag")] public string TemporarySurfaceTag { get; init; }
         [JsonProperty("temporarySurfaceRadiusMeters")] public float TemporarySurfaceRadiusMeters { get; init; } = 0f;
         [JsonProperty("temporarySurfaceDurationSec")] public float TemporarySurfaceDurationSec { get; init; } = 0f;
@@ -225,7 +196,6 @@ namespace Cnc.Core
         [JsonProperty("schemaVersion")] public int SchemaVersion { get; init; } = 1;
         [JsonProperty("id")] public string Id { get; init; } = string.Empty;
         [JsonProperty("extends")] public string Extends { get; init; }
-        [JsonProperty("bus")] public string Bus { get; init; } = "SFX_Weapon";
         [JsonProperty("clips")] public List<string> Clips { get; init; } = new List<string>();
         [JsonProperty("volumeRange")] public float[] VolumeRange { get; init; } = new[] { 0.9f, 1.0f };
         [JsonProperty("pitchRange")] public float[] PitchRange { get; init; } = new[] { 0.95f, 1.05f };
@@ -270,7 +240,6 @@ namespace Cnc.Core
     {
         [JsonProperty("id")] public string Id { get; init; } = string.Empty;
         [JsonProperty("modelIds")] public List<string> ModelIds { get; init; } = new List<string>();
-        [JsonProperty("allowedChannels")] public List<string> AllowedChannels { get; init; } = new List<string>();
         [JsonProperty("maxSlopeDeg")] public float MaxSlopeDeg { get; init; } = 22f;
         [JsonProperty("minAboveWaterMeters")] public float MinAboveWaterMeters { get; init; } = 2.0f;
         [JsonProperty("densityPer100Sqm")] public float DensityPer100Sqm { get; init; } = 0.35f;
@@ -287,13 +256,12 @@ namespace Cnc.Core
         [JsonProperty("terrainLayers")] public List<BiomeTerrainLayerSpec> TerrainLayers { get; init; } = new List<BiomeTerrainLayerSpec>();
         [JsonProperty("cliff")] public BiomeCliffSpec Cliff { get; init; } = new BiomeCliffSpec();
         [JsonProperty("water")] public BiomeWaterSpec Water { get; init; } = new BiomeWaterSpec();
-        [JsonProperty("ambientFxIds")] public List<string> AmbientFxIds { get; init; } = new List<string>();
         [JsonProperty("scatterPools")] public List<BiomeScatterPoolSpec> ScatterPools { get; init; } = new List<BiomeScatterPoolSpec>();
     }
 
     #endregion
 
-    #region Global Rules, Factions, House Colors, Weapons & Entities
+    #region Global Rules, Factions, House Colors, UI Themes, Weapons & Entities
 
     public sealed class HouseColorEntrySpec
     {
@@ -301,7 +269,6 @@ namespace Cnc.Core
         [JsonProperty("id")] public string Id { get; init; } = string.Empty;
         [JsonProperty("primaryHex")] public string PrimaryHex { get; init; } = "#2D7FF9";
         [JsonProperty("accentHex")] public string AccentHex { get; init; } = "#153D7A";
-        [JsonProperty("emissiveHex")] public string EmissiveHex { get; init; } = "#5BB2FF";
     }
 
     public sealed class HouseColorPaletteSpec : IIdentifiableSpec
@@ -318,7 +285,6 @@ namespace Cnc.Core
         [JsonProperty("id")] public string Id { get; init; } = string.Empty;
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("displayName")] public string DisplayName { get; init; } = string.Empty;
-        [JsonProperty("emblemUri")] public string EmblemUri { get; init; }
         [JsonProperty("uiThemeId")] public string UiThemeId { get; init; }
         [JsonProperty("startingEntityId")] public string StartingEntityId { get; init; } = string.Empty;
         [JsonProperty("defaultColorSlot")] public int DefaultColorSlot { get; init; }
@@ -420,9 +386,8 @@ namespace Cnc.Core
 
     public sealed class UiThemeTexturesSpec
     {
-        // Per-module visual canvas plates & optional independent shoulder armor (purely visual, clicks pass through)
+        // Per-module visual canvas plates (purely visual bleed overhang, clicks pass through)
         [JsonProperty("m1PanelBgUri")] public string M1PanelBgUri { get; init; }
-        [JsonProperty("m1ShoulderWingUri")] public string M1ShoulderWingUri { get; init; }
         [JsonProperty("m2PanelBgUri")] public string M2PanelBgUri { get; init; }
         [JsonProperty("m3PanelBgUri")] public string M3PanelBgUri { get; init; }
         [JsonProperty("m4PanelBgUri")] public string M4PanelBgUri { get; init; }
@@ -436,10 +401,9 @@ namespace Cnc.Core
         [JsonProperty("buttonHoverUri")] public string ButtonHoverUri { get; init; }
         [JsonProperty("buttonActiveUri")] public string ButtonActiveUri { get; init; }
 
-        // Recessed instrument wells, gauges, power slider, radar backdrop/mask, glossy HP bar, portrait & card sockets
+        // Recessed instrument wells, gauges, power slider, radar backdrop, HP bar, portrait & card sockets
         [JsonProperty("radarBgUri")] public string RadarBgUri { get; init; }
         [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
-        [JsonProperty("radarMaskUri")] public string RadarMaskUri { get; init; }
         [JsonProperty("fundsBgUri")] public string FundsBgUri { get; init; }
         [JsonProperty("powerBarFrameUri")] public string PowerBarFrameUri { get; init; }
         [JsonProperty("powerBarFillUri")] public string PowerBarFillUri { get; init; }
@@ -452,7 +416,6 @@ namespace Cnc.Core
         [JsonProperty("cardHoverFrameUri")] public string CardHoverFrameUri { get; init; }
         [JsonProperty("cardSelectedFrameUri")] public string CardSelectedFrameUri { get; init; }
         [JsonProperty("progressVeilUri")] public string ProgressVeilUri { get; init; }
-        [JsonProperty("disabledOverlayUri")] public string DisabledOverlayUri { get; init; }
 
         // Faction emblem, optional M2 collapse toggle icons & icon dictionaries
         [JsonProperty("factionEmblemUri")] public string FactionEmblemUri { get; init; }
@@ -461,7 +424,6 @@ namespace Cnc.Core
         [JsonProperty("categoryIconUris")] public Dictionary<string, string> CategoryIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("categoryIconOnUris")] public Dictionary<string, string> CategoryIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        [JsonProperty("toolIconOnUris")] public Dictionary<string, string> ToolIconOnUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("skillIconUris")] public Dictionary<string, string> SkillIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("auxButtonUris")] public Dictionary<string, string> AuxButtonUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
@@ -487,7 +449,6 @@ namespace Cnc.Core
         [JsonProperty("hazardDps")] public float HazardDps { get; init; } = 0f;
         [JsonProperty("hazardDamageType")] public string HazardDamageType { get; init; }
         [JsonProperty("coverDamageMul")] public float CoverDamageMul { get; init; } = 1.0f;
-        [JsonProperty("concealInfantry")] public bool ConcealInfantry { get; init; } = false;
     }
 
     public sealed class ElevationCombatRulesSpec
@@ -514,7 +475,6 @@ namespace Cnc.Core
         [JsonProperty("id")] public string Id { get; init; } = "global_rules";
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("simTickHz")] public int SimTickHz { get; init; } = 20;
-        [JsonProperty("defaultBuildRadiusMeters")] public float DefaultBuildRadiusMeters { get; init; } = 65f;
         [JsonProperty("extraFactorySpeedBonus")] public float ExtraFactorySpeedBonus { get; init; } = 0.35f;
         [JsonProperty("damageArmorMatrix")] public Dictionary<string, Dictionary<string, float>> DamageArmorMatrix { get; init; } =
             new Dictionary<string, Dictionary<string, float>>(StringComparer.OrdinalIgnoreCase);
@@ -531,7 +491,6 @@ namespace Cnc.Core
         [JsonProperty("minRangeMeters")] public float MinRangeMeters { get; init; } = 0f;
         [JsonProperty("maxRangeMeters")] public float MaxRangeMeters { get; init; } = 32f;
         [JsonProperty("reloadSec")] public float ReloadSec { get; init; } = 1.8f;
-        [JsonProperty("burstCount")] public int BurstCount { get; init; } = 1;
         [JsonProperty("damage")] public float Damage { get; init; } = 50f;
         [JsonProperty("damageType")] public string DamageType { get; init; } = "ArmorPiercing";
         [JsonProperty("targetDomains")] public List<string> TargetDomains { get; init; } = new List<string> { "Land", "Naval" };
@@ -541,7 +500,6 @@ namespace Cnc.Core
         [JsonProperty("splashRadiusMeters")] public float SplashRadiusMeters { get; init; } = 0f;
         [JsonProperty("friendlyFireMul")] public float FriendlyFireMul { get; init; } = 0f;
         [JsonProperty("canFireWhileMoving")] public bool CanFireWhileMoving { get; init; } = true;
-        [JsonProperty("suppressionPower")] public float SuppressionPower { get; init; } = 0f;
         [JsonProperty("fireFxId")] public string FireFxId { get; init; }
         [JsonProperty("impactFxId")] public string ImpactFxId { get; init; }
         [JsonProperty("fireAudioId")] public string FireAudioId { get; init; }
@@ -560,9 +518,6 @@ namespace Cnc.Core
         [JsonProperty("domain")] public string Domain { get; init; } = "Land";
         [JsonProperty("maxSpeed")] public float MaxSpeed { get; init; } = 8f;
         [JsonProperty("turnRateDeg")] public float TurnRateDeg { get; init; } = 180f;
-        [JsonProperty("maxClimbSlopeDeg")] public float MaxClimbSlopeDeg { get; init; } = 26f;
-        [JsonProperty("maxWadeDepthMeters")] public float MaxWadeDepthMeters { get; init; } = 0.6f;
-        [JsonProperty("minWaterDraftMeters")] public float MinWaterDraftMeters { get; init; } = 0f;
         [JsonProperty("crushLevel")] public int CrushLevel { get; init; } = 0;
         [JsonProperty("crushableLevel")] public int CrushableLevel { get; init; } = 0;
     }

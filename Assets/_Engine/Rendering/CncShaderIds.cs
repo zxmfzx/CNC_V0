@@ -11,6 +11,7 @@ namespace Cnc.Rendering
         public const string ShaderPropInstanced = "CNC/PropInstancedPbr";
         public const string ShaderDecal = "CNC/DecalPbr";
         public const string ShaderFallbackError = "CNC/FallbackError";
+        public const string ShaderUiCardVeil = "CNC/UiCardVeil";
 
         // Global StyleDirector Uniforms (outside UnityPerMaterial to keep SRP Batcher 100% alive)
         public static readonly int GlobalReadabilityParams = Shader.PropertyToID("_CncReadabilityParams");
@@ -44,7 +45,6 @@ namespace Cnc.Rendering
 
         // Terrain Properties
         public static readonly int SplatMap = Shader.PropertyToID("_SplatMap");
-        public static readonly int CliffWaterMask = Shader.PropertyToID("_CliffWaterMask");
         public static readonly int[] LayerAlbedo =
         {
             Shader.PropertyToID("_Layer0Albedo"),

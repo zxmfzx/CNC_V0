@@ -3,7 +3,7 @@
 Reference External AI Commander for CNC_V0 (connects via TcpJsonlStreamChannel 127.0.0.1:19790).
 
 Supports two modes:
-  1. --mode heuristic : Zero-key local tactical commander (Deploys MCV -> Builds Refinery -> Produces Tanks -> Attacks).
+  1. --mode heuristic : Zero-key local tactical commander driven dynamically by MATCH_INIT entityCards.
   2. --mode llm       : Streams battle digests to DeepSeek / Gemini OpenAI-compatible API and emits TACTICAL_INTENT JSONL.
 """
 from __future__ import annotations
@@ -28,11 +28,27 @@ SYSTEM_PROMPT = (
 class HeuristicPlanner:
     def __init__(self) -> None:
         self.seq = 0
+        self.faction_id: str = ""
         self.topology_zones: list[str] = []
+        self.primary_combat_unit_id: str = ""
+        self.primary_combat_cost: int = 1000
 
     def on_match_init(self, payload: dict[str, Any]) -> None:
+        self.faction_id = payload.get("factionId", "")
         zones = payload.get("topology", {}).get("namedZones", [])
         self.topology_zones = [z.get("id", "") for z in zones if z.get("id")]
+
+        # Dynamically select primary combat unit from MATCH_INIT entityCards (zero hardcoded unit IDs).
+        cards = payload.get("entityCards", [])
+        for card in cards:
+            if card.get("factionId") != self.faction_id:
+                continue
+            if card.get("category") in ("Vehicle", "Infantry"):
+                role = (card.get("aiCard") or {}).get("role", "")
+                if role not in ("BaseBuilder", "Economy"):
+                    self.primary_combat_unit_id = card.get("id", "")
+                    self.primary_combat_cost = max(100, int(card.get("cost", 800)))
+                    break
 
     def decide(self, seat_id: int, digest: dict[str, Any]) -> dict[str, Any] | None:
         self.seq += 1
@@ -41,7 +57,6 @@ class HeuristicPlanner:
         entities = digest.get("observedEntities", [])
 
         own_units = [e for e in entities if e.get("ownerSeatId") == seat_id and not e.get("isStructure")]
-        own_structs = [e for e in entities if e.get("ownerSeatId") == seat_id and e.get("isStructure")]
 
         commands: list[dict[str, Any]] = []
         thought = "Holding tactical posture."
@@ -57,18 +72,22 @@ class HeuristicPlanner:
             })
             thought = "Deploying MCV to establish Construction Yard."
 
-        # 2. Produce Hammer Tanks when affordable
-        elif funds >= 1000:
+        # 2. Produce faction combat unit when affordable
+        elif self.primary_combat_unit_id and funds >= self.primary_combat_cost:
             commands.append({
                 "commandId": f"bot_{self.seq}_prod",
                 "seatId": seat_id,
                 "kind": "ProduceEntity",
-                "defId": "unit_soviet_hammer_tank",
+                "defId": self.primary_combat_unit_id,
             })
-            thought = f"Funds={funds}: queueing Soviet Hammer Tank."
+            thought = f"Funds={funds}: queueing {self.primary_combat_unit_id}."
 
         # 3. Push combat squad when >= 2 mobile combat units exist
-        combat_ids = [u["entityId"] for u in own_units if "harvester" not in u.get("defId", "").lower()]
+        combat_ids = [
+            u["entityId"]
+            for u in own_units
+            if "harvester" not in u.get("defId", "").lower() and "miner" not in u.get("defId", "").lower()
+        ]
         if len(combat_ids) >= 2:
             target_zone = self.topology_zones[0] if self.topology_zones else "center_pass"
             commands.append({
@@ -128,7 +147,10 @@ def run_client(host: str, port: int, mode: str, endpoint: str, model: str, api_k
 
             if pkt_type == "MATCH_INIT":
                 planner.on_match_init(payload)
-                print(f"[AI-COMMANDER] MATCH_INIT received for map={payload.get('mapId')}, cards={len(payload.get('entityCards', []))}")
+                print(
+                    f"[AI-COMMANDER] MATCH_INIT received for map={payload.get('mapId')}, "
+                    f"faction={planner.faction_id}, unit={planner.primary_combat_unit_id}"
+                )
                 continue
 
             if pkt_type not in ("HEARTBEAT_DIGEST", "URGENT_EVENT"):
@@ -169,7 +191,11 @@ def main() -> int:
 
     if args.self_test:
         p = HeuristicPlanner()
-        p.on_match_init({"topology": {"namedZones": [{"id": "base_sw"}]}})
+        p.on_match_init({
+            "factionId": "faction_soviet",
+            "topology": {"namedZones": [{"id": "base_sw"}]},
+            "entityCards": [{"id": "unit_soviet_hammer_tank", "factionId": "faction_soviet", "category": "Vehicle", "cost": 1000, "aiCard": {"role": "AntiArmor"}}],
+        })
         out = p.decide(2, {"economy": {"funds": 2000}, "observedEntities": [{"entityId": 5, "ownerSeatId": 2, "defId": "unit_allied_mcv", "isStructure": False}]})
         assert out is not None and out["commands"][0]["kind"] == "Deploy"
         print("OK commander_bot.py self-test passed.")

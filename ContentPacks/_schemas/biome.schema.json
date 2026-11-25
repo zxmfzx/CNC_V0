@@ -2,16 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC BiomeSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "defaultStyleId": { "type": "string" },
-    "terrainLayers": { "type": "array" },
-    "cliff": { "type": "object" },
-    "water": { "type": "object" },
-    "ambientFxIds": { "type": "array", "items": { "type": "string" } },
-    "scatterPools": { "type": "array" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "defaultStyleId": {
+      "type": "string"
+    },
+    "terrainLayers": {
+      "type": "array"
+    },
+    "cliff": {
+      "type": "object"
+    },
+    "water": {
+      "type": "object"
+    },
+    "scatterPools": {
+      "type": "array"
+    }
   }
 }

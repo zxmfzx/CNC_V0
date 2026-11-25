@@ -7,7 +7,7 @@ Shader "CNC/UnitBuildingPbr"
         _BumpMap ("Normal Map (Linear)", 2D) = "bump" {}
         _BumpScale ("Normal Scale", Float) = 1.0
         _OrmMap ("ORM (R=AO, G=Roughness, B=Metallic)", 2D) = "white" {}
-        _SpecMap ("Legacy Specular Map", 2D) = "black" {}
+        _SpecMap ("Specular / Gloss Map (SpecRemap)", 2D) = "black" {}
         _HouseMaskMap ("House Color Mask (R)", 2D) = "black" {}
         _EmissiveMap ("Emissive Map", 2D) = "black" {}
         _EmissiveColor ("Emissive Tint", Color) = (0,0,0,1)
@@ -17,7 +17,6 @@ Shader "CNC/UnitBuildingPbr"
         _MetallicRemap ("Metallic Remap (Min,Max)", Vector) = (0.0,1.0,0,0)
         _AoStrength ("AO Strength", Range(0,1)) = 0.85
         _AlphaCutoff ("Alpha Cutoff", Range(0,1)) = 0.0
-        _UvScroll ("UV Scroll (XY)", Vector) = (0,0,0,0)
     }
 
     SubShader
@@ -40,7 +39,6 @@ Shader "CNC/UnitBuildingPbr"
             half4 _HouseColorAccent;
             float4 _RoughnessRemap;
             float4 _MetallicRemap;
-            float4 _UvScroll;
             half _BumpScale;
             half _AoStrength;
             half _AlphaCutoff;
@@ -95,7 +93,7 @@ Shader "CNC/UnitBuildingPbr"
                 output.positionWS = posInputs.positionWS;
                 output.normalWS = normInputs.normalWS;
                 output.tangentWS = float4(normInputs.tangentWS, input.tangentOS.w);
-                output.uv = TRANSFORM_TEX(input.uv, _BaseMap) + _UvScroll.xy * _Time.y;
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
 
@@ -109,8 +107,9 @@ Shader "CNC/UnitBuildingPbr"
                 half3 albedo = baseSample.rgb * _BaseColor.rgb;
                 half houseMask = SAMPLE_TEXTURE2D(_HouseMaskMap, sampler_CncLinearRepeat, input.uv).r;
                 half houseSat = _CncReadabilityParams.w > 0.01 ? (half)_CncReadabilityParams.w : 1.0h;
-                half3 houseTint = CncAdjustSaturation(_HouseColorPrimary.rgb, houseSat);
                 half lumaBase = max(0.25h, CncLuminance(albedo));
+                half3 houseRaw = lerp(_HouseColorAccent.rgb, _HouseColorPrimary.rgb, saturate(lumaBase * 1.35h));
+                half3 houseTint = CncAdjustSaturation(houseRaw, houseSat);
                 albedo = lerp(albedo, houseTint * lumaBase * 1.45h, saturate(houseMask));
 
                 half unitSat = _CncReadabilityParams.z > 0.01 ? (half)_CncReadabilityParams.z : 1.0h;

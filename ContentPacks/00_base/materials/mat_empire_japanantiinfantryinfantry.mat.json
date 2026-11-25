@@ -4,13 +4,13 @@
   "shaderProfile": "UnitBuilding",
   "workflow": "StandardOrm",
   "textures": {
-    "baseMap": {
-      "uri": "pack://textures/empire/JUAntiInfantryInfantry_Albedo.png",
-      "srgb": true
-    },
     "houseMask": {
       "uri": "pack://textures/empire/JUAntiInfantryInfantry_HouseMask.png",
       "srgb": false
+    },
+    "albedo": {
+      "uri": "pack://textures/empire/JUAntiInfantryInfantry_Albedo.png",
+      "srgb": true
     }
   },
   "pbr": {

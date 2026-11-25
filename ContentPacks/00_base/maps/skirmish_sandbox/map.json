@@ -3,7 +3,6 @@
   "id": "skirmish_sandbox",
   "displayName": "Framework Skirmish Sandbox",
   "biomeId": "biome_lookdev_alpine",
-  "styleOverrideId": null,
   "bounds": {
     "widthMeters": 256.0,
     "heightMeters": 256.0,
@@ -20,7 +19,6 @@
   "dataFiles": {
     "heightmap": "heightmap.bytes",
     "splatMask": "splat_biomes.png",
-    "cliffWaterMask": "mask_cliff_water.png",
     "navGrid": "nav_static.bytes"
   },
   "roads": [
@@ -29,34 +27,112 @@
       "fxId": "decal_asphalt_road",
       "widthMeters": 8.0,
       "pointsXZ": [
-        [-80.0, -70.0],
-        [-24.0, -18.0],
-        [24.0, 18.0],
-        [80.0, 70.0]
+        [
+          -80.0,
+          -70.0
+        ],
+        [
+          -24.0,
+          -18.0
+        ],
+        [
+          24.0,
+          18.0
+        ],
+        [
+          80.0,
+          70.0
+        ]
       ]
     }
   ],
   "placedProps": [],
   "gameplayAnchors": {
     "spawnPoints": [
-      { "id": "spawn_1", "entityId": "unit_empire_tsunami_tank", "positionXZ": [-76.0, -72.0], "yawDeg": 45.0, "domain": "Land", "seatIndex": 1 },
-      { "id": "spawn_2", "entityId": "unit_soviet_hammer_tank",   "positionXZ": [76.0, 72.0],   "yawDeg": 225.0, "domain": "Land", "seatIndex": 2 }
+      {
+        "id": "spawn_1",
+        "entityId": "unit_empire_tsunami_tank",
+        "positionXZ": [
+          -76.0,
+          -72.0
+        ],
+        "yawDeg": 45.0,
+        "seatIndex": 1
+      },
+      {
+        "id": "spawn_2",
+        "entityId": "unit_soviet_hammer_tank",
+        "positionXZ": [
+          76.0,
+          72.0
+        ],
+        "yawDeg": 225.0,
+        "seatIndex": 2
+      }
     ],
     "resourceNodes": [
-      { "id": "ore_sw", "entityId": "ore_node", "positionXZ": [-92.0, -48.0], "domain": "Land" },
-      { "id": "ore_ne", "entityId": "ore_node", "positionXZ": [92.0, 48.0],   "domain": "Land" }
-    ],
-    "techStructures": []
+      {
+        "id": "ore_sw",
+        "entityId": "ore_node",
+        "positionXZ": [
+          -92.0,
+          -48.0
+        ]
+      },
+      {
+        "id": "ore_ne",
+        "entityId": "ore_node",
+        "positionXZ": [
+          92.0,
+          48.0
+        ]
+      }
+    ]
   },
   "tacticalTopology": {
     "sectorGrid": "8x8",
     "namedZones": [
-      { "id": "base_sw", "label": "Southwest Base Plateau", "centerXZ": [-76.0, -72.0], "radius": 30.0, "elevationTag": "HighGround" },
-      { "id": "center_pass", "label": "Central Valley Pass", "centerXZ": [0.0, 0.0], "radius": 24.0, "elevationTag": "Chokepoint" },
-      { "id": "base_ne", "label": "Northeast Base Plateau", "centerXZ": [76.0, 72.0], "radius": 30.0, "elevationTag": "HighGround" }
+      {
+        "id": "base_sw",
+        "label": "Southwest Base Plateau",
+        "centerXZ": [
+          -76.0,
+          -72.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      },
+      {
+        "id": "center_pass",
+        "label": "Central Valley Pass",
+        "centerXZ": [
+          0.0,
+          0.0
+        ],
+        "radius": 24.0,
+        "elevationTag": "Chokepoint"
+      },
+      {
+        "id": "base_ne",
+        "label": "Northeast Base Plateau",
+        "centerXZ": [
+          76.0,
+          72.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      }
     ],
     "lanes": [
-      { "id": "lane_center", "nodes": ["base_sw", "center_pass", "base_ne"], "domain": "Land" }
+      {
+        "id": "lane_center",
+        "nodes": [
+          "base_sw",
+          "center_pass",
+          "base_ne"
+        ],
+        "domain": "Land"
+      }
     ]
   }
 }

@@ -14,7 +14,6 @@ namespace Cnc.Rendering
     {
         private ModelSpec _spec;
         private Transform _turretBone;
-        private Transform _barrelBone;
         private readonly List<Transform> _muzzles = new List<Transform>(2);
         private readonly List<GameObject> _damageSmokeNodes = new List<GameObject>(2);
         private Animation _legacyAnimation;
@@ -38,7 +37,6 @@ namespace Cnc.Rendering
             if (sockets != null)
             {
                 _turretBone = FindMatchingBone(allTransforms, sockets.TurretYawBone);
-                _barrelBone = FindMatchingBone(allTransforms, sockets.BarrelPitchBone);
 
                 if (sockets.MuzzlePrimary != null)
                 {

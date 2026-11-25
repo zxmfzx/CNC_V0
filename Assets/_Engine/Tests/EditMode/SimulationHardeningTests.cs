@@ -185,6 +185,63 @@ namespace Cnc.Tests.EditMode
             Assert.Less(kiter.Position.X, -1.5f, "KiteAtMaxRange reflex must automatically back unit away from close threat.");
         }
 
+        [Test]
+        public void ProductionFactoryRouting_AndReflexValidation_EnforceContracts()
+        {
+            var world = CreateSandboxWorld();
+            var seat = world.RegisterSeat(1, "faction_empire", 3, true, startingFunds: 10000);
+
+            var conyard = world.SpawnEntity("struct_empire_conyard", 1, new Float3(-76f, 0f, -72f));
+            var power = world.SpawnEntity("struct_empire_powerplant", 1, new Float3(-64f, 0f, -72f));
+            var barracks = world.SpawnEntity("struct_empire_barracks", 1, new Float3(-54f, 0f, -72f));
+
+            // Infantry production must route to Barracks (InfantryFactory), never ConYard or PowerPlant!
+            var prodAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "prod_inf",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "unit_empire_imperial_warrior"
+            });
+            Assert.AreEqual(CommandResultCode.Ok, prodAck.Code);
+            Assert.AreEqual(0, conyard.ProductionQueue.Count);
+            Assert.AreEqual(0, power.ProductionQueue.Count);
+            Assert.AreEqual(1, barracks.ProductionQueue.Count);
+
+            // Tech-locked Tsunami Tank (requires WarFactory) must return TechLocked!
+            var lockedAck = seat.ValidateCommand(new SeatCommand
+            {
+                CommandId = "prod_tank_locked",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "unit_empire_tsunami_tank"
+            });
+            Assert.AreEqual(CommandResultCode.TechLocked, lockedAck.Code);
+
+            // Invalid reflex stance name must be rejected with InvalidTarget!
+            var warrior = world.SpawnEntity("unit_empire_imperial_warrior", 1, new Float3(-50f, 0f, -70f));
+            var badStance = seat.ValidateCommand(new SeatCommand
+            {
+                CommandId = "bad_stance",
+                SeatId = 1,
+                Kind = SeatCommandKind.SetReflexStance,
+                EntityIds = new List<int> { warrior.EntityId },
+                StanceTag = "NonExistentStance"
+            });
+            Assert.AreEqual(CommandResultCode.InvalidTarget, badStance.Code);
+
+            var goodStance = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "good_stance",
+                SeatId = 1,
+                Kind = SeatCommandKind.SetReflexStance,
+                EntityIds = new List<int> { warrior.EntityId },
+                StanceTag = "Aggressive"
+            });
+            Assert.AreEqual(CommandResultCode.Ok, goodStance.Code);
+            Assert.AreEqual(TacticalReflexStance.Aggressive, warrior.ReflexStance);
+        }
+
         private static SimulationWorld CreateSandboxWorld()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();

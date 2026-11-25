@@ -2,23 +2,138 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC EntitySpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "displayName": { "type": "string" },
-    "factionId": { "type": "string" },
-    "category": { "enum": ["Infantry", "Vehicle", "Aircraft", "Ship", "Structure"] },
-    "modelId": { "type": "string" },
-    "iconUri": { "type": "string" },
-    "portraitUri": { "type": "string" },
-    "cost": { "type": "integer" },
-    "maxHp": { "type": "number" },
-    "armorType": { "type": "string" },
-    "locomotor": { "type": "object" },
-    "weaponIds": { "type": "array", "items": { "type": "string" } },
-    "spawnOnDeath": { "type": "array" },
-    "aiCard": { "type": "object" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "factionId": {
+      "type": "string"
+    },
+    "category": {
+      "enum": [
+        "Infantry",
+        "Vehicle",
+        "Aircraft",
+        "Ship",
+        "Structure"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "modelId": {
+      "type": "string"
+    },
+    "iconUri": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "portraitUri": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cost": {
+      "type": "integer"
+    },
+    "buildTimeSec": {
+      "type": "number"
+    },
+    "powerDelta": {
+      "type": "integer"
+    },
+    "providesBuildRadiusMeters": {
+      "type": "number"
+    },
+    "isRefinery": {
+      "type": "boolean"
+    },
+    "deployIntoEntityId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "harvester": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "maxHp": {
+      "type": "number"
+    },
+    "armorType": {
+      "type": "string"
+    },
+    "directionalArmor": {
+      "type": "object"
+    },
+    "footprintRadiusMeters": {
+      "type": "number"
+    },
+    "buildingGridSize": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "integer"
+      }
+    },
+    "visionRadiusMeters": {
+      "type": "number"
+    },
+    "detectStealthRadiusMeters": {
+      "type": "number"
+    },
+    "isStealth": {
+      "type": "boolean"
+    },
+    "locomotor": {
+      "type": "object"
+    },
+    "weaponIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "spawnOnDeath": {
+      "type": "array"
+    },
+    "aiCard": {
+      "type": "object"
+    }
   }
 }

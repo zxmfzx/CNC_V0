@@ -2,15 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC StyleSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "displayName": { "type": "string" },
-    "lighting": { "type": "object" },
-    "colorGrading": { "type": "object" },
-    "readability": { "type": "object" },
-    "atmosphere": { "type": "object" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "lighting": {
+      "type": "object"
+    },
+    "colorGrading": {
+      "type": "object"
+    },
+    "readability": {
+      "type": "object"
+    },
+    "atmosphere": {
+      "type": "object"
+    }
   }
 }

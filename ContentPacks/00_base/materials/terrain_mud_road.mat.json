@@ -4,26 +4,41 @@
   "shaderProfile": "TerrainLayer",
   "workflow": "StandardOrm",
   "textures": {
-    "albedo": { "uri": "pack://textures/terrain/dirt_alb.png", "srgb": true },
-    "normal": { "uri": "pack://textures/terrain/dirt_nrm.png", "srgb": false },
-    "orm":    { "uri": "pack://textures/terrain/dirt_orm.png", "srgb": false },
-    "height": { "uri": "pack://textures/terrain/dirt_hgt.png", "srgb": false }
+    "albedo": {
+      "uri": "pack://textures/terrain/dirt_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/dirt_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/dirt_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/dirt_hgt.png",
+      "srgb": false
+    }
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
     "normalScale": 1.15,
-    "roughnessRemap": [0.42, 0.90],
-    "metallicRemap": [0.0, 0.0],
+    "roughnessRemap": [
+      0.42,
+      0.9
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
     "aoStrength": 0.88,
     "wetnessSmoothness": 0.82
   },
   "mapping": {
     "tileMeters": 10.0,
     "antiTilingRotateDeg": 37.0,
-    "antiTilingBlend": 0.40,
+    "antiTilingBlend": 0.4,
     "heightBlendSharpness": 0.18
-  },
-  "surfaceInteraction": {
-    "surfaceTag": "Mud"
   }
 }

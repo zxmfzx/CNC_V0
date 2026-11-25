@@ -109,7 +109,7 @@ namespace Cnc.Rendering
             Shader.SetGlobalVector(CncShaderIds.GlobalReadabilityParams, new Vector4(
                 r.TerrainSaturationMul, r.PropSaturationMul, r.UnitSaturationMul, r.HouseColorSaturationMul));
             Shader.SetGlobalVector(CncShaderIds.GlobalReadabilityExtra, new Vector4(
-                lumaMin, lumaMax, r.ContactAoStrength, r.UnitRimHighlight));
+                lumaMin, lumaMax, 0f, r.UnitRimHighlight));
 
             var a = style.Atmosphere ?? new StyleAtmosphereSpec();
             var fogColor = CncShaderIds.ParseHex(a.FogColorHex, new Color(0.73f, 0.80f, 0.88f));

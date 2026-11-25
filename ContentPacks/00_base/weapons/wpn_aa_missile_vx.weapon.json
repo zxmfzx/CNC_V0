@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_aa_missile_vx",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 38.0,
+  "reloadSec": 1.5,
+  "damage": 75.0,
+  "damageType": "HighExplosive",
+  "targetDomains": [
+    "Land",
+    "Naval",
+    "Air"
+  ],
+  "deliveryType": "Ballistic",
+  "projectileSpeed": 85.0,
+  "gravityMul": 0.05,
+  "splashRadiusMeters": 1.8,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": false,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

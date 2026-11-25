@@ -27,11 +27,6 @@ namespace Cnc.Rendering
         private Vector2 _dragCurrentScreen;
         private int _cmdCounter;
 
-        // Dynamically resolved faction entity IDs from ContentDatabase (zero hardcoding!)
-        private string _primaryCombatUnitId;
-        private string _harvesterUnitId;
-        private string _primaryStructureId;
-
         // Interactive Building Placement Ghost
         private string _activeBuildStructureId;
         private GameObject _placementGhost;
@@ -217,7 +212,6 @@ namespace Cnc.Rendering
             _camera = cam;
             _scope = scope;
 
-            ResolveFactionCatalog();
             RefreshObservationCache();
 
             if (_whitePixel == null && _scope != null)
@@ -238,43 +232,6 @@ namespace Cnc.Rendering
             if (_seat != null)
             {
                 _cachedObservation = _seat.CaptureObservation();
-            }
-        }
-
-        public void ResolveFactionCatalog()
-        {
-            _primaryCombatUnitId = null;
-            _harvesterUnitId = null;
-            _primaryStructureId = null;
-            if (_world?.Database == null || _seat == null) return;
-
-            var entities = _world.Database.Entities;
-            for (int i = 0; i < entities.Count; i++)
-            {
-                var e = entities[i];
-                bool sameFaction = string.IsNullOrEmpty(e.FactionId) ||
-                                   string.Equals(e.FactionId, _seat.FactionId, StringComparison.OrdinalIgnoreCase);
-                if (!sameFaction) continue;
-
-                if (string.Equals(e.Category, "Structure", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (e.IsRefinery || _primaryStructureId == null)
-                    {
-                        _primaryStructureId = e.Id;
-                    }
-                    continue;
-                }
-
-                if (e.Harvester != null)
-                {
-                    _harvesterUnitId ??= e.Id;
-                    continue;
-                }
-
-                if (string.IsNullOrEmpty(e.DeployIntoEntityId) && _primaryCombatUnitId == null)
-                {
-                    _primaryCombatUnitId = e.Id;
-                }
             }
         }
 
@@ -577,29 +534,7 @@ namespace Cnc.Rendering
 
         private void HandleHotkeys()
         {
-            if (CncInputReader.WasKeyPressed(Key.Digit1) && !string.IsNullOrEmpty(_primaryCombatUnitId))
-            {
-                var ack = _seat.SubmitCommand(new SeatCommand
-                {
-                    CommandId = $"h_{++_cmdCounter}",
-                    SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.ProduceEntity,
-                    DefId = _primaryCombatUnitId
-                });
-                _lastAckStatus = $"[{ack.Code}] Produce {_primaryCombatUnitId} -> {ack.Message}";
-            }
-            else if (CncInputReader.WasKeyPressed(Key.Digit2) && !string.IsNullOrEmpty(_harvesterUnitId))
-            {
-                var ack = _seat.SubmitCommand(new SeatCommand
-                {
-                    CommandId = $"h_{++_cmdCounter}",
-                    SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.ProduceEntity,
-                    DefId = _harvesterUnitId
-                });
-                _lastAckStatus = $"[{ack.Code}] Produce {_harvesterUnitId} -> {ack.Message}";
-            }
-            else if (CncInputReader.WasKeyPressed(Key.A) && _selectedIds.Count > 0)
+            if (CncInputReader.WasKeyPressed(Key.A) && _selectedIds.Count > 0)
             {
                 ArmAttackMove();
             }
@@ -610,10 +545,6 @@ namespace Cnc.Rendering
             else if (CncInputReader.WasKeyPressed(Key.F) && _selectedIds.Count > 0)
             {
                 TriggerActiveAbility();
-            }
-            else if (CncInputReader.WasKeyPressed(Key.B) && !string.IsNullOrEmpty(_primaryStructureId))
-            {
-                BeginBuildPlacement(_primaryStructureId);
             }
         }
 

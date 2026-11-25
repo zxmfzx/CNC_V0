@@ -2,14 +2,45 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CNC UiThemeSpec",
   "type": "object",
-  "required": ["schemaVersion", "id"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "id": { "type": "string" },
-    "extends": { "type": ["string", "null"] },
-    "displayName": { "type": "string" },
-    "colors": { "type": "object" },
-    "layout": { "type": "object" },
-    "textures": { "type": "object" }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "colors": {
+      "type": "object"
+    },
+    "typography": {
+      "type": "object"
+    },
+    "cardOverlay": {
+      "type": "object"
+    },
+    "powerMeter": {
+      "type": "object"
+    },
+    "layout": {
+      "type": "object"
+    },
+    "textures": {
+      "type": "object"
+    }
   }
 }

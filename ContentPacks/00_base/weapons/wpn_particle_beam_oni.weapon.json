@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_particle_beam_oni",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 32.0,
+  "reloadSec": 2.2,
+  "damage": 200.0,
+  "damageType": "ArmorPiercing",
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
+  "deliveryType": "Beam",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 1.5,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

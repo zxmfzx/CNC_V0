@@ -7,7 +7,7 @@
   "tags": [
     "Infantry"
   ],
-  "modelId": "model_soviet_hammer_tank",
+  "modelId": "model_empire_japanantiinfantryinfantry",
   "cost": 100,
   "buildTimeSec": 2.5,
   "maxHp": 100.0,
@@ -29,5 +29,8 @@
       "HeavyVehicles"
     ],
     "aiUsageHint": "Cheap garrison/scout infantry; vulnerable to tank crush (crushableLevel=1)."
-  }
+  },
+  "weaponIds": [
+    "wpn_infantry_rifle"
+  ]
 }

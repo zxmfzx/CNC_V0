@@ -25,8 +25,6 @@
     "domain": "Land",
     "maxSpeed": 8.5,
     "turnRateDeg": 165.0,
-    "maxClimbSlopeDeg": 26.0,
-    "maxWadeDepthMeters": 0.6,
     "crushLevel": 2,
     "crushableLevel": 3
   },

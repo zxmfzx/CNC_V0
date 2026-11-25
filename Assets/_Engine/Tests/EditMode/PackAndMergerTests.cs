@@ -170,15 +170,17 @@ namespace Cnc.Tests.EditMode
             bus.NotifyPathChanged(Path.Combine(_tempRoot, "00_base", "styles", "modern.style.json"));
             bus.NotifyPathChanged(Path.Combine(_tempRoot, "00_base", "styles", "modern.style.json"));
             bus.NotifyPathChanged(Path.Combine(_tempRoot, "00_base", "materials", "snow.mat.json"));
+            bus.NotifyPathChanged(Path.Combine(_tempRoot, "00_base", "ui", "ui_empire_lacquer.uitheme.json"));
             bus.FlushPendingNow();
 
             var batches = new List<HotReloadBatch>();
             int count = bus.DrainOnMainThread(b => batches.Add(b));
 
             Assert.AreEqual(1, count);
-            Assert.AreEqual(2, batches[0].Changes.Count);
+            Assert.AreEqual(3, batches[0].Changes.Count);
             Assert.IsTrue(batches[0].HasCategory(HotReloadCategory.Style));
             Assert.IsTrue(batches[0].HasCategory(HotReloadCategory.Material));
+            Assert.IsTrue(batches[0].HasCategory(HotReloadCategory.UiTheme));
         }
 
         private void WriteFile(string relativePath, string content)

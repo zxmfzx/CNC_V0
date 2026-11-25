@@ -22,7 +22,7 @@
   "iconUri": "pack://ui/cameos/JapanAntiInfantryInfantry.png",
   "portraitUri": "pack://ui/cameos/JapanAntiInfantryInfantry.png",
   "weaponIds": [
-    "wpn_tank_cannon_120mm"
+    "wpn_infantry_rifle"
   ],
   "locomotor": {
     "domain": "Land",
@@ -30,5 +30,8 @@
     "turnRateDeg": 320.0,
     "crushLevel": 0,
     "crushableLevel": 1
-  }
+  },
+  "prerequisites": [
+    "struct_empire_barracks"
+  ]
 }
