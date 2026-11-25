@@ -1063,7 +1063,7 @@ namespace Cnc.Rendering
                 {
                     Color prevCol = GUI.color;
                     if (!canAfford)
-                        GUI.color = new Color(_colDisabledCardTint.r, _colDisabledCardTint.g, _colDisabledCardTint.b, 1f - _disabledDimAlpha * 0.45f);
+                        GUI.color = Color.Lerp(Color.white, _colDisabledCardTint, _disabledDimAlpha);
                     GUI.DrawTexture(innerCard, cameo, ScaleMode.ScaleAndCrop);
                     GUI.color = prevCol;
                 }
@@ -1072,20 +1072,13 @@ namespace Cnc.Rendering
                     GUI.Label(card, spec.DisplayName, _centerBoldStyle);
                 }
 
-                // Disabled frosted veil when unaffordable
-                if (!canAfford)
+                // Optional custom disabled overlay texture (no double-darkening solid box when null!)
+                if (!canAfford && disabledOvTex != null)
                 {
-                    if (disabledOvTex != null)
-                    {
-                        Color prev = GUI.color;
-                        GUI.color = new Color(1f, 1f, 1f, _disabledDimAlpha);
-                        GUI.DrawTexture(innerCard, disabledOvTex, ScaleMode.StretchToFill);
-                        GUI.color = prev;
-                    }
-                    else
-                    {
-                        DrawSolid(innerCard, new Color(_colProgressVeil.r, _colProgressVeil.g, _colProgressVeil.b, _disabledDimAlpha * 0.65f));
-                    }
+                    Color prev = GUI.color;
+                    GUI.color = new Color(1f, 1f, 1f, _disabledDimAlpha);
+                    GUI.DrawTexture(innerCard, disabledOvTex, ScaleMode.StretchToFill);
+                    GUI.color = prev;
                 }
 
                 // 4-mode GPU anti-aliased frosted progress veil (CW / CCW / TopDown / BottomUp) + optional bottom bar
@@ -1777,6 +1770,8 @@ namespace Cnc.Rendering
             float sizeX = Mathf.Max(1f, bounds.MaxX - bounds.MinX);
             float sizeZ = Mathf.Max(1f, bounds.MaxZ - bounds.MinZ);
 
+            float stepX = sizeX / RadarResolution;
+            float stepZ = sizeZ / RadarResolution;
             for (int y = 0; y < RadarResolution; y++)
             {
                 float wz = bounds.MinZ + ((y + 0.5f) / RadarResolution) * sizeZ;
@@ -1785,9 +1780,21 @@ namespace Cnc.Rendering
                     float wx = bounds.MinX + ((x + 0.5f) / RadarResolution) * sizeX;
                     float h = terrain.SampleHeight(wx, wz);
                     float w = terrain.SampleWaterLevel(wx, wz);
-                    Color c = (!float.IsNegativeInfinity(w) && h <= w + 0.05f)
-                        ? _colRadarWater
-                        : Color.Lerp(_colRadarLandLow, _colRadarLandHigh, Mathf.Clamp01(h / 18f));
+                    Color c;
+                    if (!float.IsNegativeInfinity(w) && h <= w + 0.05f)
+                    {
+                        c = _colRadarWater;
+                    }
+                    else
+                    {
+                        c = Color.Lerp(_colRadarLandLow, _colRadarLandHigh, Mathf.Clamp01(h / 18f));
+                        // Directional relief hillshade + subtle tactical grid so flat test maps stay crisp
+                        float hx = terrain.SampleHeight(wx + stepX, wz) - terrain.SampleHeight(wx - stepX, wz);
+                        float hz = terrain.SampleHeight(wx, wz + stepZ) - terrain.SampleHeight(wx, wz - stepZ);
+                        float shade = Mathf.Clamp(1f + (-hx + hz) * 0.14f, 0.72f, 1.28f);
+                        if ((x % 32 == 0) || (y % 32 == 0)) shade *= 1.07f;
+                        c = new Color(Mathf.Clamp01(c.r * shade), Mathf.Clamp01(c.g * shade), Mathf.Clamp01(c.b * shade), 1f);
+                    }
                     _radarBasePixels[y * RadarResolution + x] = c;
                 }
             }
@@ -1820,6 +1827,10 @@ namespace Cnc.Rendering
             float sizeZ = Mathf.Max(1f, bounds.MaxZ - bounds.MinZ);
 
             bool useFog = _boot != null && _boot.EnforceLocalFogOfWar && _seat.FogState != null;
+            bool hasRadarBg = TryGetUiTexture(_activeTheme.Textures?.RadarBgUri) != null;
+            Color32 unexpCol = hasRadarBg
+                ? new Color32(_colRadarUnexplored.r, _colRadarUnexplored.g, _colRadarUnexplored.b, 145)
+                : _colRadarUnexplored;
             if (useFog)
             {
                 var fog = _seat.FogState;
@@ -1833,7 +1844,7 @@ namespace Cnc.Rendering
                         var state = fog.GetCellVisibility(cell.X, cell.Y);
                         int idx = y * RadarResolution + x;
                         if (state == VisibilityState.Unexplored)
-                            _radarFramePixels[idx] = _colRadarUnexplored;
+                            _radarFramePixels[idx] = unexpCol;
                         else if (state == VisibilityState.Explored)
                         {
                             var p = _radarFramePixels[idx];
@@ -2016,15 +2027,24 @@ namespace Cnc.Rendering
                 }
             }
 
-            DrawLine(pixels, cx - topHalfW, cy + halfH, cx + topHalfW, cy + halfH, col);
-            DrawLine(pixels, cx - botHalfW, cy - halfH, cx + botHalfW, cy - halfH, col);
-            DrawLine(pixels, cx - topHalfW, cy + halfH, cx - botHalfW, cy - halfH, col);
-            DrawLine(pixels, cx + topHalfW, cy + halfH, cx + botHalfW, cy - halfH, col);
+            DrawThickLine(pixels, cx - topHalfW, cy + halfH, cx + topHalfW, cy + halfH, col);
+            DrawThickLine(pixels, cx - botHalfW, cy - halfH, cx + botHalfW, cy - halfH, col);
+            DrawThickLine(pixels, cx - topHalfW, cy + halfH, cx - botHalfW, cy - halfH, col);
+            DrawThickLine(pixels, cx + topHalfW, cy + halfH, cx + botHalfW, cy - halfH, col);
 
             // Subtle white center crosshair inside frustum (authentic RA3 focus marker)
-            Color32 crossCol = new Color32(245, 245, 240, 255);
+            Color32 crossCol = new Color32(250, 248, 238, 255);
             DrawLine(pixels, cx - 3, cy, cx + 3, cy, crossCol);
             DrawLine(pixels, cx, cy - 3, cx, cy + 3, crossCol);
+        }
+
+        private static void DrawThickLine(Color32[] pixels, int x0, int y0, int x1, int y1, Color32 col)
+        {
+            DrawLine(pixels, x0, y0, x1, y1, col);
+            if (Math.Abs(x1 - x0) >= Math.Abs(y1 - y0))
+                DrawLine(pixels, x0, y0 + 1, x1, y1 + 1, col);
+            else
+                DrawLine(pixels, x0 + 1, y0, x1 + 1, y1, col);
         }
 
         private static void DrawLine(Color32[] pixels, int x0, int y0, int x1, int y1, Color32 col)
