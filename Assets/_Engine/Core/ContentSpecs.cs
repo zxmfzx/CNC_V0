@@ -327,10 +327,14 @@ namespace Cnc.Core
     public sealed class UiThemeColorsSpec
     {
         [JsonProperty("panelBgHex")] public string PanelBgHex { get; init; } = "#141921";
-        [JsonProperty("panelBgAlpha")] public float PanelBgAlpha { get; init; } = 0.84f;
+        [JsonProperty("panelTextureOpacity")] public float PanelTextureOpacity { get; init; } = 1.00f;
+        [JsonProperty("panelBgAlpha")] public float PanelBgAlpha { get; init; } = 0.88f;
         [JsonProperty("instrumentBgHex")] public string InstrumentBgHex { get; init; } = "#080A0F";
+        [JsonProperty("instrumentBgAlpha")] public float InstrumentBgAlpha { get; init; } = 0.94f;
         [JsonProperty("cardBgHex")] public string CardBgHex { get; init; } = "#212938";
+        [JsonProperty("cardBgAlpha")] public float CardBgAlpha { get; init; } = 0.90f;
         [JsonProperty("cardDisabledBgHex")] public string CardDisabledBgHex { get; init; } = "#19191E";
+        [JsonProperty("cardDisabledBgAlpha")] public float CardDisabledBgAlpha { get; init; } = 0.72f;
         [JsonProperty("borderHex")] public string BorderHex { get; init; } = "#47576B";
         [JsonProperty("accentHex")] public string AccentHex { get; init; } = "#388FF5";
         [JsonProperty("buttonHighlightHex")] public string ButtonHighlightHex { get; init; } = "#3B5980";
@@ -341,14 +345,32 @@ namespace Cnc.Core
         [JsonProperty("fundsTextHex")] public string FundsTextHex { get; init; } = "#FFDB4D";
         [JsonProperty("textHex")] public string TextHex { get; init; } = "#EBF2FF";
         [JsonProperty("mutedTextHex")] public string MutedTextHex { get; init; } = "#9AA8B8";
+        [JsonProperty("textShadowHex")] public string TextShadowHex { get; init; } = "#000000";
+        [JsonProperty("textShadowAlpha")] public float TextShadowAlpha { get; init; } = 0.82f;
         [JsonProperty("powerSupplyHex")] public string PowerSupplyHex { get; init; } = "#2EC747";
         [JsonProperty("powerDemandHex")] public string PowerDemandHex { get; init; } = "#E0332E";
         [JsonProperty("hotkeyTextHex")] public string HotkeyTextHex { get; init; } = "#FFDB4D";
         [JsonProperty("radarFrustumHex")] public string RadarFrustumHex { get; init; } = "#F5C346";
+        [JsonProperty("radarFrustumFillAlpha")] public float RadarFrustumFillAlpha { get; init; } = 0.18f;
         [JsonProperty("radarOreHex")] public string RadarOreHex { get; init; } = "#6EF582";
         [JsonProperty("radarEnemyHex")] public string RadarEnemyHex { get; init; } = "#F5413C";
-        [JsonProperty("progressVeilAlpha")] public float ProgressVeilAlpha { get; init; } = 0.50f;
-        [JsonProperty("disabledDimAlpha")] public float DisabledDimAlpha { get; init; } = 0.52f;
+        [JsonProperty("radarUnexploredHex")] public string RadarUnexploredHex { get; init; } = "#0A0B0D";
+        [JsonProperty("progressVeilAlpha")] public float ProgressVeilAlpha { get; init; } = 0.52f;
+        [JsonProperty("disabledDimAlpha")] public float DisabledDimAlpha { get; init; } = 0.50f;
+    }
+
+    public sealed class UiThemeTypographySpec
+    {
+        [JsonProperty("fontUri")] public string FontUri { get; init; }
+        [JsonProperty("fundsFontSize")] public int FundsFontSize { get; init; } = 15;
+        [JsonProperty("headerFontSize")] public int HeaderFontSize { get; init; } = 13;
+        [JsonProperty("countFontSize")] public int CountFontSize { get; init; } = 18;
+        [JsonProperty("hotkeyFontSize")] public int HotkeyFontSize { get; init; } = 11;
+        [JsonProperty("tooltipFontSize")] public int TooltipFontSize { get; init; } = 12;
+        [JsonProperty("fundsBold")] public bool FundsBold { get; init; } = true;
+        [JsonProperty("headerBold")] public bool HeaderBold { get; init; } = true;
+        [JsonProperty("hotkeyBold")] public bool HotkeyBold { get; init; } = true;
+        [JsonProperty("shadowOffsetPx")] public int ShadowOffsetPx { get; init; } = 1;
     }
 
     public sealed class UiThemeLayoutSpec
@@ -359,8 +381,9 @@ namespace Cnc.Core
 
     public sealed class UiThemeTexturesSpec
     {
-        // Per-module visual canvas plates (rendered in loose bleed canvases; transparent areas pass clicks through)
+        // Per-module visual canvas plates & optional independent shoulder armor (purely visual, clicks pass through)
         [JsonProperty("m1PanelBgUri")] public string M1PanelBgUri { get; init; }
+        [JsonProperty("m1ShoulderWingUri")] public string M1ShoulderWingUri { get; init; }
         [JsonProperty("m2PanelBgUri")] public string M2PanelBgUri { get; init; }
         [JsonProperty("m3PanelBgUri")] public string M3PanelBgUri { get; init; }
         [JsonProperty("m4PanelBgUri")] public string M4PanelBgUri { get; init; }
@@ -373,13 +396,14 @@ namespace Cnc.Core
         [JsonProperty("buttonHoverUri")] public string ButtonHoverUri { get; init; }
         [JsonProperty("buttonActiveUri")] public string ButtonActiveUri { get; init; }
 
-        // Recessed instrument wells, gauges, radar mask, portrait & card sockets
+        // Recessed instrument wells, gauges, radar mask, glossy HP bar, portrait & card sockets
         [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
         [JsonProperty("radarMaskUri")] public string RadarMaskUri { get; init; }
         [JsonProperty("fundsBgUri")] public string FundsBgUri { get; init; }
         [JsonProperty("powerBarFrameUri")] public string PowerBarFrameUri { get; init; }
         [JsonProperty("powerBarFillUri")] public string PowerBarFillUri { get; init; }
         [JsonProperty("titleBarFrameUri")] public string TitleBarFrameUri { get; init; }
+        [JsonProperty("hpBarFillUri")] public string HpBarFillUri { get; init; }
         [JsonProperty("portraitFrameUri")] public string PortraitFrameUri { get; init; }
         [JsonProperty("emptySlotUri")] public string EmptySlotUri { get; init; }
         [JsonProperty("cardFrameUri")] public string CardFrameUri { get; init; }
@@ -401,6 +425,7 @@ namespace Cnc.Core
         [JsonProperty("extends")] public string Extends { get; init; }
         [JsonProperty("displayName")] public string DisplayName { get; init; } = string.Empty;
         [JsonProperty("colors")] public UiThemeColorsSpec Colors { get; init; } = new UiThemeColorsSpec();
+        [JsonProperty("typography")] public UiThemeTypographySpec Typography { get; init; } = new UiThemeTypographySpec();
         [JsonProperty("layout")] public UiThemeLayoutSpec Layout { get; init; } = new UiThemeLayoutSpec();
         [JsonProperty("textures")] public UiThemeTexturesSpec Textures { get; init; } = new UiThemeTexturesSpec();
     }

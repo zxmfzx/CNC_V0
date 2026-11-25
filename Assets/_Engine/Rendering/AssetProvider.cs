@@ -35,6 +35,8 @@ namespace Cnc.Rendering
             new Dictionary<(string, bool), Texture2D>();
         private readonly Dictionary<string, GltfImport> _gltfPrototypeCache =
             new Dictionary<string, GltfImport>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Font> _fontCache =
+            new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
 
         public Texture2D WhiteTex { get; }
         public Texture2D BlackTex { get; }
@@ -57,6 +59,25 @@ namespace Cnc.Rendering
             MidGrayTex = CreateSolidTexture(new Color32(128, 128, 128, 255), linear: true, "Cnc_DefaultMidGray");
             ErrorCheckerTex = CreateErrorCheckerTexture("Cnc_ErrorChecker");
             DefaultCloudTex = CreateSoftCloudTexture("Cnc_DefaultCloud");
+        }
+
+        public Font TryLoadFont(string packUri)
+        {
+            if (string.IsNullOrWhiteSpace(packUri)) return null;
+            string key = PackFileSystem.NormalizeRelativePath(packUri).ToLowerInvariant();
+            if (_fontCache.TryGetValue(key, out var cached)) return cached;
+            if (!_fs.TryResolvePhysicalPath(packUri, out string physicalPath)) return null;
+            try
+            {
+                var font = new Font(physicalPath);
+                _scope.Track(font, UnityObjectReleaser.Release);
+                _fontCache[key] = font;
+                return font;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public Texture2D GetFallbackTexture(TextureFallbackKind kind)
