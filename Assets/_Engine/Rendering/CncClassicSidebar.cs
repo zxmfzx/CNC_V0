@@ -141,8 +141,14 @@ namespace Cnc.Rendering
         private int _powerTightThreshold = 25;
         private int _powerSliderW = 24;
         private int _powerSliderH = 12;
+        private float _powerBarInsetX = 3f;
+        private float _powerBarInsetY = 8f;
         private int _sliceBorderPx = 12;
         private int _m2VerticalCapPx = 28;
+        private int _radarFrameBleedPx = 0;
+        private int _powerFrameBleedPx = 0;
+        private int _instrumentFrameBleedPx = 0;
+        private int _fundsTextLeftPadPx = 0;
         private int _shadowOffsetPx = 1;
         private Font _themeFont;
         private Font _numericFont;
@@ -357,9 +363,15 @@ namespace Cnc.Rendering
             _powerTightThreshold = Mathf.Max(0, pm.TightThreshold);
             _powerSliderW = Mathf.Clamp(pm.SliderWidthPx, 10, 40);
             _powerSliderH = Mathf.Clamp(pm.SliderHeightPx, 4, 24);
+            _powerBarInsetX = Mathf.Clamp(pm.BarInsetX, 1f, 8f);
+            _powerBarInsetY = Mathf.Clamp(pm.BarInsetY, 2f, 20f);
 
             _sliceBorderPx = Mathf.Clamp(l.SliceBorderPx, 2, 48);
             _m2VerticalCapPx = Mathf.Clamp(l.M2VerticalCapPx, 4, 96);
+            _radarFrameBleedPx = Mathf.Clamp(l.RadarFrameBleedPx, 0, 24);
+            _powerFrameBleedPx = Mathf.Clamp(l.PowerFrameBleedPx, 0, 16);
+            _instrumentFrameBleedPx = Mathf.Clamp(l.InstrumentFrameBleedPx, 0, 16);
+            _fundsTextLeftPadPx = Mathf.Clamp(l.FundsTextLeftPadPx, 0, 64);
             _shadowOffsetPx = Mathf.Clamp(t.ShadowOffsetPx, 0, 3);
             _themeFont = _assets?.TryLoadFont(t.FontUri);
             _numericFont = _assets?.TryLoadFont(t.NumericFontUri) ?? _themeFont;
@@ -813,7 +825,8 @@ namespace Cnc.Rendering
 
             // 2. Wide Left Vertical Power Tube (20 x 272, x: +8..+28, y: 40..312, strictly flush with Big Radar!)
             Rect pwr = new Rect(r.x + 8f, r.y + 40f, 20f, 272f);
-            DrawSolid(pwr, _colInstrumentBg);
+            bool hasPwrFrame = TryGetUiTexture(texs?.PowerBarFrameUri) != null;
+            DrawSolid(hasPwrFrame ? new Rect(pwr.x + 1.5f, pwr.y + 2f, pwr.width - 3f, pwr.height - 4f) : pwr, _colInstrumentBg);
             var econ = obs.Economy;
             float maxPwr = Mathf.Max(50f, econ.PowerProduced, econ.PowerConsumed);
             float supFrac = Mathf.Clamp01(econ.PowerProduced / maxPwr);
@@ -822,7 +835,7 @@ namespace Cnc.Rendering
             bool isTight = !econ.IsLowPower && econ.PowerConsumed > 0 && surplus <= _powerTightThreshold;
             Color pwrCol = econ.IsLowPower ? _colPowerDemand : (isTight ? _colPowerWarning : _colPowerSupply);
 
-            Rect innerPwr = new Rect(pwr.x + 3f, pwr.y + 8f, pwr.width - 6f, pwr.height - 16f);
+            Rect innerPwr = new Rect(pwr.x + _powerBarInsetX, pwr.y + _powerBarInsetY, pwr.width - _powerBarInsetX * 2f, pwr.height - _powerBarInsetY * 2f);
             var pwrFillTex = TryGetUiTexture(texs?.PowerBarFillUri);
             if (_powerTickCount > 0)
             {
@@ -874,8 +887,8 @@ namespace Cnc.Rendering
                 }
             }
 
-            // Glass tube bezel frame BEFORE slider so the metal demand collar always slides cleanly ON TOP!
-            DrawOverlayFrame(pwr, texs?.PowerBarFrameUri, _colBorder);
+            // Sunken cavity collar / glass tube bezel frame BEFORE slider so the metal demand collar always slides cleanly ON TOP!
+            DrawOverlayFrame(pwr, texs?.PowerBarFrameUri, _colBorder, _powerFrameBleedPx);
 
             // Top-layer mechanical demand collar slider (clearly visible even at 0 demand!)
             float demY = innerPwr.yMax - innerPwr.height * demFrac;
@@ -900,16 +913,20 @@ namespace Cnc.Rendering
 
             // 3. Big Square Live Radar (272 x 272, x: +36..+308, y: 40..312)
             Rect radarRect = new Rect(r.x + 36f, r.y + 40f, 272f, 272f);
-            if (_radarAlphaMask == null)
+            var radarBgTex = TryGetUiTexture(texs?.RadarBgUri);
+            if (radarBgTex != null)
+                GUI.DrawTexture(radarRect, radarBgTex, ScaleMode.StretchToFill);
+            else if (_radarAlphaMask == null)
                 DrawSolid(radarRect, _colInstrumentBg);
             if (_radarTex != null) GUI.DrawTexture(radarRect, _radarTex, ScaleMode.StretchToFill);
-            DrawOverlayFrame(radarRect, texs?.RadarFrameUri, _colBorder);
+            DrawOverlayFrame(radarRect, texs?.RadarFrameUri, _colBorder, _radarFrameBleedPx);
             HandleRadarInteraction(radarRect);
 
             // 4. Recessed Funds LCD Readout aligned with lower 244px core (x: lowerColumnX+8 .. +252, y: 315..337)
             Rect fundsRect = new Rect(lowerColumnX + 8f, r.y + 315f, 244f, 22f);
             DrawWellBox(fundsRect, texs?.FundsBgUri, _colInstrumentBg, _colBorder);
-            DrawShadowedLabel(fundsRect, econ.Funds.ToString(CultureInfo.InvariantCulture), _fundsStyle);
+            Rect fundsTextRect = new Rect(fundsRect.x + _fundsTextLeftPadPx, fundsRect.y, fundsRect.width - _fundsTextLeftPadPx, fundsRect.height);
+            DrawShadowedLabel(fundsTextRect, econ.Funds.ToString(CultureInfo.InvariantCulture), _fundsStyle);
             RegisterHover(fundsRect, "资金 (Funds)", $"当前可用资金: ${econ.Funds:N0}\n矿车自动采矿返航持续增加。", false);
 
             // 5. Stepped Lower Tab Band (width 260px, aligned directly above M2 3-column grid: 4 x 58x46, gap 4 -> 244px!)
@@ -922,7 +939,7 @@ namespace Cnc.Rendering
                 int itemCount = _prodTabEntities[i]?.Count ?? 0;
 
                 Color bg = active ? _colBtnHighlight : (itemCount > 0 ? _colCardBg : _colCardDisabledBg);
-                DrawButtonBase(tr, active, hovered, bg, active ? _colBtnHighlightBorder : _colBorder);
+                DrawButtonBase(tr, active, hovered, bg, active ? _colBtnHighlightBorder : _colBorder, available: itemCount > 0);
 
                 string key = ProdIconKeys[i];
                 string uri = null;
@@ -1250,10 +1267,11 @@ namespace Cnc.Rendering
 
             // 1. Top Merged Title + Full-Bar HP Gauge (x: 8..252, y: 6..28, 244 x 22)
             Rect titleBar = new Rect(r.x + 8f, r.y + 6f, 244f, 22f);
-            DrawSolid(titleBar, _colInstrumentBg);
+            bool hasTitleFrame = TryGetUiTexture(texs?.TitleBarFrameUri) != null;
+            DrawSolid(hasTitleFrame ? new Rect(titleBar.x + 1.5f, titleBar.y + 1.5f, titleBar.width - 3f, titleBar.height - 3f) : titleBar, _colInstrumentBg);
             float hpRatio = totalMaxHp > 0f ? Mathf.Clamp01(totalHp / totalMaxHp) : 0f;
             Color hpCol = EvaluateHpColor(hpRatio);
-            Rect hpRect = new Rect(titleBar.x + 1f, titleBar.y + 1f, (titleBar.width - 2f) * hpRatio, titleBar.height - 2f);
+            Rect hpRect = new Rect(titleBar.x + 2f, titleBar.y + 2f, (titleBar.width - 4f) * hpRatio, titleBar.height - 4f);
             var hpFillTex = TryGetUiTexture(texs?.HpBarFillUri);
             if (hpFillTex != null)
             {
@@ -1266,7 +1284,7 @@ namespace Cnc.Rendering
             {
                 DrawSolid(hpRect, new Color(hpCol.r * 0.65f, hpCol.g * 0.65f, hpCol.b * 0.65f, 0.92f));
             }
-            DrawOverlayFrame(titleBar, texs?.TitleBarFrameUri, _colBorder);
+            DrawOverlayFrame(titleBar, texs?.TitleBarFrameUri, _colBorder, _instrumentFrameBleedPx);
             string titleText = isMixed ? $"混合编队 ({_selectedEntitiesScratch.Count})" : primary.Spec.DisplayName;
             DrawShadowedLabel(titleBar, titleText, _headerStyle);
 
@@ -1328,7 +1346,7 @@ namespace Cnc.Rendering
                 if (emblem != null)
                     GUI.DrawTexture(new Rect(portraitBox.x + 8f, portraitBox.y + 8f, portraitBox.width - 16f, portraitBox.height - 16f), emblem, ScaleMode.ScaleToFit);
             }
-            DrawOverlayFrame(portraitBox, texs?.PortraitFrameUri, _colBorder);
+            DrawOverlayFrame(portraitBox, texs?.PortraitFrameUri, _colBorder, _instrumentFrameBleedPx);
 
             // 5. Bottom 3 Compact Extension Slots (78 x 50 each, aligned 1:1 with M2 3 columns!)
             for (int i = 0; i < 3; i++)
@@ -1667,12 +1685,13 @@ namespace Cnc.Rendering
             GUI.Label(rect, text, style);
         }
 
-        private void DrawButtonBase(Rect rect, bool active, bool hovered, Color fallbackBg, Color fallbackBorder)
+        private void DrawButtonBase(Rect rect, bool active, bool hovered, Color fallbackBg, Color fallbackBorder, bool available = false)
         {
             var texs = _activeTheme.Textures;
             Texture2D tex = null;
             if (active) tex = TryGetUiTexture(texs?.ButtonActiveUri);
             if (tex == null && hovered) tex = TryGetUiTexture(texs?.ButtonHoverUri);
+            if (tex == null && available) tex = TryGetUiTexture(texs?.ButtonAvailableUri);
             if (tex == null) tex = TryGetUiTexture(texs?.ButtonNormalUri);
 
             if (tex != null)
@@ -1696,12 +1715,15 @@ namespace Cnc.Rendering
             DrawBorder(rect, fallbackBorder);
         }
 
-        private void DrawOverlayFrame(Rect rect, string frameUri, Color fallbackBorder)
+        private void DrawOverlayFrame(Rect rect, string frameUri, Color fallbackBorder, int bleedPx = 0)
         {
             var tex = TryGetUiTexture(frameUri);
             if (tex != null)
             {
-                GUI.DrawTexture(rect, tex, ScaleMode.StretchToFill);
+                Rect drawRect = bleedPx > 0
+                    ? new Rect(rect.x - bleedPx, rect.y - bleedPx, rect.width + bleedPx * 2f, rect.height + bleedPx * 2f)
+                    : rect;
+                GUI.DrawTexture(drawRect, tex, ScaleMode.StretchToFill);
                 return;
             }
             DrawBorder(rect, fallbackBorder);

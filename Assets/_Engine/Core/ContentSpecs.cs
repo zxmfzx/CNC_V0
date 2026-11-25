@@ -403,12 +403,18 @@ namespace Cnc.Core
         [JsonProperty("tightThreshold")] public int TightThreshold { get; init; } = 25;
         [JsonProperty("sliderWidthPx")] public int SliderWidthPx { get; init; } = 24;
         [JsonProperty("sliderHeightPx")] public int SliderHeightPx { get; init; } = 12;
+        [JsonProperty("barInsetX")] public float BarInsetX { get; init; } = 3f;
+        [JsonProperty("barInsetY")] public float BarInsetY { get; init; } = 8f;
     }
 
     public sealed class UiThemeLayoutSpec
     {
         [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 12;
         [JsonProperty("m2VerticalCapPx")] public int M2VerticalCapPx { get; init; } = 28;
+        [JsonProperty("radarFrameBleedPx")] public int RadarFrameBleedPx { get; init; } = 0;
+        [JsonProperty("powerFrameBleedPx")] public int PowerFrameBleedPx { get; init; } = 0;
+        [JsonProperty("instrumentFrameBleedPx")] public int InstrumentFrameBleedPx { get; init; } = 0;
+        [JsonProperty("fundsTextLeftPadPx")] public int FundsTextLeftPadPx { get; init; } = 0;
     }
 
     public sealed class UiThemeTexturesSpec
@@ -423,12 +429,14 @@ namespace Cnc.Core
         [JsonProperty("tooltipFrameUri")] public string TooltipFrameUri { get; init; }
         [JsonProperty("modalFrameUri")] public string ModalFrameUri { get; init; }
 
-        // Reusable 3-state metallic button bases (tools, tabs, skills, commands, stances, modal buttons)
+        // Reusable 4-state metallic button bases (normal/locked, available/unlocked, hover, active)
         [JsonProperty("buttonNormalUri")] public string ButtonNormalUri { get; init; }
+        [JsonProperty("buttonAvailableUri")] public string ButtonAvailableUri { get; init; }
         [JsonProperty("buttonHoverUri")] public string ButtonHoverUri { get; init; }
         [JsonProperty("buttonActiveUri")] public string ButtonActiveUri { get; init; }
 
-        // Recessed instrument wells, gauges, power slider, radar mask, glossy HP bar, portrait & card sockets
+        // Recessed instrument wells, gauges, power slider, radar backdrop/mask, glossy HP bar, portrait & card sockets
+        [JsonProperty("radarBgUri")] public string RadarBgUri { get; init; }
         [JsonProperty("radarFrameUri")] public string RadarFrameUri { get; init; }
         [JsonProperty("radarMaskUri")] public string RadarMaskUri { get; init; }
         [JsonProperty("fundsBgUri")] public string FundsBgUri { get; init; }
