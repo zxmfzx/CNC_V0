@@ -32,8 +32,12 @@ namespace Cnc.Editor
             }
 
             string targetRoot = Path.Combine(outputDir, "ContentPacks");
+            if (Directory.Exists(targetRoot))
+            {
+                Directory.Delete(targetRoot, recursive: true);
+            }
             CopyDirectorySkippingMeta(sourceRoot, targetRoot);
-            Debug.Log($"[CNC-BUILD] Synchronized external ContentPacks -> '{targetRoot}'.");
+            Debug.Log($"[CNC-BUILD] Synchronized clean external ContentPacks -> '{targetRoot}'.");
         }
 
         private static void CopyDirectorySkippingMeta(string sourceDir, string targetDir)

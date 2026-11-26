@@ -74,7 +74,11 @@ namespace Cnc.Rendering
                         variants.Add(parts);
                     }
                 }
-                if (variants.Count == 0) continue;
+                if (variants.Count == 0)
+                {
+                    Debug.LogWarning($"[CNC-SCATTER] Pool '{pool.Id}' resolved 0 instanced variants (models={pool.ModelIds.Count}).");
+                    continue;
+                }
 
                 // Per-variant lists of world TRS transforms
                 var variantTransforms = new List<Matrix4x4>[variants.Count];
@@ -88,20 +92,22 @@ namespace Cnc.Rendering
                 float maxS = pool.ScaleRange != null && pool.ScaleRange.Length >= 2 ? pool.ScaleRange[1] : 1.35f;
 
                 bool isForestBiased = hasGroves && IsVegetationPool(pool);
+                bool isGroundDetail = IsGroundDetailPool(pool);
                 int placed = 0;
 
                 if (isForestBiased)
                 {
                     // Cluster trees/bushes/ferns organically inside parametric ForestGroves!
-                    int perGrove = Math.Max(4, targetCount / Math.Max(1, groves.Count));
-                    for (int g = 0; g < groves.Count && placed < targetCount; g++)
+                    int groveBudget = isGroundDetail ? Mathf.RoundToInt(targetCount * 0.70f) : targetCount;
+                    int perGrove = Math.Max(4, groveBudget / Math.Max(1, groves.Count));
+                    for (int g = 0; g < groves.Count && placed < groveBudget; g++)
                     {
                         var grove = groves[g];
                         if (grove?.CenterXZ == null || grove.CenterXZ.Length < 2) continue;
                         int groveQuota = Math.Max(2, Mathf.RoundToInt(perGrove * Mathf.Clamp(grove.Density, 0.35f, 1.4f)));
                         float spread = Mathf.Max(8f, grove.RadiusMeters);
 
-                        for (int attempt = 0; attempt < groveQuota * 2 && placed < targetCount; attempt++)
+                        for (int attempt = 0; attempt < groveQuota * 4 && placed < groveBudget; attempt++)
                         {
                             double ang = rng.NextDouble() * Math.PI * 2.0;
                             float rad = (float)Math.Sqrt(rng.NextDouble()) * spread;
@@ -121,14 +127,50 @@ namespace Cnc.Rendering
                             placed++;
                         }
                     }
+
+                    // Fill remaining ground-detail budget with organic meadow tufts outside dense groves
+                    if (isGroundDetail && placed < targetCount)
+                    {
+                        int remain = targetCount - placed;
+                        for (int i = 0; i < remain * 3 && placed < targetCount; i++)
+                        {
+                            float wx = Mathf.Lerp(playable.MinX + 4f, playable.MaxX - 4f, (float)rng.NextDouble());
+                            float wz = Mathf.Lerp(playable.MinZ + 4f, playable.MaxZ - 4f, (float)rng.NextDouble());
+                            if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
+
+                            int vIdx = rng.Next(0, variants.Count);
+                            float scale = Mathf.Lerp(minS, maxS, (float)rng.NextDouble());
+                            float yaw = (float)rng.NextDouble() * 360f;
+                            Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, normal);
+                            Quaternion rot = Quaternion.Slerp(Quaternion.identity, slopeRot, Mathf.Clamp01(pool.AlignToSlope)) *
+                                             Quaternion.Euler(0f, yaw, 0f);
+
+                            variantTransforms[vIdx].Add(Matrix4x4.TRS(new Vector3(wx, h, wz), rot, Vector3.one * scale));
+                            placed++;
+                        }
+                    }
                 }
                 else
                 {
-                    for (int i = 0; i < targetCount * 3 && placed < targetCount; i++)
+                    bool isRockPool = IsRockPool(pool);
+                    for (int i = 0; i < targetCount * 6 && placed < targetCount; i++)
                     {
                         float wx = Mathf.Lerp(playable.MinX + 4f, playable.MaxX - 4f, (float)rng.NextDouble());
                         float wz = Mathf.Lerp(playable.MinZ + 4f, playable.MaxZ - 4f, (float)rng.NextDouble());
                         if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
+
+                        // Keep open flat buildable meadows & beaches 100% clean: cluster rocks strictly on slopes (>=9 deg) or forest edges
+                        if (isRockPool)
+                        {
+                            float slopeDeg = map.Terrain.SampleSlopeDeg(wx, wz);
+                            float u = Mathf.Clamp01((wx - playable.MinX) / Mathf.Max(1f, playable.Width));
+                            float v = Mathf.Clamp01((wz - playable.MinZ) / Mathf.Max(1f, playable.Height));
+                            float forestNear = map.SynthesizedSplat != null ? map.SynthesizedSplat.SampleForestDensity(u, v) : 0f;
+                            if (slopeDeg < 9.0f && forestNear < 0.18f)
+                            {
+                                continue;
+                            }
+                        }
 
                         int vIdx = rng.Next(0, variants.Count);
                         float scale = Mathf.Lerp(minS, maxS, (float)rng.NextDouble());
@@ -283,6 +325,21 @@ namespace Cnc.Rendering
             var n = map.Terrain.SampleNormal(wx, wz);
             normal = new Vector3(n.X, n.Y, n.Z).normalized;
             return true;
+        }
+
+        private static bool IsRockPool(BiomeScatterPoolSpec pool)
+        {
+            string id = pool?.Id ?? string.Empty;
+            return id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("boulder", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsGroundDetailPool(BiomeScatterPoolSpec pool)
+        {
+            string id = pool?.Id ?? string.Empty;
+            return id.IndexOf("detail", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("fern", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("grass", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static bool IsVegetationPool(BiomeScatterPoolSpec pool)

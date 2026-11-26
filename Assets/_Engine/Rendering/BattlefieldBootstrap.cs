@@ -121,7 +121,14 @@ namespace Cnc.Rendering
 
         private async void Start()
         {
-            await BootMatchAsync(defaultMapId);
+            try
+            {
+                await BootMatchAsync(defaultMapId);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
         }
 
         public async Task BootMatchAsync(string mapId)
@@ -333,6 +340,7 @@ namespace Cnc.Rendering
             _world.ReloadDatabase(_db);
             _materials.UpdateDatabase(_db);
             _fxAudio.UpdateDatabase(_db);
+            _cameraController?.UpdateRules(_db.GlobalRules.CameraControls);
             _humanInput?.RefreshKeybindings();
             _hud?.RebuildCatalog();
 

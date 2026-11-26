@@ -148,9 +148,10 @@ namespace Cnc.UI
 
             Color32 unexpCol = CncShaderIds.ParseHex(cols.RadarUnexploredHex, new Color(0.05f, 0.06f, 0.08f));
             float exploredDim = Mathf.Clamp(cols.RadarExploredDimMul, 0.25f, 0.85f);
-            Color32 oreCol = CncShaderIds.ParseHex(cols.RadarOreHex, new Color(0.43f, 0.96f, 0.51f));
+            Color32 oreCol = CncShaderIds.ParseHex(cols.RadarOreHex, new Color(1.0f, 0.83f, 0.28f));
             Color32 enemyCol = CncShaderIds.ParseHex(cols.RadarEnemyHex, new Color(0.96f, 0.24f, 0.22f));
-            Color32 ownCol = new Color32(72, 232, 118, 255);
+            Color32 ownCol = new Color32(56, 244, 122, 255);
+            Color32 blipRim = new Color32(10, 14, 18, 255);
             Color32 frustumCol = CncShaderIds.ParseHex(cols.RadarFrustumHex, new Color(0.98f, 0.78f, 0.28f));
 
             var fog = _seat.FogState;
@@ -197,14 +198,14 @@ namespace Cnc.UI
             float invW = 1f / Mathf.Max(1f, bounds.WidthMeters);
             float invH = 1f / Mathf.Max(1f, bounds.HeightMeters);
 
-            // 2. Resource nodes
+            // 2. Resource nodes (bright gold diamond with dark contrast rim — distinct from friendly green units)
             var nodes = _world.ResourceNodes;
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (nodes[i].RemainingValue <= 0f) continue;
                 int px = Mathf.Clamp((int)(((nodes[i].Position.X + halfW) * invW) * (TexRes - 1)), 0, TexRes - 1);
                 int py = Mathf.Clamp((int)(((nodes[i].Position.Z + halfH) * invH) * (TexRes - 1)), 0, TexRes - 1);
-                StampDot(px, py, 2, oreCol);
+                StampDiamondWithOutline(px, py, 3, oreCol, blipRim);
             }
 
             // 3. Entities (strictly Fog-filtered when enforceFog is true; full live entities in Clear LookDev mode)
@@ -221,7 +222,7 @@ namespace Cnc.UI
                         Color32 col = e.OwnerSeatId == _seat.SeatId
                             ? ownCol
                             : (e.IsStaleGhost ? new Color32(180, 120, 75, 255) : enemyCol);
-                        StampDot(px, py, e.IsStructure ? 2 : 1, col);
+                        StampDotWithOutline(px, py, e.IsStructure ? 3 : 2, col, blipRim);
                     }
                 }
             }
@@ -235,40 +236,76 @@ namespace Cnc.UI
                     int px = Mathf.Clamp((int)(((e.Position.X + halfW) * invW) * (TexRes - 1)), 0, TexRes - 1);
                     int py = Mathf.Clamp((int)(((e.Position.Z + halfH) * invH) * (TexRes - 1)), 0, TexRes - 1);
                     Color32 col = e.OwnerSeatId == _seat.SeatId ? ownCol : enemyCol;
-                    StampDot(px, py, e.IsStructure ? 2 : 1, col);
+                    StampDotWithOutline(px, py, e.IsStructure ? 3 : 2, col, blipRim);
                 }
             }
 
-            // 4. Camera viewport trapezoid frustum outline
+            // 4. Camera viewport trapezoid frustum outline (Liang-Barsky clipped so out-of-bounds edges stay straight!)
             var cam = _camController?.Camera;
             if (cam != null)
             {
-                var c0 = ProjectViewportCornerToRadar(cam, 0f, 0f, halfW, halfH, invW, invH);
-                var c1 = ProjectViewportCornerToRadar(cam, 1f, 0f, halfW, halfH, invW, invH);
-                var c2 = ProjectViewportCornerToRadar(cam, 1f, 1f, halfW, halfH, invW, invH);
-                var c3 = ProjectViewportCornerToRadar(cam, 0f, 1f, halfW, halfH, invW, invH);
-                DrawLine(c0.x, c0.y, c1.x, c1.y, frustumCol);
-                DrawLine(c1.x, c1.y, c2.x, c2.y, frustumCol);
-                DrawLine(c2.x, c2.y, c3.x, c3.y, frustumCol);
-                DrawLine(c3.x, c3.y, c0.x, c0.y, frustumCol);
+                var c0 = ProjectViewportCornerToRadarUnclamped(cam, 0f, 0f, halfW, halfH, invW, invH);
+                var c1 = ProjectViewportCornerToRadarUnclamped(cam, 1f, 0f, halfW, halfH, invW, invH);
+                var c2 = ProjectViewportCornerToRadarUnclamped(cam, 1f, 1f, halfW, halfH, invW, invH);
+                var c3 = ProjectViewportCornerToRadarUnclamped(cam, 0f, 1f, halfW, halfH, invW, invH);
+                DrawClippedLine(c0, c1, frustumCol);
+                DrawClippedLine(c1, c2, frustumCol);
+                DrawClippedLine(c2, c3, frustumCol);
+                DrawClippedLine(c3, c0, frustumCol);
             }
 
             _radarTex.SetPixels32(_framePixels);
             _radarTex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
         }
 
-        private Vector2Int ProjectViewportCornerToRadar(Camera cam, float vx, float vy, float halfW, float halfH, float invW, float invH)
+        private Vector2 ProjectViewportCornerToRadarUnclamped(Camera cam, float vx, float vy, float halfW, float halfH, float invW, float invH)
         {
             Ray ray = cam.ViewportPointToRay(new Vector3(vx, vy, 0f));
             float planeY = _world?.Map?.Spec?.Bounds?.WaterLevelMeters ?? 5f;
             float t = Mathf.Abs(ray.direction.y) > 1e-4f ? (planeY - ray.origin.y) / ray.direction.y : 200f;
-            Vector3 wp = ray.origin + ray.direction * Mathf.Clamp(t, 10f, 1200f);
-            int px = Mathf.Clamp((int)(((wp.x + halfW) * invW) * (TexRes - 1)), 0, TexRes - 1);
-            int py = Mathf.Clamp((int)(((wp.z + halfH) * invH) * (TexRes - 1)), 0, TexRes - 1);
-            return new Vector2Int(px, py);
+            Vector3 wp = ray.origin + ray.direction * Mathf.Clamp(t, 10f, 1600f);
+            float px = ((wp.x + halfW) * invW) * (TexRes - 1);
+            float py = ((wp.z + halfH) * invH) * (TexRes - 1);
+            return new Vector2(px, py);
         }
 
-        private void StampDot(int cx, int cy, int r, Color32 col)
+        private void DrawClippedLine(Vector2 a, Vector2 b, Color32 col)
+        {
+            float x0 = a.x, y0 = a.y, x1 = b.x, y1 = b.y;
+            float dx = x1 - x0, dy = y1 - y0;
+            float t0 = 0f, t1 = 1f;
+            float maxB = TexRes - 1;
+
+            if (!ClipEdge(-dx, x0, ref t0, ref t1)) return;
+            if (!ClipEdge(dx, maxB - x0, ref t0, ref t1)) return;
+            if (!ClipEdge(-dy, y0, ref t0, ref t1)) return;
+            if (!ClipEdge(dy, maxB - y0, ref t0, ref t1)) return;
+
+            int cx0 = Mathf.Clamp(Mathf.RoundToInt(x0 + t0 * dx), 0, TexRes - 1);
+            int cy0 = Mathf.Clamp(Mathf.RoundToInt(y0 + t0 * dy), 0, TexRes - 1);
+            int cx1 = Mathf.Clamp(Mathf.RoundToInt(x0 + t1 * dx), 0, TexRes - 1);
+            int cy1 = Mathf.Clamp(Mathf.RoundToInt(y0 + t1 * dy), 0, TexRes - 1);
+            DrawLine(cx0, cy0, cx1, cy1, col);
+        }
+
+        private static bool ClipEdge(float p, float q, ref float t0, ref float t1)
+        {
+            if (Mathf.Abs(p) < 1e-6f) return q >= 0f;
+            float r = q / p;
+            if (p < 0f)
+            {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            }
+            else
+            {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+            return true;
+        }
+
+        private void StampDotWithOutline(int cx, int cy, int r, Color32 fill, Color32 outline)
         {
             for (int dy = -r; dy <= r; dy++)
             {
@@ -278,7 +315,25 @@ namespace Cnc.UI
                 {
                     int x = cx + dx;
                     if (x < 0 || x >= TexRes) continue;
-                    _framePixels[y * TexRes + x] = col;
+                    bool isBorder = Math.Abs(dx) == r || Math.Abs(dy) == r;
+                    _framePixels[y * TexRes + x] = isBorder ? outline : fill;
+                }
+            }
+        }
+
+        private void StampDiamondWithOutline(int cx, int cy, int r, Color32 fill, Color32 outline)
+        {
+            for (int dy = -r; dy <= r; dy++)
+            {
+                int y = cy + dy;
+                if (y < 0 || y >= TexRes) continue;
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int dist = Math.Abs(dx) + Math.Abs(dy);
+                    if (dist > r) continue;
+                    int x = cx + dx;
+                    if (x < 0 || x >= TexRes) continue;
+                    _framePixels[y * TexRes + x] = (dist == r) ? outline : fill;
                 }
             }
         }

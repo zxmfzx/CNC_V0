@@ -48,6 +48,9 @@
     "retreatHpRatio": {
       "type": "number"
     },
+    "alwaysShowPrimaryBadge": {
+      "type": "boolean"
+    },
     "defaultDeathFxId": {
       "type": "string"
     },
@@ -88,6 +91,9 @@
           "type": "number"
         },
         "maxHeightMeters": {
+          "type": "number"
+        },
+        "defaultHeightMeters": {
           "type": "number"
         },
         "minPitchDeg": {

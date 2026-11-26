@@ -698,6 +698,7 @@ namespace Cnc.Simulation
 
             var primary = GetPrimaryBuilding(entity.OwnerSeatId, cat);
             if (primary == null || primary.EntityId != entity.EntityId) return false;
+            if (Database?.GlobalRules == null || Database.GlobalRules.AlwaysShowPrimaryBadge) return true;
             if (seat.IsExplicitPrimary(cat)) return true;
 
             int sameCatCount = 0;

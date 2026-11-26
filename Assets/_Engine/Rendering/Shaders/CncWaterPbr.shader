@@ -112,60 +112,67 @@ Shader "CNC/WaterPbr"
                 float t = _Time.y * _WaveParams.z;
                 float sc = _WaveParams.y * 2.4;
 
-                // 3-octave dark Baltic/North-Sea wind chop ripples for gritty, realistic naval water texture.
+                // 3-octave dark Baltic/North-Sea wind chop + macro ocean swell currents for rich naval water readability.
                 float2 wp = input.positionWS.xz;
+                float nMacro = CncWaterNoise(wp * 0.028 + float2(t * 0.05, -t * 0.035));
+                float nSwell = CncWaterNoise(wp * 0.115 + float2(-t * 0.14, t * 0.10));
                 float n1 = CncWaterNoise(wp * (sc * 0.90) + float2(t * 0.42, -t * 0.34));
                 float n2 = CncWaterNoise(wp * (sc * 2.65) + float2(-t * 0.78, t * 0.62));
                 float n3 = CncWaterNoise(wp * (sc * 6.80) + float2(t * 1.15, t * 0.85));
-                float nx = cos(wp.x * sc + t) * 0.055 + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.12;
-                float nz = sin(wp.y * sc - t * 0.9) * 0.055 + (n2 - 0.5) * 0.16 - (n1 - 0.5) * 0.12 + (n3 - 0.5) * 0.11;
+                float nx = cos(wp.x * sc + t) * 0.06 + (nSwell - 0.5) * 0.14 + (n1 - 0.5) * 0.17 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.11;
+                float nz = sin(wp.y * sc - t * 0.9) * 0.06 + (nMacro - 0.5) * 0.12 + (n2 - 0.5) * 0.17 - (n1 - 0.5) * 0.12 + (n3 - 0.5) * 0.10;
                 half3 normalWS = normalize(half3(-nx, 1.0h, -nz));
 
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                half fresnel = pow(1.0h - saturate(dot(normalWS, viewDirWS)), 5.0h);
+                half fresnel = pow(1.0h - saturate(dot(normalWS, viewDirWS)), 4.2h);
 
                 float absorption = 1.0 - exp(-waterDepth / max(0.2, _WaveParams.w));
                 half3 waterTint = lerp(_ShallowColor.rgb, _DeepColor.rgb, (half)absorption);
-                // Crisp subtle wind-ripple shading across deep water so dark sea reads textured & alive
-                waterTint *= lerp(0.76h, 1.24h, (half)(n2 * 0.55 + n3 * 0.45));
+                // Macro deep-sea current bands + wind-ripple contrast so wide ocean views never look flat
+                half swellShade = lerp(0.80h, 1.22h, (half)(nMacro * 0.52 + nSwell * 0.48));
+                waterTint *= swellShade * lerp(0.84h, 1.18h, (half)(n2 * 0.55 + n3 * 0.45));
 
                 float2 refractUV = saturate(screenUV + normalWS.xz * _OpticalParams.x * saturate(waterDepth * 0.5));
                 half3 underWater = (half3)SampleSceneColor(refractUV);
 
                 half causticWave = saturate(sin(wp.x * 1.4 + t * 1.3) * sin(wp.y * 1.4 - t * 1.1) * 0.5h + 0.5h);
                 half causticMask = (1.0h - (half)absorption) * (half)_OpticalParams.y;
-                underWater += _ShallowColor.rgb * causticWave * causticMask * 0.22h;
+                underWater += _ShallowColor.rgb * causticWave * causticMask * 0.24h;
 
-                half3 baseCol = lerp(underWater, waterTint, saturate((half)absorption * 0.94h + 0.08h));
+                half3 baseCol = lerp(underWater, waterTint, saturate((half)absorption * 0.92h + 0.10h));
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
                 half3 halfVec = normalize(mainLight.direction + viewDirWS);
-                half specBroad = pow(saturate(dot(normalWS, halfVec)), 88.0h) * (half)_OpticalParams.w * 0.36h;
-                half specGlint = pow(saturate(dot(normalWS, halfVec)), 320.0h) * (half)_OpticalParams.w * 1.35h;
-                half3 skyRefl = SampleSH(reflect(-viewDirWS, normalWS)) * 0.45h;
+                half specBroad = pow(saturate(dot(normalWS, halfVec)), 52.0h) * (half)_OpticalParams.w * 0.50h;
+                half specGlint = pow(saturate(dot(normalWS, halfVec)), 260.0h) * (half)_OpticalParams.w * 1.65h;
+                half3 skyRefl = SampleSH(reflect(-viewDirWS, normalWS)) * 0.56h;
 
-                half3 col = lerp(baseCol, skyRefl, fresnel * 0.28h)
+                half3 col = lerp(baseCol, skyRefl, fresnel * 0.36h)
                           + mainLight.color * (specBroad + specGlint) * mainLight.shadowAttenuation;
 
-                // Dramatic multi-band lacy breaking surf foam (modern coastal assault look).
+                // Crisp coastal contact line + lacy surf waves that stay transparent & calm over shallow river fords.
                 float shoreNoise = CncWaterNoise(wp * 0.48 + float2(t * 0.16, -t * 0.14)) * 0.55
                                  + CncWaterNoise(wp * 1.55 + float2(-t * 0.32, t * 0.26)) * 0.30
                                  + CncWaterNoise(wp * 4.20 + float2(t * 0.45, -t * 0.40)) * 0.15;
-                float edgeDepth = waterDepth + (shoreNoise - 0.5) * 0.72;
+                float edgeDepth = waterDepth + (shoreNoise - 0.5) * 0.36;
 
-                half shoreEdge = (half)saturate(1.0 - smoothstep(0.0, 0.72, edgeDepth));
-                half wavePhaseA = (half)(sin(edgeDepth * 4.4 - t * 1.9 + shoreNoise * 3.4) * 0.5 + 0.5);
-                half wavePhaseB = (half)(sin(edgeDepth * 7.8 - t * 2.7 - shoreNoise * 2.8) * 0.5 + 0.5);
-                half surfEnvelope = (half)saturate(1.0 - smoothstep(0.12, 3.10, waterDepth));
-                half surfCrests = (pow(wavePhaseA, 2.6h) * 0.78h + pow(wavePhaseB, 3.6h) * 0.54h) * surfEnvelope;
-                half lacyMask = (half)smoothstep(0.24, 0.76, shoreNoise);
+                half lacyMask = (half)smoothstep(0.28, 0.78, shoreNoise);
+                // Narrow shoreline contact rim (0..0.24m) broken by organic noise so 0.28m river fords never turn into solid white walls
+                half shoreEdge = (half)saturate(1.0 - smoothstep(0.0, 0.24, edgeDepth)) * lerp(0.32h, 0.92h, lacyMask);
+                // Delicate ripple foam across shallow fords (0.20..0.55m) vs full breaking ocean surf (0.55..2.8m)
+                half wavePhaseA = (half)(sin(waterDepth * 4.8 - t * 1.9 + shoreNoise * 3.6) * 0.5 + 0.5);
+                half wavePhaseB = (half)(sin(waterDepth * 8.4 - t * 2.7 - shoreNoise * 2.8) * 0.5 + 0.5);
+                half oceanSurfDepthMask = (half)(smoothstep(0.36, 0.92, waterDepth) * (1.0 - smoothstep(0.55, 2.85, waterDepth)));
+                half surfCrests = (pow(wavePhaseA, 3.0h) * 0.76h + pow(wavePhaseB, 3.8h) * 0.50h) * oceanSurfDepthMask;
+                half fordRipple = (half)(smoothstep(0.16, 0.34, waterDepth) * (1.0 - smoothstep(0.32, 0.62, waterDepth)))
+                                * pow(wavePhaseB, 4.2h) * lacyMask * 0.34h;
 
-                half foam = saturate((shoreEdge * 0.96h + surfCrests * lacyMask) * (half)_OpticalParams.z);
+                half foam = saturate((shoreEdge * 0.86h + surfCrests * lacyMask + fordRipple) * (half)_OpticalParams.z);
                 col = lerp(col, _FoamColor.rgb * (0.86h + 0.14h * mainLight.shadowAttenuation), foam);
 
                 col *= CncSampleCloudShadow(input.positionWS);
                 col = CncApplyHeightDistanceFog(col, input.positionWS);
-                half alpha = saturate((half)(waterDepth / 0.22) + shoreEdge * 0.85h + 0.22h);
+                half alpha = saturate((half)(waterDepth / 0.26) + shoreEdge * 0.75h + 0.24h);
                 return half4(col, alpha);
             }
             ENDHLSL

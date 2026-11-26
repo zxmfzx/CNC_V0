@@ -51,7 +51,7 @@
       "causewayHeightMeters": 8.9,
       "fordCenterXZ": [40.0, 68.0],
       "fordRadiusMeters": 22.0,
-      "fordBedMeters": 4.22
+      "fordBedMeters": 3.95
     },
     "plateaus": [
       {
@@ -112,51 +112,60 @@
       { "centerXZ": [68.0, 24.0], "radiusMeters": 24.0, "density": 0.75 },
       { "centerXZ": [142.0, 18.0], "radiusMeters": 26.0, "density": 0.8 },
       { "centerXZ": [-84.0, -42.0], "radiusMeters": 24.0, "density": 0.75 },
-      { "centerXZ": [82.0, -106.0], "radiusMeters": 24.0, "density": 0.75 }
+      { "centerXZ": [82.0, -106.0], "radiusMeters": 24.0, "density": 0.75 },
+      { "centerXZ": [-218.0, 198.0], "radiusMeters": 42.0, "density": 1.0 },
+      { "centerXZ": [-136.0, 224.0], "radiusMeters": 42.0, "density": 1.0 },
+      { "centerXZ": [-64.0, 228.0], "radiusMeters": 40.0, "density": 0.95 },
+      { "centerXZ": [44.0, 226.0], "radiusMeters": 40.0, "density": 0.95 },
+      { "centerXZ": [110.0, 218.0], "radiusMeters": 40.0, "density": 0.95 },
+      { "centerXZ": [-180.0, 92.0], "radiusMeters": 34.0, "density": 0.9 },
+      { "centerXZ": [-216.0, 102.0], "radiusMeters": 36.0, "density": 0.95 },
+      { "centerXZ": [-174.0, 152.0], "radiusMeters": 36.0, "density": 0.95 },
+      { "centerXZ": [-118.0, 168.0], "radiusMeters": 34.0, "density": 0.9 }
     ],
     "convoyRoadSplines": [
       [
-        [-118.0, 44.0], [-94.0, 18.0], [-66.0, -10.0], [-28.0, -15.0],
-        [2.0, -14.0], [22.0, -10.0], [60.0, -22.0], [92.0, -38.0], [114.0, -50.0]
+        [-118.0, 44.0], [-96.0, 20.0], [-68.0, -8.0], [-28.0, -15.0],
+        [2.0, -14.0], [22.0, -10.0], [54.0, -18.0], [86.0, -34.0], [114.0, -50.0]
       ],
       [
-        [-118.0, 44.0], [-84.0, 76.0], [-30.0, 88.0], [14.0, 80.0],
-        [40.0, 68.0], [76.0, 54.0], [102.0, 8.0], [114.0, -50.0]
+        [-118.0, 44.0], [-84.0, 74.0], [-30.0, 86.0], [14.0, 78.0],
+        [40.0, 68.0], [74.0, 52.0], [98.0, 18.0], [110.0, -16.0], [114.0, -50.0]
       ],
       [
-        [22.0, -10.0], [20.0, -40.0], [14.0, -72.0], [8.0, -104.0]
+        [22.0, -10.0], [22.0, -38.0], [18.0, -68.0], [12.0, -96.0]
       ]
     ]
   },
   "roads": [],
   "placedProps": [
-    { "modelId": "model_prop_tech_derrick", "position": [13.5, 0.0, -1.5], "yawDeg": 205.0, "scale": 1.18 },
-    { "modelId": "model_prop_tech_derrick", "position": [32.5, 0.0, -3.5], "yawDeg": 25.0, "scale": 1.18 },
-    { "modelId": "model_prop_concrete_wall", "position": [6.0, 0.0, 5.0], "yawDeg": 15.0, "scale": 1.05 },
-    { "modelId": "model_prop_concrete_wall", "position": [39.0, 0.0, 3.0], "yawDeg": -15.0, "scale": 1.05 },
-    { "modelId": "model_prop_street_lamp", "position": [9.0, 0.0, 2.0], "yawDeg": 15.0, "scale": 1.2 },
-    { "modelId": "model_prop_street_lamp", "position": [36.0, 0.0, 1.0], "yawDeg": -15.0, "scale": 1.2 },
-    { "modelId": "model_prop_concrete_wall", "position": [-42.0, 0.0, -8.5], "yawDeg": 2.0, "scale": 1.08 },
-    { "modelId": "model_prop_concrete_wall", "position": [-28.0, 0.0, -8.5], "yawDeg": 2.0, "scale": 1.08 },
-    { "modelId": "model_prop_concrete_wall", "position": [-14.0, 0.0, -8.5], "yawDeg": 2.0, "scale": 1.08 },
-    { "modelId": "model_prop_concrete_wall", "position": [-42.0, 0.0, -22.0], "yawDeg": 2.0, "scale": 1.08 },
-    { "modelId": "model_prop_concrete_wall", "position": [-28.0, 0.0, -22.0], "yawDeg": 2.0, "scale": 1.08 },
-    { "modelId": "model_prop_concrete_wall", "position": [-14.0, 0.0, -22.0], "yawDeg": 2.0, "scale": 1.08 },
-    { "modelId": "model_prop_pillbox", "position": [-62.0, 0.0, -26.0], "yawDeg": 165.0, "scale": 1.1 },
-    { "modelId": "model_prop_pillbox", "position": [-2.0, 0.0, -26.0], "yawDeg": 200.0, "scale": 1.1 },
-    { "modelId": "model_prop_pillbox", "position": [20.0, 0.0, -48.0], "yawDeg": 222.0, "scale": 1.1 },
-    { "modelId": "model_prop_pillbox", "position": [16.0, 0.0, 58.0], "yawDeg": 108.0, "scale": 1.1 },
-    { "modelId": "model_prop_pillbox", "position": [66.0, 0.0, 56.0], "yawDeg": 288.0, "scale": 1.1 },
-    { "modelId": "model_prop_ore_drill", "position": [-152.0, 0.0, 70.0], "yawDeg": 0.0, "scale": 1.12 },
-    { "modelId": "model_prop_gold_ore", "position": [-144.0, 0.0, 75.0], "yawDeg": 34.0, "scale": 1.15 },
-    { "modelId": "model_prop_ore_drill", "position": [150.0, 0.0, -74.0], "yawDeg": 65.0, "scale": 1.12 },
-    { "modelId": "model_prop_gold_ore", "position": [142.0, 0.0, -69.0], "yawDeg": 148.0, "scale": 1.15 },
-    { "modelId": "model_prop_ore_drill", "position": [-58.0, 0.0, 94.0], "yawDeg": 130.0, "scale": 1.12 },
-    { "modelId": "model_prop_gold_ore", "position": [-50.0, 0.0, 99.0], "yawDeg": 220.0, "scale": 1.15 },
-    { "modelId": "model_prop_ore_drill", "position": [96.0, 0.0, 44.0], "yawDeg": 195.0, "scale": 1.12 },
-    { "modelId": "model_prop_gold_ore", "position": [88.0, 0.0, 49.0], "yawDeg": 300.0, "scale": 1.15 },
+    { "modelId": "model_prop_tech_derrick", "position": [13.5, 0.0, -1.5], "yawDeg": 205.0, "scale": 1.24 },
+    { "modelId": "model_prop_tech_derrick", "position": [32.5, 0.0, -3.5], "yawDeg": 25.0, "scale": 1.24 },
+    { "modelId": "model_prop_concrete_wall", "position": [6.0, 0.0, 6.0], "yawDeg": 15.0, "scale": 1.05 },
+    { "modelId": "model_prop_concrete_wall", "position": [39.0, 0.0, 4.0], "yawDeg": -15.0, "scale": 1.05 },
+    { "modelId": "model_prop_street_lamp", "position": [9.0, 0.0, 3.0], "yawDeg": 15.0, "scale": 1.2 },
+    { "modelId": "model_prop_street_lamp", "position": [36.0, 0.0, 2.0], "yawDeg": -15.0, "scale": 1.2 },
+    { "modelId": "model_prop_concrete_wall", "position": [-42.0, -0.2, -7.8], "yawDeg": 2.0, "scale": 1.08 },
+    { "modelId": "model_prop_concrete_wall", "position": [-28.0, -0.2, -7.8], "yawDeg": 2.0, "scale": 1.08 },
+    { "modelId": "model_prop_concrete_wall", "position": [-14.0, -0.2, -7.8], "yawDeg": 2.0, "scale": 1.08 },
+    { "modelId": "model_prop_concrete_wall", "position": [-42.0, -0.2, -22.5], "yawDeg": 2.0, "scale": 1.08 },
+    { "modelId": "model_prop_concrete_wall", "position": [-28.0, -0.2, -22.5], "yawDeg": 2.0, "scale": 1.08 },
+    { "modelId": "model_prop_concrete_wall", "position": [-14.0, -0.2, -22.5], "yawDeg": 2.0, "scale": 1.08 },
+    { "modelId": "model_prop_pillbox", "position": [-66.0, 0.0, -28.0], "yawDeg": 165.0, "scale": 1.15 },
+    { "modelId": "model_prop_pillbox", "position": [-2.0, 0.0, -29.0], "yawDeg": 200.0, "scale": 1.15 },
+    { "modelId": "model_prop_pillbox", "position": [28.0, 0.0, -48.0], "yawDeg": 222.0, "scale": 1.15 },
+    { "modelId": "model_prop_pillbox", "position": [12.0, 0.0, 62.0], "yawDeg": 108.0, "scale": 1.15 },
+    { "modelId": "model_prop_pillbox", "position": [68.0, 0.0, 56.0], "yawDeg": 288.0, "scale": 1.15 },
+    { "modelId": "model_prop_ore_drill", "position": [-152.0, 0.0, 70.0], "yawDeg": 0.0, "scale": 1.42 },
+    { "modelId": "model_prop_gold_ore", "position": [-143.0, 0.0, 75.0], "yawDeg": 34.0, "scale": 1.48 },
+    { "modelId": "model_prop_ore_drill", "position": [150.0, 0.0, -74.0], "yawDeg": 65.0, "scale": 1.42 },
+    { "modelId": "model_prop_gold_ore", "position": [141.0, 0.0, -69.0], "yawDeg": 148.0, "scale": 1.48 },
+    { "modelId": "model_prop_ore_drill", "position": [-58.0, 0.0, 94.0], "yawDeg": 130.0, "scale": 1.42 },
+    { "modelId": "model_prop_gold_ore", "position": [-49.0, 0.0, 99.0], "yawDeg": 220.0, "scale": 1.48 },
+    { "modelId": "model_prop_ore_drill", "position": [96.0, 0.0, 44.0], "yawDeg": 195.0, "scale": 1.42 },
+    { "modelId": "model_prop_gold_ore", "position": [87.0, 0.0, 49.0], "yawDeg": 300.0, "scale": 1.48 },
     { "modelId": "model_prop_shell_crater", "position": [-48.0, 0.0, 6.0], "yawDeg": 42.0, "scale": 1.15 },
-    { "modelId": "model_prop_shell_crater", "position": [6.0, 0.0, -32.0], "yawDeg": 180.0, "scale": 1.15 },
+    { "modelId": "model_prop_shell_crater", "position": [8.0, 0.0, -34.0], "yawDeg": 180.0, "scale": 1.15 },
     { "modelId": "model_prop_track_ruts", "position": [40.0, 0.0, 68.0], "yawDeg": 76.0, "scale": 1.25 }
   ],
   "gameplayAnchors": {

@@ -62,15 +62,16 @@ namespace Cnc.Core
 
     public sealed class CameraControlRulesSpec
     {
-        [JsonProperty("minHeightMeters")] public float MinHeightMeters { get; init; } = 18f;
-        [JsonProperty("maxHeightMeters")] public float MaxHeightMeters { get; init; } = 110f;
-        [JsonProperty("minPitchDeg")] public float MinPitchDeg { get; init; } = 30f;
-        [JsonProperty("maxPitchDeg")] public float MaxPitchDeg { get; init; } = 55f;
-        [JsonProperty("fieldOfViewDeg")] public float FieldOfViewDeg { get; init; } = 13f;
-        [JsonProperty("defaultYawDeg")] public float DefaultYawDeg { get; init; } = 45f;
-        [JsonProperty("defaultPitchDeg")] public float DefaultPitchDeg { get; init; } = 38f;
-        [JsonProperty("panSpeedMetersPerSec")] public float PanSpeedMetersPerSec { get; init; } = 55f;
-        [JsonProperty("zoomSpeed")] public float ZoomSpeed { get; init; } = 18f;
+        [JsonProperty("minHeightMeters")] public float MinHeightMeters { get; init; } = 28f;
+        [JsonProperty("maxHeightMeters")] public float MaxHeightMeters { get; init; } = 190f;
+        [JsonProperty("defaultHeightMeters")] public float DefaultHeightMeters { get; init; } = 80f;
+        [JsonProperty("minPitchDeg")] public float MinPitchDeg { get; init; } = 32f;
+        [JsonProperty("maxPitchDeg")] public float MaxPitchDeg { get; init; } = 62f;
+        [JsonProperty("fieldOfViewDeg")] public float FieldOfViewDeg { get; init; } = 26f;
+        [JsonProperty("defaultYawDeg")] public float DefaultYawDeg { get; init; } = 0f;
+        [JsonProperty("defaultPitchDeg")] public float DefaultPitchDeg { get; init; } = 48f;
+        [JsonProperty("panSpeedMetersPerSec")] public float PanSpeedMetersPerSec { get; init; } = 88f;
+        [JsonProperty("zoomSpeed")] public float ZoomSpeed { get; init; } = 20f;
     }
 
     public sealed class GlobalRulesSpec : IIdentifiableSpec
@@ -87,6 +88,7 @@ namespace Cnc.Core
         [JsonProperty("repairHpPerSec")] public float RepairHpPerSec { get; init; } = 45f;
         [JsonProperty("repairCostPerHpRatio")] public float RepairCostPerHpRatio { get; init; } = 0.50f;
         [JsonProperty("retreatHpRatio")] public float RetreatHpRatio { get; init; } = 0.28f;
+        [JsonProperty("alwaysShowPrimaryBadge")] public bool AlwaysShowPrimaryBadge { get; init; } = true;
         [JsonProperty("defaultDeathFxId")] public string DefaultDeathFxId { get; init; } = "fx_cannon_explosion";
         [JsonProperty("productionTabs")] public List<ProductionTabSpec> ProductionTabs { get; init; } = new List<ProductionTabSpec>();
         [JsonProperty("damageArmorMatrix")] public Dictionary<string, Dictionary<string, float>> DamageArmorMatrix { get; init; } =

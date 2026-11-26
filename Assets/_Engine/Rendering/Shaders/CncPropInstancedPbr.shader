@@ -64,7 +64,7 @@ Shader "CNC/PropInstancedPbr"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_local _ _ALPHATEST_ON
 
             struct Attributes
             {
@@ -103,7 +103,7 @@ Shader "CNC/PropInstancedPbr"
                 return output;
             }
 
-            half4 Frag(Varyings input, half facing : VFACE) : SV_Target
+            half4 Frag(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv);
@@ -119,7 +119,7 @@ Shader "CNC/PropInstancedPbr"
                 half roughness = lerp((half)_RoughnessRemap.x, (half)_RoughnessRemap.y, orm.g);
                 half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_CncLinearRepeat, input.uv), _BumpScale);
 
-                float3 nWS = facing < 0.0h ? -input.normalWS : input.normalWS;
+                float3 nWS = IS_FRONT_VFACE(facing, input.normalWS, -input.normalWS);
                 float3 bitangentWS = cross(nWS, input.tangentWS.xyz) * input.tangentWS.w;
                 half3 normalWS = normalize(TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangentWS, nWS)));
 
@@ -154,7 +154,7 @@ Shader "CNC/PropInstancedPbr"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_instancing
-            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_local _ _ALPHATEST_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
             float3 _LightDirection;

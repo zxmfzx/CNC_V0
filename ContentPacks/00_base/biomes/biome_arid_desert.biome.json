@@ -5,19 +5,19 @@
   "terrainLayers": [
     {
       "channel": "R",
-      "materialId": "terrain_gravel_coast"
-    },
-    {
-      "channel": "G",
       "materialId": "terrain_desert_ground"
     },
     {
+      "channel": "G",
+      "materialId": "terrain_gravel_coast"
+    },
+    {
       "channel": "B",
-      "materialId": "terrain_desert_cracked"
+      "materialId": "terrain_sand_tracks"
     },
     {
       "channel": "A",
-      "materialId": "terrain_sand_tracks"
+      "materialId": "terrain_desert_cracked"
     }
   ],
   "cliff": {

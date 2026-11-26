@@ -62,7 +62,7 @@ namespace Cnc.Editor
                 CncShaderIds.ShaderDecal,
                 CncShaderIds.ShaderFallbackError,
                 CncShaderIds.ShaderUiCardVeil,
-                "CNC/WorldHealthBarInstanced",
+                CncShaderIds.ShaderWorldHealthBar,
                 "Universal Render Pipeline/Unlit",
                 "Universal Render Pipeline/Lit",
                 "Universal Render Pipeline/Particles/Unlit",
@@ -100,11 +100,20 @@ namespace Cnc.Editor
                 }
             }
 
-            if (added > 0)
+            bool modified = added > 0;
+            var instStripProp = so.FindProperty("m_InstancingStripping");
+            if (instStripProp != null && instStripProp.intValue != 2)
+            {
+                // Keep All (2): required because GPU-instanced nature/health-bar materials are built dynamically from external ContentPacks!
+                instStripProp.intValue = 2;
+                modified = true;
+            }
+
+            if (modified)
             {
                 so.ApplyModifiedProperties();
                 AssetDatabase.SaveAssets();
-                Debug.Log($"[CNC-SETUP] Registered {added} runtime shader(s) into GraphicsSettings -> Always Included Shaders.");
+                Debug.Log($"[CNC-SETUP] GraphicsSettings verified (AlwaysIncludedShaders +{added}, m_InstancingStripping=KeepAll).");
             }
         }
 

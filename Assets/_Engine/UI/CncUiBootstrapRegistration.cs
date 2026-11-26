@@ -1,5 +1,6 @@
 using Cnc.Rendering;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Cnc.UI
 {
@@ -7,8 +8,10 @@ namespace Cnc.UI
     /// Automatically wires CncHudController into BattlefieldBootstrap on subsystem registration,
     /// keeping Cnc.Rendering 100% decoupled from Cnc.UI (strictly unidirectional dependency graph).
     /// </summary>
+    [Preserve]
     internal static class CncUiBootstrapRegistration
     {
+        [Preserve]
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void RegisterHud()
         {

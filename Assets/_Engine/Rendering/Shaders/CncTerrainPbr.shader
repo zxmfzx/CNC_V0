@@ -233,17 +233,18 @@ Shader "CNC/TerrainPbr"
                     half3 wnZ = half3(tnZ.x + geomNormal.x, tnZ.y + geomNormal.y, geomNormal.z);
                     half3 cliffWorldN = normalize(wnX * triW.x + wnY * triW.y + wnZ * triW.z);
 
-                    // Crisp dark basalt/granite cliff shading so elevation tiers read cleanly from high altitude
-                    albedo = lerp(albedo, cliffAlb * 0.64h, cliffFactor);
-                    roughness = lerp(roughness, max(0.68h, saturate(cliffOrm.g)), cliffFactor);
-                    ao = lerp(ao, lerp(1.0h, cliffOrm.r, aoStrength) * 0.78h, cliffFactor);
+                    // Natural basalt/granite cliff strata so elevation tiers & riverbanks read cleanly without turning charcoal black
+                    albedo = lerp(albedo, cliffAlb * 0.78h, cliffFactor);
+                    roughness = lerp(roughness, max(0.65h, saturate(cliffOrm.g)), cliffFactor);
+                    ao = lerp(ao, lerp(1.0h, cliffOrm.r, aoStrength) * 0.86h, cliffFactor);
                     worldNormal = normalize(lerp(worldNormal, cliffWorldN, cliffFactor));
                 }
 
-                // Shoreline wetness darkening & gloss boost near water level.
+                // Shoreline wetness darkening & gloss boost near water level (attenuated on cliffs to avoid black double-darkening seams).
                 float aboveWater = input.positionWS.y - _WaterShoreParams.x;
                 half wetness = (half)saturate(1.0 - aboveWater / max(0.1, _WaterShoreParams.y));
-                albedo *= lerp(1.0h, 0.58h, wetness);
+                half wetDarken = lerp(0.70h, 0.86h, cliffFactor);
+                albedo *= lerp(1.0h, wetDarken, wetness);
                 half smoothness = lerp(saturate(1.0h - roughness), (half)_WaterShoreParams.z, wetness);
 
                 // RTS readability: gentle terrain saturation & luminance clamp so units pop cleanly.

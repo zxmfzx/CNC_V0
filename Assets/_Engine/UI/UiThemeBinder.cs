@@ -9,17 +9,19 @@ using UnityEngine.UIElements;
 namespace Cnc.UI
 {
     /// <summary>
-    /// Binds external UiThemeSpec (*.uitheme.json) colors, 9-slice plates, fonts, icons,
-    /// and Z/X/C tool cursor hints onto UI Toolkit VisualElements with async texture loading.
+    /// Binds external UiThemeSpec (*.uitheme.json) colors, coordinate-exact 3D plates, 3-slice/9-slice frames,
+    /// fonts, shadowed labels, and Z/X/C tool cursors onto UI Toolkit VisualElements.
     /// </summary>
     public sealed class UiThemeBinder
     {
         private readonly AssetProvider _assets;
         private readonly Dictionary<string, Texture2D> _texCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _inFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public UiThemeSpec Theme { get; private set; }
         public Font BaseFont { get; private set; }
         public Font NumericFont { get; private set; }
+        public int TextureRevision { get; private set; }
 
         public UiThemeBinder(AssetProvider assets)
         {
@@ -29,9 +31,10 @@ namespace Cnc.UI
         public void SetTheme(UiThemeSpec theme)
         {
             Theme = theme ?? new UiThemeSpec();
-            _texCache.Clear();
             BaseFont = !string.IsNullOrWhiteSpace(Theme.Typography?.FontUri) ? _assets?.TryLoadFont(Theme.Typography.FontUri) : null;
             NumericFont = !string.IsNullOrWhiteSpace(Theme.Typography?.NumericFontUri) ? _assets?.TryLoadFont(Theme.Typography.NumericFontUri) : BaseFont;
+            TextureRevision++;
+            PreloadThemeTextures(Theme);
         }
 
         public Color ParseColor(string hex, Color fallback, float alphaOverride = -1f)
@@ -41,37 +44,103 @@ namespace Cnc.UI
             return c;
         }
 
-        public void ApplyPanelStyle(VisualElement el, string plateUri, bool isInstrument = false)
+        public Texture2D TryGetCachedTexture(string packUri)
         {
-            if (el == null || Theme == null) return;
-            var cols = Theme.Colors ?? new UiThemeColorsSpec();
-            var lay = Theme.Layout ?? new UiThemeLayoutSpec();
-
-            Color bg = isInstrument
-                ? ParseColor(cols.InstrumentBgHex, new Color(0.04f, 0.05f, 0.07f), cols.InstrumentBgAlpha)
-                : ParseColor(cols.PanelBgHex, new Color(0.08f, 0.10f, 0.13f), cols.PanelBgAlpha);
-            Color border = ParseColor(cols.BorderHex, new Color(0.32f, 0.40f, 0.50f), 0.92f);
-
-            el.style.backgroundColor = bg;
-            SetBorder(el, 1.5f, border);
-
-            int slice = Math.Max(0, lay.SliceBorderPx);
-            el.style.unitySliceLeft = slice;
-            el.style.unitySliceRight = slice;
-            el.style.unitySliceTop = slice;
-            el.style.unitySliceBottom = slice;
-
-            if (!string.IsNullOrWhiteSpace(plateUri))
+            if (string.IsNullOrWhiteSpace(packUri) || _assets == null) return null;
+            if (_texCache.TryGetValue(packUri, out var cached) && cached != null) return cached;
+            if (!_inFlight.Contains(packUri))
             {
-                _ = ApplyTextureAsync(el, plateUri, tintWhite: true);
+                _ = LoadAndCacheAsync(packUri);
             }
-            else
+            return null;
+        }
+
+        public async Task<Texture2D> GetTextureAsync(string packUri)
+        {
+            if (string.IsNullOrWhiteSpace(packUri) || _assets == null) return null;
+            if (_texCache.TryGetValue(packUri, out var cached) && cached != null) return cached;
+            return await LoadAndCacheAsync(packUri);
+        }
+
+        private async Task<Texture2D> LoadAndCacheAsync(string packUri)
+        {
+            if (string.IsNullOrWhiteSpace(packUri) || _assets == null) return null;
+            if (_texCache.TryGetValue(packUri, out var cached) && cached != null) return cached;
+            _inFlight.Add(packUri);
+            try
             {
-                el.style.backgroundImage = StyleKeyword.None;
+                var tex = await _assets.LoadTextureAsync(packUri, srgb: true, TextureFallbackKind.ErrorChecker);
+                if (tex != null && tex != _assets.ErrorCheckerTex && tex != _assets.WhiteTex)
+                {
+                    _texCache[packUri] = tex;
+                    TextureRevision++;
+                    return tex;
+                }
+            }
+            finally
+            {
+                _inFlight.Remove(packUri);
+            }
+            return null;
+        }
+
+        private void PreloadThemeTextures(UiThemeSpec theme)
+        {
+            var t = theme?.Textures;
+            if (t == null) return;
+
+            QueuePreload(t.M1PanelBgUri);
+            QueuePreload(t.M2PanelBgUri);
+            QueuePreload(t.M3PanelBgUri);
+            QueuePreload(t.M4PanelBgUri);
+            QueuePreload(t.WindowFrameUri);
+            QueuePreload(t.TooltipFrameUri);
+            QueuePreload(t.ModalFrameUri);
+            QueuePreload(t.ButtonNormalUri);
+            QueuePreload(t.ButtonAvailableUri);
+            QueuePreload(t.ButtonHoverUri);
+            QueuePreload(t.ButtonActiveUri);
+            QueuePreload(t.RadarBgUri);
+            QueuePreload(t.RadarFrameUri);
+            QueuePreload(t.FundsBgUri);
+            QueuePreload(t.PowerBarFrameUri);
+            QueuePreload(t.PowerBarFillUri);
+            QueuePreload(t.PowerSliderUri);
+            QueuePreload(t.TitleBarFrameUri);
+            QueuePreload(t.HpBarFillUri);
+            QueuePreload(t.PortraitFrameUri);
+            QueuePreload(t.EmptySlotUri);
+            QueuePreload(t.CardFrameUri);
+            QueuePreload(t.CardHoverFrameUri);
+            QueuePreload(t.CardSelectedFrameUri);
+            QueuePreload(t.ProgressVeilUri);
+            QueuePreload(t.FactionEmblemUri);
+            QueuePreload(t.CollapseIconUri);
+            QueuePreload(t.CollapseIconOnUri);
+
+            QueueDictPreload(t.CategoryIconUris);
+            QueueDictPreload(t.CategoryIconOnUris);
+            QueueDictPreload(t.ToolIconUris);
+            QueueDictPreload(t.SkillIconUris);
+            QueueDictPreload(t.AuxButtonUris);
+            QueueDictPreload(t.WorldStatusIconUris);
+        }
+
+        private void QueuePreload(string uri)
+        {
+            if (!string.IsNullOrWhiteSpace(uri) && !_texCache.ContainsKey(uri) && !_inFlight.Contains(uri))
+            {
+                _ = LoadAndCacheAsync(uri);
             }
         }
 
-        public void ApplyFont(TextElement label, bool numeric, int fontSize, bool bold, Color color)
+        private void QueueDictPreload(Dictionary<string, string> dict)
+        {
+            if (dict == null) return;
+            foreach (var kv in dict) QueuePreload(kv.Value);
+        }
+
+        public void ApplyFont(TextElement label, bool numeric, int fontSize, bool bold, Color color, bool withShadow = true)
         {
             if (label == null) return;
             var f = numeric ? NumericFont : BaseFont;
@@ -82,30 +151,100 @@ namespace Cnc.UI
             label.style.fontSize = fontSize;
             label.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
             label.style.color = color;
-        }
 
-        public async Task ApplyTextureAsync(VisualElement target, string packUri, bool tintWhite = true)
-        {
-            if (target == null || string.IsNullOrWhiteSpace(packUri) || _assets == null) return;
-            var tex = await GetTextureAsync(packUri);
-            if (tex != null && target.panel != null)
+            if (withShadow && Theme != null)
             {
-                target.style.backgroundImage = new StyleBackground(tex);
-                if (tintWhite) target.style.unityBackgroundImageTintColor = Color.white;
+                int off = Mathf.Clamp(Theme.Typography?.ShadowOffsetPx ?? 1, 0, 3);
+                if (off > 0)
+                {
+                    Color sc = ParseColor(
+                        Theme.Colors?.TextShadowHex,
+                        Color.black,
+                        Theme.Colors?.TextShadowAlpha ?? 0.85f);
+                    label.style.textShadow = new TextShadow
+                    {
+                        offset = new Vector2(off, off),
+                        blurRadius = 0f,
+                        color = sc
+                    };
+                }
             }
         }
 
-        public async Task<Texture2D> GetTextureAsync(string packUri)
+        public static void ApplyRawPlate(VisualElement el, Texture2D tex, float opacity = 1f)
         {
-            if (string.IsNullOrWhiteSpace(packUri) || _assets == null) return null;
-            if (_texCache.TryGetValue(packUri, out var cached) && cached != null) return cached;
-            var tex = await _assets.LoadTextureAsync(packUri, srgb: true, TextureFallbackKind.White);
-            if (tex != null && tex != _assets.ErrorCheckerTex)
+            if (el == null) return;
+            el.style.unitySliceLeft = 0;
+            el.style.unitySliceRight = 0;
+            el.style.unitySliceTop = 0;
+            el.style.unitySliceBottom = 0;
+            if (tex != null)
             {
-                _texCache[packUri] = tex;
-                return tex;
+                el.style.backgroundColor = Color.clear;
+                el.style.backgroundImage = new StyleBackground(tex);
+                el.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
+                SetBorder(el, 0f, Color.clear);
             }
-            return null;
+            else
+            {
+                el.style.backgroundImage = StyleKeyword.None;
+            }
+        }
+
+        public static void ApplyVerticalThreeSlice(VisualElement el, Texture2D tex, int capPx, float opacity = 1f)
+        {
+            if (el == null) return;
+            if (tex != null)
+            {
+                int cap = Mathf.Clamp(capPx, 1, Math.Max(1, tex.height / 3));
+                el.style.backgroundColor = Color.clear;
+                el.style.backgroundImage = new StyleBackground(tex);
+                el.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
+                el.style.unitySliceLeft = 0;
+                el.style.unitySliceRight = 0;
+                el.style.unitySliceTop = cap;
+                el.style.unitySliceBottom = cap;
+                SetBorder(el, 0f, Color.clear);
+            }
+            else
+            {
+                el.style.backgroundImage = StyleKeyword.None;
+            }
+        }
+
+        public static void ApplyNineSlice(VisualElement el, Texture2D tex, int slicePx, float elementMinDimPx, float opacity = 1f)
+        {
+            if (el == null) return;
+            if (tex != null)
+            {
+                float dimScale = Mathf.Clamp(elementMinDimPx / 52f, 0.35f, 1f);
+                int scaledB = Math.Max(2, Mathf.RoundToInt(slicePx * dimScale));
+                int maxTexB = Math.Min(tex.width / 3, tex.height / 3);
+                int maxRectB = Math.Max(1, Mathf.FloorToInt(elementMinDimPx * 0.32f));
+                int b = Mathf.Clamp(scaledB, 1, Math.Min(maxTexB, maxRectB));
+
+                el.style.backgroundColor = Color.clear;
+                el.style.backgroundImage = new StyleBackground(tex);
+                el.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
+                el.style.unitySliceLeft = b;
+                el.style.unitySliceRight = b;
+                el.style.unitySliceTop = b;
+                el.style.unitySliceBottom = b;
+                SetBorder(el, 0f, Color.clear);
+            }
+            else
+            {
+                el.style.backgroundImage = StyleKeyword.None;
+            }
+        }
+
+        public static void ApplyImage(Image img, Texture2D tex, ScaleMode scaleMode, Color tint)
+        {
+            if (img == null) return;
+            img.image = tex;
+            img.scaleMode = scaleMode;
+            img.tintColor = tint;
+            img.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         public static void SetBorder(VisualElement el, float width, Color color)

@@ -382,7 +382,8 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.ProduceEntity,
                 DefId = entityDefId
             });
-            SetStatus($"[{ack.Code}] 建造 {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            string disp = ResolveDefDisplayName(entityDefId);
+            SetStatus(ack.Code == CommandResultCode.Ok ? $"开始建造：{disp}" : $"无法建造 {disp}：{ack.Message}", ack.Code != CommandResultCode.Ok);
             RefreshObservationCache();
             return ack;
         }
@@ -401,7 +402,8 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.CancelProduction,
                 DefId = entityDefId
             });
-            SetStatus($"[{ack.Code}] 取消 {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            string disp = ResolveDefDisplayName(entityDefId);
+            SetStatus(ack.Code == CommandResultCode.Ok ? $"已取消建造：{disp}" : $"取消失败：{ack.Message}", ack.Code != CommandResultCode.Ok);
             RefreshObservationCache();
             return ack;
         }
@@ -416,8 +418,23 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.SetPrimaryBuilding,
                 TargetEntityId = entityId
             });
-            SetStatus($"[{ack.Code}] 主建筑 #{entityId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            string entName = _world != null && _world.TryGetEntity(entityId, out var ent) && !string.IsNullOrEmpty(ent.Spec?.DisplayName)
+                ? ent.Spec.DisplayName
+                : $"#{entityId}";
+            SetStatus(ack.Code == CommandResultCode.Ok ? $"已设为主要建筑：{entName}" : $"设置主建筑失败：{ack.Message}", ack.Code != CommandResultCode.Ok);
             return ack;
+        }
+
+        private string ResolveDefDisplayName(string defId)
+        {
+            if (_world?.Database?.Entities != null &&
+                !string.IsNullOrEmpty(defId) &&
+                _world.Database.Entities.TryGetById(defId, out var spec) &&
+                !string.IsNullOrEmpty(spec.DisplayName))
+            {
+                return spec.DisplayName;
+            }
+            return defId ?? string.Empty;
         }
 
         public bool TrySetPrimaryFromSelection()

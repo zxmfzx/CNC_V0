@@ -83,7 +83,6 @@ MonoBehaviour:
       - rid: 8224033067900076051
       - rid: 8224033067900076053
       - rid: 8224033067900076054
-      - rid: 8224033067900076055
       - rid: 8224033067900076056
       - rid: 8224033067900076058
       - rid: 8224033067900076063
@@ -349,7 +348,7 @@ MonoBehaviour:
       type: {class: URPDefaultVolumeProfileSettings, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
       data:
         m_Version: 0
-        m_VolumeProfile: {fileID: 11400000, guid: b65b1334d78025541a1a2d5f73a7bf56, type: 2}
+        m_VolumeProfile: {fileID: 11400000, guid: 86e8fc30234076b49b422f1e256f5394, type: 2}
     - rid: 8224033067900076055
       type: {class: UniversalRenderPipelineRuntimeTerrainShaders, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
       data:

@@ -207,15 +207,7 @@ namespace Cnc.LookDev
         {
             if (_uiDoc != null && _root != null) return;
 
-            _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-            _panelSettings.name = "CNC_LookDevPanelSettings";
-            _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
-            _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            _panelSettings.match = 1.0f;
-            _panelSettings.sortingOrder = 20f;
-            _panelSettings.clearColor = false;
-            _panelSettings.clearDepthStencil = false;
+            _panelSettings = CncPanelSettingsUtility.CreateRuntimePanelSettings("CNC_LookDevPanelSettings", sortingOrder: 20f);
 
             _uiGo = new GameObject("CNC_LookDevUiToolkit");
             _uiGo.transform.SetParent(transform, false);
@@ -235,17 +227,20 @@ namespace Cnc.LookDev
             _collapsedBtn.style.position = Position.Absolute;
             _collapsedBtn.style.left = 14;
             _collapsedBtn.style.top = 14;
-            _collapsedBtn.style.width = 176;
-            _collapsedBtn.style.height = 30;
+            _collapsedBtn.style.width = 188;
+            _collapsedBtn.style.height = 32;
+            _collapsedBtn.style.fontSize = 12;
+            _collapsedBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             _collapsedBtn.style.backgroundColor = BgDrawer;
+            SetBorder(_collapsedBtn, 1.5f, new Color(0.42f, 0.54f, 0.70f, 0.85f), 4f);
             _root.Add(_collapsedBtn);
 
-            // Expanded drawer
+            // Expanded drawer (bottom=66 keeps bottom-left M4 command bar 100% unobstructed!)
             _drawer = new VisualElement();
             _drawer.style.position = Position.Absolute;
             _drawer.style.left = 14;
             _drawer.style.top = 14;
-            _drawer.style.bottom = 14;
+            _drawer.style.bottom = 66;
             _drawer.style.width = 368;
             _drawer.style.backgroundColor = BgDrawer;
             SetBorder(_drawer, 1f, BorderSubtle, 6f);
@@ -371,10 +366,10 @@ namespace Cnc.LookDev
             root.Add(_cameraStatsLabel);
 
             var camRow = CreateRow(marginBottom: 6);
-            var bRa3 = CreateStyledButton("红警3微透视(26°)", () => _boot?.CameraController?.SetCameraPreset(26f, 45f, 45f, orthographic: false));
+            var bRa3 = CreateStyledButton("微透视2.5D(默认)", () => _boot?.CameraController?.SetCameraPreset(26f, 0f, 48f, orthographic: false));
             bRa3.style.flexGrow = 1;
             bRa3.style.marginRight = 3;
-            var bRa2 = CreateStyledButton("红警2真·正交", () => _boot?.CameraController?.SetCameraPreset(26f, 45f, 45f, orthographic: true));
+            var bRa2 = CreateStyledButton("红警2真·正交", () => _boot?.CameraController?.SetCameraPreset(26f, 0f, 48f, orthographic: true));
             bRa2.style.flexGrow = 1;
             bRa2.style.marginRight = 3;
             var b3d = CreateStyledButton("传统3D(42°)", () => _boot?.CameraController?.SetCameraPreset(42f, 0f, 52f, orthographic: false));

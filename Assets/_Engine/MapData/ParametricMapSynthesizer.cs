@@ -117,8 +117,12 @@ namespace Cnc.MapData
                             float pu = (px + 0.5f) / sRes;
                             float pwx = (pu - 0.5f) * widthM;
                             float d = Distance2D(pwx, pwz, gx, gz);
-                            if (d >= radM) continue;
-                            float t = 1f - d / radM;
+                            // Domain-warp grove perimeter with multi-octave noise so woodland floors are organic, never hard circles
+                            float warp = (noise.Sample01(pu * 10.5f + 3.7f, pv * 10.5f + 8.3f) - 0.5f) * radM * 0.72f
+                                       + (noise.Sample01(pu * 23.0f + 1.1f, pv * 23.0f + 5.9f) - 0.5f) * radM * 0.28f;
+                            float effD = d + warp;
+                            if (effD >= radM) continue;
+                            float t = Clamp01(1f - effD / radM);
                             float w = t * t * Math.Min(1f, Math.Max(0.2f, grove.Density));
                             int idx = py * sRes + px;
                             if (w > forestMask[idx]) forestMask[idx] = w;
@@ -180,22 +184,23 @@ namespace Cnc.MapData
                         ? (1f - SmoothStep(waterLevel + 0.6f, waterLevel + 3.2f, h + (nMacro - 0.5f) * 1.4f))
                         : Clamp01((nMacro - 0.42f) * 1.6f) * 0.55f;
 
-                    // B: convoy highways + causeway deck
-                    float roadDist = DistToPolylines(wx, wz, sampledRoads) + (nMid - 0.5f) * 3.4f + (nDetail - 0.5f) * 1.5f;
-                    float wRoad = (1f - SmoothStep(2.8f, 6.8f, roadDist)) *
-                                  (bounds.HasWater ? SmoothStep(waterLevel - 0.4f, waterLevel + 0.8f, h) : 1f) * 0.88f;
+                    // B: convoy highways + causeway deck (organic feathered edges with natural soil breakup)
+                    float roadDist = DistToPolylines(wx, wz, sampledRoads) + (nMid - 0.5f) * 3.8f + (nDetail - 0.5f) * 2.1f;
+                    float wRoad = (1f - SmoothStep(2.4f, 6.4f, roadDist)) *
+                                  (bounds.HasWater ? SmoothStep(waterLevel - 0.2f, waterLevel + 0.9f, h) : 1f) *
+                                  (0.68f + 0.14f * nDetail);
                     if (hasCauseway)
                     {
                         float dCw = DistToSegment2D(wx, wz, cwAx, cwAz, cwBx, cwBz) + (nDetail - 0.5f) * 1.8f;
-                        float cwDeck = (1f - SmoothStep(gen.River.CausewayWidthMeters * 0.55f, gen.River.CausewayWidthMeters * 1.15f, dCw)) * 0.94f;
+                        float cwDeck = (1f - SmoothStep(gen.River.CausewayWidthMeters * 0.52f, gen.River.CausewayWidthMeters * 1.05f, dCw)) * 0.88f;
                         if (cwDeck > wRoad) wRoad = cwDeck;
                     }
 
-                    // A: dark woodland humus under forest groves + subtle anti-tiling meadow dry-earth mottling
+                    // A: organic woodland humus under forest groves + subtle anti-tiling meadow mottling
                     float fMask = forestMask[y * sRes + x];
-                    float meadowMottle = Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.46f) * 1.5f) * 0.42f;
+                    float meadowMottle = Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.52f) * 1.35f) * 0.22f;
                     float aboveWater = bounds.HasWater ? SmoothStep(waterLevel + 1.6f, waterLevel + 4.0f, h) : 1f;
-                    float wWoodland = Clamp01(fMask * (0.78f + 0.30f * nDetail) + meadowMottle) * aboveWater;
+                    float wWoodland = Clamp01(fMask * (0.48f + 0.24f * nDetail) + meadowMottle) * aboveWater;
 
                     // R: primary biome base layer
                     float nonPrimary = Clamp01(wShore + wRoad + wWoodland * 0.80f);
@@ -287,10 +292,22 @@ namespace Cnc.MapData
 
                 if (gen.MountainPeakBoostMeters > 0.1f)
                 {
-                    float mtnFoot = SmoothStep(gen.MountainStartInlandMeters, gen.MountainStartInlandMeters + 64f * scaleNorm, effInland);
-                    float mtnHigh = SmoothStep(gen.MountainStartInlandMeters + 54f * scaleNorm, gen.MountainStartInlandMeters + 140f * scaleNorm, effInland);
-                    h += mtnFoot * (gen.MountainPeakBoostMeters * 0.42f + ridge * gen.MountainPeakBoostMeters * 0.45f + nMid * 2.2f)
-                         + mtnHigh * (gen.MountainPeakBoostMeters * 0.25f + ridge * gen.MountainPeakBoostMeters * 0.35f);
+                    // Heavily domain-warped organic mountain massif (zero artificial parallel straight levees)
+                    float ridge2 = 1f - Math.Abs(noise.SampleSigned(ux * 7.8f + 3.2f, vz * 7.8f + 13.5f) * 2f);
+                    ridge2 = Math.Max(0f, ridge2);
+                    ridge2 *= ridge2;
+
+                    float mtnWarp = nMacro * (84f * scaleNorm)
+                                  + nMacro2 * (58f * scaleNorm)
+                                  + nMid * (28f * scaleNorm)
+                                  + (float)Math.Sin(along * 0.021f / Math.Max(0.35f, scaleNorm) + 1.1f) * (36f * scaleNorm);
+                    float mtnInland = inland + mtnWarp;
+                    float mtnMask = SmoothStep(gen.MountainStartInlandMeters + 12f * scaleNorm,
+                        gen.MountainStartInlandMeters + 148f * scaleNorm, mtnInland);
+                    float peakShape = mtnMask * mtnMask;
+                    float relief = 0.24f + ridge * 0.50f + ridge2 * 0.26f;
+                    h += mtnMask * (gen.MountainPeakBoostMeters * 0.34f * relief + nMid * 2.4f + nFine * 0.65f)
+                         + peakShape * (gen.MountainPeakBoostMeters * 0.66f * relief);
                 }
             }
             else if (string.Equals(gen.Archetype, "AridBasin", StringComparison.OrdinalIgnoreCase))

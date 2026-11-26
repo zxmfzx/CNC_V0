@@ -21,9 +21,9 @@ namespace Cnc.Rendering
         private bool _hasClonedUrp;
 
         private Vector3 _focusXZ;
-        private float _height = 105f;
-        private float _pitchDeg = 45f;
-        private float _yawDeg = 45f;
+        private float _height = 80f;
+        private float _pitchDeg = 48f;
+        private float _yawDeg = 0f;
         private float _fovDeg = 26f;
         private bool _orthographic;
 
@@ -47,10 +47,11 @@ namespace Cnc.Rendering
             _rules = rules ?? new CameraControlRulesSpec();
             _terrain = terrain;
             _focusXZ = new Vector3(initialFocusXZ.x, 0f, initialFocusXZ.z);
-            _height = Mathf.Clamp(105f, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+            float initH = _rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 80f;
+            _height = Mathf.Clamp(initH, _rules.MinHeightMeters, _rules.MaxHeightMeters);
             _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : 26f, 8f, 60f);
             _yawDeg = _rules.DefaultYawDeg;
-            _pitchDeg = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 45f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+            _pitchDeg = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 48f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
             _orthographic = false;
 
             _camera = GetComponent<Camera>();
@@ -225,7 +226,7 @@ namespace Cnc.Rendering
                 _camera.orthographic = _orthographic;
                 if (_orthographic)
                 {
-                    _camera.orthographicSize = _height * 0.56f;
+                    _camera.orthographicSize = _height * 0.44f;
                     _camera.nearClipPlane = -200f;
                     _camera.farClipPlane = 850f;
                 }

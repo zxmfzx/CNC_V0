@@ -4,6 +4,8 @@ using System.IO;
 using System.Threading.Tasks;
 using Cnc.Core;
 using GLTFast;
+using GLTFast.Logging;
+using GLTFast.Materials;
 using KtxUnity;
 using Unity.Collections;
 using UnityEngine;
@@ -58,9 +60,48 @@ namespace Cnc.Rendering
     /// </summary>
     public sealed class AssetProvider : IDisposable
     {
+        /// <summary>
+        /// Lightweight glTFast material generator that preserves exact glTF material slot names
+        /// in standalone Player builds even when glTFast's default ShaderGraph shaders are stripped.
+        /// Every generated material is owned and disposed by its owning GltfImport instance.
+        /// </summary>
+        private sealed class CncSlotTagMaterialGenerator : IMaterialGenerator
+        {
+            private Shader _placeholderShader;
+
+            private Shader ResolvePlaceholderShader()
+            {
+                if (_placeholderShader == null)
+                {
+                    _placeholderShader = Shader.Find(CncShaderIds.ShaderUnitBuilding)
+                        ?? Shader.Find(CncShaderIds.ShaderPropInstanced)
+                        ?? Shader.Find("Universal Render Pipeline/Unlit")
+                        ?? Shader.Find("Hidden/InternalErrorShader");
+                }
+                return _placeholderShader;
+            }
+
+            public Material GetDefaultMaterial(bool pointsSupport = false)
+            {
+                var shader = ResolvePlaceholderShader();
+                return shader != null ? new Material(shader) { name = "Default" } : null;
+            }
+
+            public Material GenerateMaterial(GLTFast.Schema.MaterialBase gltfMaterial, IGltfReadable gltf, bool pointsSupport = false)
+            {
+                var shader = ResolvePlaceholderShader();
+                if (shader == null) return null;
+                string slotName = !string.IsNullOrWhiteSpace(gltfMaterial?.name) ? gltfMaterial.name : "Default";
+                return new Material(shader) { name = slotName };
+            }
+
+            public void SetLogger(ICodeLogger logger) { }
+        }
+
         private readonly PackFileSystem _fs;
         private readonly DiagnosticSink _diagnostics;
         private readonly DisposableScope _scope;
+        private readonly CncSlotTagMaterialGenerator _slotTagMatGen = new CncSlotTagMaterialGenerator();
 
         private readonly Dictionary<(string Uri, bool Srgb), Texture2D> _textureCache =
             new Dictionary<(string, bool), Texture2D>();
@@ -295,7 +336,7 @@ namespace Cnc.Rendering
                 }
 
                 byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
-                var gltf = new GltfImport();
+                var gltf = new GltfImport(materialGenerator: _slotTagMatGen);
                 bool ok = await gltf.Load(bytes, new Uri(physicalPath));
                 if (_scope.IsDisposed)
                 {
@@ -402,7 +443,9 @@ namespace Cnc.Rendering
                     for (int s = 0; s < subCount; s++)
                     {
                         Material origMat = s < sharedMats.Length ? sharedMats[s] : null;
-                        string matSlotName = origMat != null ? origMat.name : mf.name;
+                        string matSlotName = origMat != null && !string.IsNullOrWhiteSpace(origMat.name)
+                            ? origMat.name
+                            : ResolveGltfSourceMaterialName(gltf, mf.name, s);
                         string targetMatId = spec.MaterialSlots != null && spec.MaterialSlots.Count > 0
                             ? ResolveSlotMaterialId(spec.MaterialSlots, matSlotName, mf.name, defaultSlotMatId)
                             : null;
@@ -426,7 +469,11 @@ namespace Cnc.Rendering
                     }
                 }
 
-                if (parts.Count > 0 && !_scope.IsDisposed)
+                if (parts.Count == 0)
+                {
+                    Debug.LogWarning($"[CNC-ASSET] Model '{spec.Id}' ({spec.MeshUri}) resolved 0 instanced submesh parts (filters={filters.Length}).");
+                }
+                else if (!_scope.IsDisposed)
                 {
                     _instancedModelCache[cacheKey] = parts;
                 }
@@ -494,7 +541,7 @@ namespace Cnc.Rendering
             }
 
             ApplyModelTransform(meshPivot.transform, spec.Transform);
-            await BindModelMaterialsAsync(meshPivot, spec, materialPool, houseColorSlot);
+            await BindModelMaterialsAsync(meshPivot, gltf, spec, materialPool, houseColorSlot);
             return root;
         }
 
@@ -515,6 +562,7 @@ namespace Cnc.Rendering
 
         private static async Task BindModelMaterialsAsync(
             GameObject visualRoot,
+            GltfImport gltf,
             ModelSpec spec,
             MaterialPool materialPool,
             int houseColorSlot)
@@ -542,7 +590,9 @@ namespace Cnc.Rendering
 
                 for (int m = 0; m < currentMats.Length; m++)
                 {
-                    string matSlotName = currentMats[m] != null ? currentMats[m].name : renderer.name;
+                    string matSlotName = currentMats[m] != null && !string.IsNullOrWhiteSpace(currentMats[m].name)
+                        ? currentMats[m].name
+                        : ResolveGltfSourceMaterialName(gltf, renderer.name, m);
                     string targetMatId = ResolveSlotMaterialId(spec.MaterialSlots, matSlotName, renderer.name, defaultSlotMatId);
                     if (!string.IsNullOrEmpty(targetMatId))
                     {
@@ -562,11 +612,56 @@ namespace Cnc.Rendering
             }
         }
 
+        private static string ResolveGltfSourceMaterialName(GltfImport gltf, string nodeName, int submeshIndex)
+        {
+            try
+            {
+                var root = gltf?.GetSourceRoot();
+                var materials = root?.Materials;
+                if (materials == null || materials.Count == 0) return nodeName ?? string.Empty;
+
+                var nodes = root.Nodes;
+                var meshes = root.Meshes;
+                if (nodes != null && meshes != null && !string.IsNullOrEmpty(nodeName))
+                {
+                    for (int n = 0; n < nodes.Count; n++)
+                    {
+                        var node = nodes[n];
+                        if (node == null || node.mesh < 0 || node.mesh >= meshes.Count) continue;
+                        if (!string.Equals(node.name, nodeName, StringComparison.OrdinalIgnoreCase)) continue;
+                        var prims = meshes[node.mesh]?.Primitives;
+                        if (prims != null && submeshIndex >= 0 && submeshIndex < prims.Count)
+                        {
+                            int matIdx = prims[submeshIndex].material;
+                            if (matIdx >= 0 && matIdx < materials.Count && !string.IsNullOrWhiteSpace(materials[matIdx]?.name))
+                            {
+                                return materials[matIdx].name;
+                            }
+                        }
+                    }
+                }
+
+                if (submeshIndex >= 0 && submeshIndex < materials.Count && !string.IsNullOrWhiteSpace(materials[submeshIndex]?.name))
+                {
+                    return materials[submeshIndex].name;
+                }
+            }
+            catch
+            {
+                // Non-fatal fallback
+            }
+            return nodeName ?? string.Empty;
+        }
+
         private static string ResolveDefaultSlotMaterialId(Dictionary<string, string> slots)
         {
             if (slots == null) return null;
             if (slots.TryGetValue("*", out var star)) return star;
             if (slots.TryGetValue("Default", out var def)) return def;
+            if (slots.Count == 1)
+            {
+                foreach (var kv in slots) return kv.Value;
+            }
             return null;
         }
 

@@ -78,7 +78,7 @@ namespace Cnc.Rendering
                     wrapMode = TextureWrapMode.Clamp,
                     filterMode = FilterMode.Bilinear
                 };
-                splatTex.LoadRawTextureData(map.SynthesizedSplat.Rgba32Bytes);
+                splatTex.SetPixelData(map.SynthesizedSplat.Rgba32Bytes, mipLevel: 0);
                 splatTex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
                 scope.Track(splatTex, UnityObjectReleaser.Release);
             }
@@ -157,9 +157,11 @@ namespace Cnc.Rendering
                     var prop = map.Spec.PlacedProps[i];
                     db.Models.TryGetById(prop.ModelId, out var mSpec);
                     var go = await assets.InstantiateModelAsync(mSpec, materials, houseColorSlot: 0, propsRoot.transform, $"Prop_{i}_{prop.ModelId}");
+                    if (go == null || scope.IsDisposed) continue;
                     float px = prop.Position != null && prop.Position.Length >= 1 ? prop.Position[0] : 0f;
+                    float yOff = prop.Position != null && prop.Position.Length >= 2 ? prop.Position[1] : 0f;
                     float pz = prop.Position != null && prop.Position.Length >= 3 ? prop.Position[2] : 0f;
-                    float py = map.Terrain.SampleHeight(px, pz);
+                    float py = map.Terrain.SampleHeight(px, pz) + yOff;
                     go.transform.localPosition = new Vector3(px, py, pz);
                     go.transform.localRotation = Quaternion.Euler(0f, prop.YawDeg, 0f);
                     go.transform.localScale = Vector3.one * Mathf.Max(0.1f, prop.Scale);

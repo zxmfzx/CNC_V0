@@ -34,7 +34,7 @@
     "hotkeyTextHex": "#FFE47A",
     "radarFrustumHex": "#FFB82E",
     "radarFrustumFillAlpha": 0.24,
-    "radarOreHex": "#6EF582",
+    "radarOreHex": "#FFD447",
     "radarEnemyHex": "#FF3B34",
     "radarUnexploredHex": "#10161E",
     "radarWaterHex": "#1C3F6E",
@@ -76,8 +76,8 @@
     "barInsetY": 9.0
   },
   "layout": {
-    "sidebarWidthPx": 316,
-    "radarSizePx": 296,
+    "sidebarWidthPx": 260,
+    "radarSizePx": 298,
     "showTopToolBar": false,
     "sliceBorderPx": 10,
     "m2VerticalCapPx": 36,
@@ -147,6 +147,11 @@
       "Planning": "pack://ui/empire_skin/cmd_forceattack.png",
       "Formation": "pack://ui/empire_skin/cmd_formation.png",
       "AttackMove": "pack://ui/empire_skin/cmd_attackmove.png"
+    },
+    "worldStatusIconUris": {
+      "Primary": "pack://ui/status_icons/badge_primary.png",
+      "PowerOffline": "pack://ui/status_icons/badge_power_offline.png",
+      "Repairing": "pack://ui/status_icons/badge_repairing.png"
     }
   }
 }

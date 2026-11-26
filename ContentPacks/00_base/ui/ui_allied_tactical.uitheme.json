@@ -26,7 +26,7 @@
     "powerDemandHex": "#E0332E",
     "hotkeyTextHex": "#7CC0FF",
     "radarFrustumHex": "#7CC0FF",
-    "radarOreHex": "#6EF582",
+    "radarOreHex": "#FFD447",
     "radarEnemyHex": "#FF423B",
     "progressVeilAlpha": 0.5,
     "disabledDimAlpha": 0.52
@@ -44,8 +44,8 @@
     "sliderHeightPx": 12
   },
   "layout": {
-    "sidebarWidthPx": 316,
-    "radarSizePx": 296,
+    "sidebarWidthPx": 260,
+    "radarSizePx": 298,
     "showTopToolBar": false,
     "sliceBorderPx": 12,
     "m2VerticalCapPx": 28
@@ -83,6 +83,11 @@
       "Planning": "pack://ui/ra3_hud/adv_planning.png",
       "Formation": "pack://ui/ra3_hud/adv_formation.png",
       "AttackMove": "pack://ui/ra3_hud/sel_btn_attack.png"
+    },
+    "worldStatusIconUris": {
+      "Primary": "pack://ui/status_icons/badge_primary.png",
+      "PowerOffline": "pack://ui/status_icons/badge_power_offline.png",
+      "Repairing": "pack://ui/status_icons/badge_repairing.png"
     }
   }
 }

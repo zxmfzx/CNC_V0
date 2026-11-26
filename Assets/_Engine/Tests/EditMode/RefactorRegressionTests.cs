@@ -283,5 +283,17 @@ namespace Cnc.Tests.EditMode
 
             Assert.IsEmpty(offenders, "Runtime codebase must contain ZERO OnGUI/IMGUI calls: " + string.Join(", ", offenders));
         }
+
+        [Test]
+        public void GraphicsSettings_PreservesGpuInstancingVariantsForStandalone()
+        {
+            string graphicsSettingsPath = Path.GetFullPath(Path.Combine(
+                ContentPacksPathResolver.ResolveDefaultRoot(), "..", "ProjectSettings", "GraphicsSettings.asset"));
+            Assert.IsTrue(File.Exists(graphicsSettingsPath), "GraphicsSettings.asset must exist.");
+
+            string yaml = File.ReadAllText(graphicsSettingsPath);
+            StringAssert.Contains("m_InstancingStripping: 2", yaml,
+                "GraphicsSettings.asset must keep GPU Instancing variants (m_InstancingStripping: 2) so runtime-instanced glTF props and world health bars never vanish in Standalone builds.");
+        }
     }
 }

@@ -10,6 +10,7 @@
   "repairHpPerSec": 45.0,
   "repairCostPerHpRatio": 0.5,
   "retreatHpRatio": 0.28,
+  "alwaysShowPrimaryBadge": true,
   "defaultDeathFxId": "fx_cannon_explosion",
   "productionTabs": [
     {
@@ -169,14 +170,15 @@
     "elevationThresholdMeters": 3.0
   },
   "cameraControls": {
-    "minHeightMeters": 24.0,
-    "maxHeightMeters": 260.0,
-    "minPitchDeg": 30.0,
+    "minHeightMeters": 28.0,
+    "maxHeightMeters": 190.0,
+    "defaultHeightMeters": 80.0,
+    "minPitchDeg": 32.0,
     "maxPitchDeg": 62.0,
     "fieldOfViewDeg": 26.0,
-    "defaultYawDeg": 45.0,
-    "defaultPitchDeg": 45.0,
+    "defaultYawDeg": 0.0,
+    "defaultPitchDeg": 48.0,
     "panSpeedMetersPerSec": 88.0,
-    "zoomSpeed": 24.0
+    "zoomSpeed": 20.0
   }
 }

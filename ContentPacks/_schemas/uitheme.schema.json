@@ -505,6 +505,12 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "worldStatusIconUris": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       }
     },

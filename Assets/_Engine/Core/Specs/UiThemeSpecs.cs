@@ -37,7 +37,7 @@ namespace Cnc.Core
         [JsonProperty("hotkeyTextHex")] public string HotkeyTextHex { get; init; } = "#FFDB4D";
         [JsonProperty("radarFrustumHex")] public string RadarFrustumHex { get; init; } = "#F5C346";
         [JsonProperty("radarFrustumFillAlpha")] public float RadarFrustumFillAlpha { get; init; } = 0.18f;
-        [JsonProperty("radarOreHex")] public string RadarOreHex { get; init; } = "#6EF582";
+        [JsonProperty("radarOreHex")] public string RadarOreHex { get; init; } = "#FFD447";
         [JsonProperty("radarEnemyHex")] public string RadarEnemyHex { get; init; } = "#F5413C";
         [JsonProperty("radarUnexploredHex")] public string RadarUnexploredHex { get; init; } = "#0A0B0D";
         [JsonProperty("radarWaterHex")] public string RadarWaterHex { get; init; } = "#1C3D6B";
@@ -88,15 +88,15 @@ namespace Cnc.Core
 
     public sealed class UiThemeLayoutSpec
     {
-        [JsonProperty("sidebarWidthPx")] public int SidebarWidthPx { get; init; } = 316;
-        [JsonProperty("radarSizePx")] public int RadarSizePx { get; init; } = 296;
+        [JsonProperty("sidebarWidthPx")] public int SidebarWidthPx { get; init; } = 260;
+        [JsonProperty("radarSizePx")] public int RadarSizePx { get; init; } = 272;
         [JsonProperty("showTopToolBar")] public bool ShowTopToolBar { get; init; } = false;
         [JsonProperty("cardCols")] public int CardCols { get; init; } = 3;
-        [JsonProperty("cardRows")] public int CardRows { get; init; } = 4;
-        [JsonProperty("cardWidthPx")] public int CardWidthPx { get; init; } = 86;
-        [JsonProperty("cardHeightPx")] public int CardHeightPx { get; init; } = 66;
+        [JsonProperty("cardRows")] public int CardRows { get; init; } = 5;
+        [JsonProperty("cardWidthPx")] public int CardWidthPx { get; init; } = 78;
+        [JsonProperty("cardHeightPx")] public int CardHeightPx { get; init; } = 64;
         [JsonProperty("cardGapPx")] public int CardGapPx { get; init; } = 5;
-        [JsonProperty("powerBarWidthPx")] public int PowerBarWidthPx { get; init; } = 22;
+        [JsonProperty("powerBarWidthPx")] public int PowerBarWidthPx { get; init; } = 20;
         [JsonProperty("sliceBorderPx")] public int SliceBorderPx { get; init; } = 12;
         [JsonProperty("m2VerticalCapPx")] public int M2VerticalCapPx { get; init; } = 28;
         [JsonProperty("radarFrameBleedPx")] public int RadarFrameBleedPx { get; init; } = 0;
@@ -148,6 +148,7 @@ namespace Cnc.Core
         [JsonProperty("toolIconUris")] public Dictionary<string, string> ToolIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("skillIconUris")] public Dictionary<string, string> SkillIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         [JsonProperty("auxButtonUris")] public Dictionary<string, string> AuxButtonUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        [JsonProperty("worldStatusIconUris")] public Dictionary<string, string> WorldStatusIconUris { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
     public sealed class UiThemeSpec : IIdentifiableSpec

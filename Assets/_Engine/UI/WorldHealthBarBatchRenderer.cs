@@ -19,6 +19,9 @@ namespace Cnc.UI
         private static readonly int BarColorId = Shader.PropertyToID("_BarColor");
         private static readonly int BgColorId = Shader.PropertyToID("_BgColor");
         private static readonly int BorderColorId = Shader.PropertyToID("_BorderColor");
+        private static readonly int ZTestId = Shader.PropertyToID("_ZTest");
+        private static readonly int ZOffsetFactorId = Shader.PropertyToID("_ZOffsetFactor");
+        private static readonly int ZOffsetUnitsId = Shader.PropertyToID("_ZOffsetUnits");
 
         private BattlefieldBootstrap _boot;
         private SimulationWorld _world;
@@ -27,19 +30,25 @@ namespace Cnc.UI
         private Camera _camera;
         private Mesh _quadMesh;
         private Material _barMat;
+        private Material _groundRingMat;
 
         private readonly Matrix4x4[] _matrices = new Matrix4x4[MaxBatch];
         private readonly float[] _fills = new float[MaxBatch];
         private readonly Vector4[] _barColors = new Vector4[MaxBatch];
         private readonly Vector4[] _bgColors = new Vector4[MaxBatch];
         private readonly Vector4[] _borderColors = new Vector4[MaxBatch];
+
+        private readonly Matrix4x4[] _ringMatrices = new Matrix4x4[MaxBatch];
+        private readonly float[] _ringFills = new float[MaxBatch];
+        private readonly Vector4[] _ringBarColors = new Vector4[MaxBatch];
+        private readonly Vector4[] _ringBgColors = new Vector4[MaxBatch];
+        private readonly Vector4[] _ringBorderColors = new Vector4[MaxBatch];
         private MaterialPropertyBlock _mpb;
 
         private Color _hpHigh = new Color(0.19f, 0.88f, 0.34f, 1f);
         private Color _hpMid = new Color(0.96f, 0.78f, 0.18f, 1f);
         private Color _hpLow = new Color(0.92f, 0.21f, 0.18f, 1f);
         private Color _enemyCol = new Color(0.96f, 0.25f, 0.25f, 1f);
-        private Color _selCol = new Color(0.32f, 0.86f, 1.0f, 0.96f);
 
         public void Bind(
             BattlefieldBootstrap boot,
@@ -63,8 +72,18 @@ namespace Cnc.UI
             {
                 _quadMesh = CreateUnitQuad(scope);
                 var shader = Shader.Find(CncShaderIds.ShaderWorldHealthBar) ?? Shader.Find("Universal Render Pipeline/Unlit");
-                _barMat = new Material(shader) { name = "CNC_WorldHealthBarInstancedMat", enableInstancing = true };
+
+                // Overhead health bars: ZTest Always so bars stay legible above tall geometry
+                _barMat = new Material(shader) { name = "CNC_WorldHealthBarInstancedMat", enableInstancing = true, renderQueue = 3050 };
+                if (_barMat.HasProperty(ZTestId)) _barMat.SetFloat(ZTestId, (float)CompareFunction.Always);
                 scope.Track(_barMat, UnityObjectReleaser.Release);
+
+                // Ground selection rings: ZTest LEqual + depth bias so rings hug terrain & are occluded behind 3D unit/building hulls!
+                _groundRingMat = new Material(shader) { name = "CNC_GroundSelectionRingInstancedMat", enableInstancing = true, renderQueue = 2990 };
+                if (_groundRingMat.HasProperty(ZTestId)) _groundRingMat.SetFloat(ZTestId, (float)CompareFunction.LessEqual);
+                if (_groundRingMat.HasProperty(ZOffsetFactorId)) _groundRingMat.SetFloat(ZOffsetFactorId, -2f);
+                if (_groundRingMat.HasProperty(ZOffsetUnitsId)) _groundRingMat.SetFloat(ZOffsetUnitsId, -2f);
+                scope.Track(_groundRingMat, UnityObjectReleaser.Release);
             }
         }
 
@@ -77,6 +96,7 @@ namespace Cnc.UI
             _camera = null;
             _quadMesh = null;
             _barMat = null;
+            _groundRingMat = null;
         }
 
         public void ApplyTheme(UiThemeSpec theme)
@@ -91,7 +111,7 @@ namespace Cnc.UI
 
         private void LateUpdate()
         {
-            if (_world == null || _seat == null || _input == null || _camera == null || _quadMesh == null || _barMat == null)
+            if (_world == null || _seat == null || _input == null || _camera == null || _quadMesh == null || _barMat == null || _groundRingMat == null)
             {
                 return;
             }
@@ -100,14 +120,12 @@ namespace Cnc.UI
             float alpha = _boot != null ? Mathf.Clamp01(_boot.InterpolationAlpha) : 1f;
 
             Quaternion billboardRot = _camera.transform.rotation;
-            Vector3 camUp = _camera.transform.up;
             Vector3 camPos = _camera.transform.position;
             Vector4 bgVec = new Vector4(0.05f, 0.06f, 0.08f, 0.86f);
             Vector4 borderVec = new Vector4(0f, 0f, 0f, 0.94f);
-            Vector4 selVec = new Vector4(_selCol.r, _selCol.g, _selCol.b, _selCol.a);
-            Vector4 clearBorder = new Vector4(0f, 0f, 0f, 0f);
 
-            int count = 0;
+            int barCount = 0;
+            int ringCount = 0;
 
             if (enforceFog)
             {
@@ -120,19 +138,24 @@ namespace Cnc.UI
                     if (e.IsStaleGhost) continue;
 
                     Vector3 worldPos;
+                    float footprintR = e.IsStructure ? 4.8f : 2.6f;
                     if (_world.TryGetEntity(e.EntityId, out var simEnt) && simEnt.IsAlive)
                     {
                         var prev = new Vector3(simEnt.PrevPosition.X, simEnt.PrevPosition.Y, simEnt.PrevPosition.Z);
                         var cur = new Vector3(simEnt.Position.X, simEnt.Position.Y, simEnt.Position.Z);
                         worldPos = Vector3.Lerp(prev, cur, alpha);
+                        if (simEnt.Spec != null && simEnt.Spec.FootprintRadiusMeters > 0.2f)
+                        {
+                            footprintR = simEnt.Spec.FootprintRadiusMeters;
+                        }
                     }
                     else
                     {
                         worldPos = new Vector3(e.Position.X, e.Position.Y, e.Position.Z);
                     }
 
-                    EmitBarForEntity(ref count, e.EntityId, e.OwnerSeatId, e.IsStructure, e.Hp, e.MaxHp, worldPos,
-                        billboardRot, camUp, camPos, bgVec, borderVec, selVec, clearBorder);
+                    EmitBarForEntity(ref barCount, ref ringCount, e.EntityId, e.OwnerSeatId, e.IsStructure, footprintR, e.Hp, e.MaxHp, worldPos,
+                        billboardRot, camPos, bgVec, borderVec);
                 }
             }
             else
@@ -145,39 +168,54 @@ namespace Cnc.UI
                     var prev = new Vector3(simEnt.PrevPosition.X, simEnt.PrevPosition.Y, simEnt.PrevPosition.Z);
                     var cur = new Vector3(simEnt.Position.X, simEnt.Position.Y, simEnt.Position.Z);
                     Vector3 worldPos = Vector3.Lerp(prev, cur, alpha);
+                    float footprintR = simEnt.Spec != null && simEnt.Spec.FootprintRadiusMeters > 0.2f
+                        ? simEnt.Spec.FootprintRadiusMeters
+                        : (simEnt.IsStructure ? 4.8f : 2.6f);
 
-                    EmitBarForEntity(ref count, simEnt.EntityId, simEnt.OwnerSeatId, simEnt.IsStructure, simEnt.Hp, simEnt.MaxHp, worldPos,
-                        billboardRot, camUp, camPos, bgVec, borderVec, selVec, clearBorder);
+                    EmitBarForEntity(ref barCount, ref ringCount, simEnt.EntityId, simEnt.OwnerSeatId, simEnt.IsStructure, footprintR, simEnt.Hp, simEnt.MaxHp, worldPos,
+                        billboardRot, camPos, bgVec, borderVec);
                 }
             }
 
-            FlushBatch(ref count);
+            FlushRingBatch(ref ringCount);
+            FlushBarBatch(ref barCount);
         }
 
         private void EmitBarForEntity(
-            ref int count,
+            ref int barCount,
+            ref int ringCount,
             int entityId,
             int ownerSeatId,
             bool isStructure,
+            float footprintRadius,
             float hp,
             float maxHp,
             Vector3 worldPos,
             Quaternion billboardRot,
-            Vector3 camUp,
             Vector3 camPos,
             Vector4 bgVec,
-            Vector4 borderVec,
-            Vector4 selVec,
-            Vector4 clearBorder)
+            Vector4 borderVec)
         {
             bool selected = _input.IsEntitySelected(entityId);
             bool damaged = hp < maxHp - 0.1f;
             if (!selected && !damaged) return;
 
+            if (selected)
+            {
+                // Depth-tested ground circular selection ring beneath selected unit/structure (occluded by 3D hull/roof)
+                float ringDiameter = Mathf.Clamp(footprintRadius * (isStructure ? 2.55f : 2.95f), 4.2f, 22.0f);
+                Vector3 ringPos = new Vector3(worldPos.x, worldPos.y + 0.14f, worldPos.z);
+                Vector4 ringCol = ownerSeatId == _seat.SeatId
+                    ? new Vector4(0.32f, 0.96f, 0.62f, 0.95f)
+                    : new Vector4(_enemyCol.r, _enemyCol.g, _enemyCol.b, 0.95f);
+                PushRingInstance(ref ringCount, ringPos, Quaternion.Euler(90f, 0f, 0f),
+                    new Vector3(ringDiameter, ringDiameter, 1f), -1f, ringCol, bgVec, borderVec);
+            }
+
             float yOffset = isStructure ? 5.2f : 3.4f;
             Vector3 anchor = new Vector3(worldPos.x, worldPos.y + yOffset, worldPos.z);
             float dist = Vector3.Distance(camPos, anchor);
-            float distScale = Mathf.Clamp(dist * 0.0115f, 0.55f, 3.6f);
+            float distScale = Mathf.Clamp(dist * 0.0105f, 0.52f, 3.2f);
 
             float w = (isStructure ? 4.4f : 2.9f) * distScale;
             float h = 0.42f * distScale;
@@ -195,18 +233,11 @@ namespace Cnc.UI
                 hpCol = _enemyCol;
             }
 
-            PushInstance(ref count, anchor, billboardRot, new Vector3(w, h, 1f), hpRatio,
+            PushBarInstance(ref barCount, anchor, billboardRot, new Vector3(w, h, 1f), hpRatio,
                 new Vector4(hpCol.r, hpCol.g, hpCol.b, 1f), bgVec, borderVec);
-
-            if (selected)
-            {
-                Vector3 underPos = anchor - camUp * (h * 0.85f);
-                PushInstance(ref count, underPos, billboardRot, new Vector3(w, h * 0.38f, 1f), 1f,
-                    selVec, selVec, clearBorder);
-            }
         }
 
-        private void PushInstance(
+        private void PushBarInstance(
             ref int count,
             Vector3 pos,
             Quaternion rot,
@@ -218,7 +249,7 @@ namespace Cnc.UI
         {
             if (count >= MaxBatch)
             {
-                FlushBatch(ref count);
+                FlushBarBatch(ref count);
             }
 
             _matrices[count] = Matrix4x4.TRS(pos, rot, scale);
@@ -229,7 +260,30 @@ namespace Cnc.UI
             count++;
         }
 
-        private void FlushBatch(ref int count)
+        private void PushRingInstance(
+            ref int count,
+            Vector3 pos,
+            Quaternion rot,
+            Vector3 scale,
+            float fill,
+            Vector4 barColor,
+            Vector4 bgColor,
+            Vector4 borderColor)
+        {
+            if (count >= MaxBatch)
+            {
+                FlushRingBatch(ref count);
+            }
+
+            _ringMatrices[count] = Matrix4x4.TRS(pos, rot, scale);
+            _ringFills[count] = fill;
+            _ringBarColors[count] = barColor;
+            _ringBgColors[count] = bgColor;
+            _ringBorderColors[count] = borderColor;
+            count++;
+        }
+
+        private void FlushBarBatch(ref int count)
         {
             if (count <= 0) return;
             _mpb.Clear();
@@ -238,6 +292,18 @@ namespace Cnc.UI
             _mpb.SetVectorArray(BgColorId, _bgColors);
             _mpb.SetVectorArray(BorderColorId, _borderColors);
             Graphics.DrawMeshInstanced(_quadMesh, 0, _barMat, _matrices, count, _mpb, ShadowCastingMode.Off, receiveShadows: false);
+            count = 0;
+        }
+
+        private void FlushRingBatch(ref int count)
+        {
+            if (count <= 0) return;
+            _mpb.Clear();
+            _mpb.SetFloatArray(FillRatioId, _ringFills);
+            _mpb.SetVectorArray(BarColorId, _ringBarColors);
+            _mpb.SetVectorArray(BgColorId, _ringBgColors);
+            _mpb.SetVectorArray(BorderColorId, _ringBorderColors);
+            Graphics.DrawMeshInstanced(_quadMesh, 0, _groundRingMat, _ringMatrices, count, _mpb, ShadowCastingMode.Off, receiveShadows: false);
             count = 0;
         }
 
