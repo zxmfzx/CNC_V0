@@ -22,7 +22,7 @@ namespace Cnc.Rendering
             s_hudFactory = factory;
         }
 
-        [SerializeField] private string defaultMapId = "coastal_beachhead";
+        [SerializeField] private string defaultMapId = "ra2_island_fortress";
         [SerializeField] private bool enforceLocalFogOfWar = true;
 
         private DisposableScope _matchScope;
@@ -36,6 +36,7 @@ namespace Cnc.Rendering
         private DataDrivenFxAndAudioSystem _fxAudio;
         private SimulationWorld _world;
         private EntityViewSync _viewSync;
+        private WaterInteractionRenderer _waterInteraction;
         private FogOfWarOverlay _fogOverlay;
         private RtsCameraController _cameraController;
         private HumanInputSeat _humanInput;
@@ -141,6 +142,7 @@ namespace Cnc.Rendering
             _hud?.Unbind();
             _humanInput?.Unbind();
             _fogOverlay = null;
+            _waterInteraction = null;
             _viewSync = null;
             _world = null;
             _humanSeat = null;
@@ -184,6 +186,7 @@ namespace Cnc.Rendering
             if (gen != _bootGeneration || _matchScope.IsDisposed) return;
 
             _world = new SimulationWorld(_db, _map);
+            MapView.VeinCarpet?.BindWorld(_world);
 
             var fac1 = ResolveSeatFactionFromMap(1) ?? (_db.Factions.Count > 0 ? _db.Factions[0] : null);
             var fac2 = ResolveSeatFactionFromMap(2) ?? (_db.Factions.Count > 1 ? _db.Factions[1] : fac1);
@@ -216,7 +219,8 @@ namespace Cnc.Rendering
                 initialCamFocus = new Vector3(primaryBase.Position.X, 0f, primaryBase.Position.Z);
             }
 
-            _viewSync = new EntityViewSync(_world, _assets, _materials, _fxAudio, transform, _matchScope);
+            _waterInteraction = new WaterInteractionRenderer(_world, _matchScope);
+            _viewSync = new EntityViewSync(_world, _assets, _materials, _fxAudio, transform, _matchScope, _waterInteraction);
 
             if (enforceLocalFogOfWar && _humanSeat != null)
             {
@@ -233,6 +237,7 @@ namespace Cnc.Rendering
             _cameraController = camGo.AddComponent<RtsCameraController>();
             _cameraController.Initialize(_db.GlobalRules.CameraControls, _map.Terrain, initialCamFocus);
             MapView.ScatterInstancer?.SetCullCamera(_cameraController.Camera);
+            MapView.VeinCarpet?.SetCullCamera(_cameraController.Camera);
 
             _humanInput = gameObject.GetComponent<HumanInputSeat>();
             if (_humanInput == null) _humanInput = gameObject.AddComponent<HumanInputSeat>();
@@ -293,6 +298,7 @@ namespace Cnc.Rendering
             float alpha = _simAccumulator / fixedStep;
             InterpolationAlpha = alpha;
             _viewSync.SyncInterpolated(alpha, enforceLocalFogOfWar ? _cachedVisibleEntityIds : null);
+            _waterInteraction?.RenderFrame(Time.deltaTime, alpha, enforceLocalFogOfWar ? _cachedVisibleEntityIds : null);
         }
 
         private void RefreshCachedVisibilityFilter()

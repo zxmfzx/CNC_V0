@@ -65,6 +65,8 @@ namespace Cnc.MapData
         [JsonProperty("positionXZ")] public float[] PositionXZ { get; init; } = new[] { 0f, 0f };
         [JsonProperty("yawDeg")] public float YawDeg { get; init; } = 0f;
         [JsonProperty("seatIndex")] public int SeatIndex { get; init; } = -1;
+        [JsonProperty("oreKind")] public string OreKind { get; init; }
+        [JsonProperty("valueMultiplier")] public float ValueMultiplier { get; init; } = 1.0f;
     }
 
     public sealed class MapGameplayAnchorsSpec
@@ -147,10 +149,30 @@ namespace Cnc.MapData
         [JsonProperty("density")] public float Density { get; init; } = 1.0f;
     }
 
+    public sealed class MapGeneratorIslandSpec
+    {
+        [JsonProperty("id")] public string Id { get; init; } = string.Empty;
+        [JsonProperty("centerXZ")] public float[] CenterXZ { get; init; } = new[] { 0f, 0f };
+        [JsonProperty("halfSizeXZ")] public float[] HalfSizeXZ { get; init; } = new[] { 35f, 35f };
+        [JsonProperty("rotationDeg")] public float RotationDeg { get; init; } = 45f;
+        [JsonProperty("cornerRadiusMeters")] public float CornerRadiusMeters { get; init; } = 5.5f;
+        [JsonProperty("falloffMeters")] public float FalloffMeters { get; init; } = 9.5f;
+        [JsonProperty("heightMeters")] public float HeightMeters { get; init; } = 7.6f;
+        [JsonProperty("innerGrassRatio")] public float InnerGrassRatio { get; init; } = 0.62f;
+    }
+
+    public sealed class MapGeneratorCausewaySpec
+    {
+        [JsonProperty("startXZ")] public float[] StartXZ { get; init; } = new[] { 0f, 0f };
+        [JsonProperty("endXZ")] public float[] EndXZ { get; init; } = new[] { 0f, 0f };
+        [JsonProperty("widthMeters")] public float WidthMeters { get; init; } = 12.0f;
+        [JsonProperty("heightMeters")] public float HeightMeters { get; init; } = 6.8f;
+    }
+
     public sealed class MapGeneratorSpec
     {
         [JsonProperty("enabled")] public bool Enabled { get; init; } = true;
-        // "CoastalRiverMountain" | "SymmetricValley" | "AridBasin" | "FrozenFront"
+        // "CoastalRiverMountain" | "ArchipelagoCauseways" | "SymmetricValley" | "AridBasin" | "FrozenFront"
         [JsonProperty("archetype")] public string Archetype { get; init; } = "CoastalRiverMountain";
         [JsonProperty("seed")] public int Seed { get; init; } = 20261126;
         [JsonProperty("heightmapResolution")] public int HeightmapResolution { get; init; } = 257;
@@ -162,6 +184,8 @@ namespace Cnc.MapData
         [JsonProperty("coast")] public MapGeneratorCoastSpec Coast { get; init; } = new MapGeneratorCoastSpec();
         [JsonProperty("river")] public MapGeneratorRiverSpec River { get; init; } = new MapGeneratorRiverSpec();
         [JsonProperty("plateaus")] public List<MapGeneratorPlateauSpec> Plateaus { get; init; } = new List<MapGeneratorPlateauSpec>();
+        [JsonProperty("islands")] public List<MapGeneratorIslandSpec> Islands { get; init; } = new List<MapGeneratorIslandSpec>();
+        [JsonProperty("causeways")] public List<MapGeneratorCausewaySpec> Causeways { get; init; } = new List<MapGeneratorCausewaySpec>();
         [JsonProperty("forestGroves")] public List<MapGeneratorGroveSpec> ForestGroves { get; init; } = new List<MapGeneratorGroveSpec>();
         [JsonProperty("convoyRoadSplines")] public List<List<float[]>> ConvoyRoadSplines { get; init; } = new List<List<float[]>>();
         [JsonProperty("clearSiteRadiusMeters")] public float ClearSiteRadiusMeters { get; init; } = 30f;

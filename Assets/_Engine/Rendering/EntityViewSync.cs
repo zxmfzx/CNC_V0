@@ -32,6 +32,7 @@ namespace Cnc.Rendering
         private readonly Material _projectileFallbackMat;
         private readonly Material _contactShadowMat;
         private readonly Mesh _contactShadowQuadMesh;
+        private readonly WaterInteractionRenderer _waterInteraction;
 
         public int ActiveEntityViewCount => _entityViews.Count;
 
@@ -41,13 +42,15 @@ namespace Cnc.Rendering
             MaterialPool materials,
             DataDrivenFxAndAudioSystem fxAudio,
             Transform parent,
-            DisposableScope scope)
+            DisposableScope scope,
+            WaterInteractionRenderer waterInteraction = null)
         {
             _world = world ?? throw new ArgumentNullException(nameof(world));
             _assets = assets ?? throw new ArgumentNullException(nameof(assets));
             _materials = materials ?? throw new ArgumentNullException(nameof(materials));
             _fxAudio = fxAudio;
             _scope = scope ?? throw new ArgumentNullException(nameof(scope));
+            _waterInteraction = waterInteraction;
 
             var go = new GameObject("CNC_EntityViews");
             if (parent != null) go.transform.SetParent(parent, false);
@@ -72,12 +75,21 @@ namespace Cnc.Rendering
                 var pos = new Vector3(ev.Position.X, ev.Position.Y, ev.Position.Z);
                 if (ev.Kind == SimEventKind.ProjectileImpacted)
                 {
-                    string fxId = ev.TagOrAssetId;
-                    if (_world.Database.Weapons.TryGetById(ev.TagOrAssetId, out var wpn) && !string.IsNullOrEmpty(wpn.ImpactFxId))
+                    if (_waterInteraction != null && _waterInteraction.IsWaterAt(pos.x, pos.z, out float waterY))
                     {
-                        fxId = wpn.ImpactFxId;
+                        var splashPos = new Vector3(pos.x, waterY + 0.05f, pos.z);
+                        _fxAudio?.TriggerFx("fx_water_splash", splashPos);
+                        _waterInteraction.SpawnImpactRipple(splashPos, 5.2f, 1.15f);
                     }
-                    _fxAudio?.TriggerFx(fxId, pos);
+                    else
+                    {
+                        string fxId = ev.TagOrAssetId;
+                        if (_world.Database.Weapons.TryGetById(ev.TagOrAssetId, out var wpn) && !string.IsNullOrEmpty(wpn.ImpactFxId))
+                        {
+                            fxId = wpn.ImpactFxId;
+                        }
+                        _fxAudio?.TriggerFx(fxId, pos);
+                    }
                 }
                 else if (ev.Kind == SimEventKind.WeaponFired)
                 {
@@ -89,6 +101,12 @@ namespace Cnc.Rendering
                 }
                 else if (ev.Kind == SimEventKind.EntityDestroyed || ev.Kind == SimEventKind.EntityCrushed)
                 {
+                    if (_waterInteraction != null && _waterInteraction.IsWaterAt(pos.x, pos.z, out float waterY))
+                    {
+                        var splashPos = new Vector3(pos.x, waterY + 0.05f, pos.z);
+                        _fxAudio?.TriggerFx("fx_water_splash", splashPos);
+                        _waterInteraction.SpawnImpactRipple(splashPos, 7.0f, 1.45f);
+                    }
                     string deathFx = _world.Database.GlobalRules?.DefaultDeathFxId;
                     if (!string.IsNullOrEmpty(deathFx))
                     {

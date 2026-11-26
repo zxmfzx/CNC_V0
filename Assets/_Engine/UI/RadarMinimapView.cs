@@ -146,19 +146,19 @@ namespace Cnc.UI
             var bounds = _world.Map.Spec.Bounds ?? new MapBoundsSpec();
             var cols = _theme?.Colors ?? new UiThemeColorsSpec();
 
-            Color32 unexpCol = CncShaderIds.ParseHex(cols.RadarUnexploredHex, new Color(0.05f, 0.06f, 0.08f));
-            float exploredDim = Mathf.Clamp(cols.RadarExploredDimMul, 0.25f, 0.85f);
             Color32 oreCol = CncShaderIds.ParseHex(cols.RadarOreHex, new Color(1.0f, 0.83f, 0.28f));
+            Color32 gemCol = new Color32(255, 72, 176, 255);
             Color32 enemyCol = CncShaderIds.ParseHex(cols.RadarEnemyHex, new Color(0.96f, 0.24f, 0.22f));
             Color32 ownCol = new Color32(56, 244, 122, 255);
             Color32 blipRim = new Color32(10, 14, 18, 255);
             Color32 frustumCol = CncShaderIds.ParseHex(cols.RadarFrustumHex, new Color(0.98f, 0.78f, 0.28f));
+            float tacDim = Mathf.Clamp(cols.RadarExploredDimMul, 0.50f, 0.85f);
 
             var fog = _seat.FogState;
             int fgW = fog != null ? fog.GridWidth : 1;
             int fgH = fog != null ? fog.GridHeight : 1;
 
-            // 1. Terrain + Fog-of-War layer
+            // 1. Terrain + Modern 1A Tactical Fog layer (full map silhouette in cool shadow outside live vision)
             for (int y = 0; y < TexRes; y++)
             {
                 int fz = Mathf.Clamp((y * fgH) / TexRes, 0, fgH - 1);
@@ -174,16 +174,12 @@ namespace Cnc.UI
 
                     int fx = Mathf.Clamp((x * fgW) / TexRes, 0, fgW - 1);
                     var vis = fog.GetCellVisibility(fx, fz);
-                    if (vis == VisibilityState.Unexplored)
-                    {
-                        _framePixels[idx] = unexpCol;
-                    }
-                    else if (vis == VisibilityState.Explored)
+                    if (vis != VisibilityState.Visible)
                     {
                         _framePixels[idx] = new Color32(
-                            (byte)(baseC.r * exploredDim),
-                            (byte)(baseC.g * exploredDim),
-                            (byte)(baseC.b * exploredDim),
+                            (byte)Mathf.Min(255, baseC.r * tacDim * 0.88f),
+                            (byte)Mathf.Min(255, baseC.g * tacDim * 0.95f),
+                            (byte)Mathf.Min(255, baseC.b * tacDim * 1.06f),
                             255);
                     }
                     else
@@ -198,14 +194,14 @@ namespace Cnc.UI
             float invW = 1f / Mathf.Max(1f, bounds.WidthMeters);
             float invH = 1f / Mathf.Max(1f, bounds.HeightMeters);
 
-            // 2. Resource nodes (bright gold diamond with dark contrast rim — distinct from friendly green units)
+            // 2. Resource nodes (gold vs rich ruby/emerald gems — clearly readable over tactical fog)
             var nodes = _world.ResourceNodes;
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (nodes[i].RemainingValue <= 0f) continue;
                 int px = Mathf.Clamp((int)(((nodes[i].Position.X + halfW) * invW) * (TexRes - 1)), 0, TexRes - 1);
                 int py = Mathf.Clamp((int)(((nodes[i].Position.Z + halfH) * invH) * (TexRes - 1)), 0, TexRes - 1);
-                StampDiamondWithOutline(px, py, 3, oreCol, blipRim);
+                StampDiamondWithOutline(px, py, 3, nodes[i].IsGemVein ? gemCol : oreCol, blipRim);
             }
 
             // 3. Entities (strictly Fog-filtered when enforceFog is true; full live entities in Clear LookDev mode)

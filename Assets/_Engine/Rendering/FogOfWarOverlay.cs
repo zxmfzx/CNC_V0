@@ -16,6 +16,8 @@ namespace Cnc.Rendering
         private readonly SeatFogOfWar _fog;
         private readonly Texture2D _fogTex;
         private readonly byte[] _rawStates;
+        private readonly float[] _blurA;
+        private readonly float[] _blurB;
         private readonly Color32[] _pixels;
         private readonly Vector4 _worldRect;
         private int _lastSyncedRevision = -1;
@@ -31,6 +33,8 @@ namespace Cnc.Rendering
             int w = _fog.GridWidth;
             int h = _fog.GridHeight;
             _rawStates = new byte[w * h];
+            _blurA = new float[w * h];
+            _blurB = new float[w * h];
             _pixels = new Color32[w * h];
 
             _fogTex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: true)
@@ -63,14 +67,53 @@ namespace Cnc.Rendering
             _lastSyncedRevision = _fog.Revision;
             _fog.CopyVisibilityBytes(_rawStates);
 
+            int w = _fog.GridWidth;
+            int h = _fog.GridHeight;
             for (int i = 0; i < _rawStates.Length; i++)
             {
-                byte v = _rawStates[i] switch
+                _blurA[i] = _rawStates[i] == (byte)VisibilityState.Visible ? 1f : 0f;
+            }
+
+            // 2-pass separable 5-tap blur removes 2m cell staircase artifacts along circular vision perimeters (zero GC).
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int z = 0; z < h; z++)
                 {
-                    (byte)VisibilityState.Visible => (byte)255,
-                    (byte)VisibilityState.Explored => (byte)128,
-                    _ => (byte)0
-                };
+                    int row = z * w;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float s =
+                            _blurA[row + Math.Max(0, x - 2)] * 1f +
+                            _blurA[row + Math.Max(0, x - 1)] * 2f +
+                            _blurA[row + x] * 3f +
+                            _blurA[row + Math.Min(w - 1, x + 1)] * 2f +
+                            _blurA[row + Math.Min(w - 1, x + 2)] * 1f;
+                        _blurB[row + x] = s / 9f;
+                    }
+                }
+                for (int z = 0; z < h; z++)
+                {
+                    int zM2 = Math.Max(0, z - 2) * w;
+                    int zM1 = Math.Max(0, z - 1) * w;
+                    int z0 = z * w;
+                    int zP1 = Math.Min(h - 1, z + 1) * w;
+                    int zP2 = Math.Min(h - 1, z + 2) * w;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float s =
+                            _blurB[zM2 + x] * 1f +
+                            _blurB[zM1 + x] * 2f +
+                            _blurB[z0 + x] * 3f +
+                            _blurB[zP1 + x] * 2f +
+                            _blurB[zP2 + x] * 1f;
+                        _blurA[z0 + x] = s / 9f;
+                    }
+                }
+            }
+
+            for (int i = 0; i < _pixels.Length; i++)
+            {
+                byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(_blurA[i] * 255f), 0, 255);
                 _pixels[i] = new Color32(v, v, v, 255);
             }
 
@@ -78,7 +121,7 @@ namespace Cnc.Rendering
             _fogTex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
 
             Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarWorldRect, _worldRect);
-            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.04f, 0.44f, 0f));
+            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.52f, 0.62f, 0f));
             Shader.SetGlobalTexture(CncShaderIds.GlobalFogOfWarTex, _fogTex);
         }
 

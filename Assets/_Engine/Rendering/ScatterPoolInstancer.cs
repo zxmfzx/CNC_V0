@@ -51,6 +51,13 @@ namespace Cnc.Rendering
             }
 
             var playable = map.Terrain.PlayableBounds;
+            var mapBounds = map.Spec.Bounds;
+            float halfMapW = mapBounds != null ? mapBounds.WidthMeters * 0.5f : playable.Width * 0.5f;
+            float halfMapH = mapBounds != null ? mapBounds.HeightMeters * 0.5f : playable.Height * 0.5f;
+            float scatterMinX = -halfMapW + 3f;
+            float scatterMaxX = halfMapW - 3f;
+            float scatterMinZ = -halfMapH + 3f;
+            float scatterMaxZ = halfMapH - 3f;
             float areaSqm = Mathf.Max(1f, playable.Width * playable.Height);
             var groves = map.Spec.Generator?.ForestGroves;
             bool hasGroves = groves != null && groves.Count > 0;
@@ -92,13 +99,17 @@ namespace Cnc.Rendering
                 float maxS = pool.ScaleRange != null && pool.ScaleRange.Length >= 2 ? pool.ScaleRange[1] : 1.35f;
 
                 bool isForestBiased = hasGroves && IsVegetationPool(pool);
+                bool isBushSkirt = IsBushPool(pool);
                 bool isGroundDetail = IsGroundDetailPool(pool);
+                bool enforceTreeSpacing = isForestBiased && !isBushSkirt && !isGroundDetail;
+                List<Vector2> placedTreeCoords = enforceTreeSpacing ? new List<Vector2>(targetCount) : null;
+                const float minTreeSpacingSq = 5.2f * 5.2f;
                 int placed = 0;
 
                 if (isForestBiased)
                 {
-                    // Cluster trees/bushes/ferns organically inside parametric ForestGroves!
-                    int groveBudget = isGroundDetail ? Mathf.RoundToInt(targetCount * 0.70f) : targetCount;
+                    // Cluster trees inside groves, and feather bushes/ferns into lush natural forest-edge skirts!
+                    int groveBudget = isGroundDetail ? Mathf.RoundToInt(targetCount * 0.58f) : targetCount;
                     int perGrove = Math.Max(4, groveBudget / Math.Max(1, groves.Count));
                     for (int g = 0; g < groves.Count && placed < groveBudget; g++)
                     {
@@ -107,14 +118,46 @@ namespace Cnc.Rendering
                         int groveQuota = Math.Max(2, Mathf.RoundToInt(perGrove * Mathf.Clamp(grove.Density, 0.35f, 1.4f)));
                         float spread = Mathf.Max(8f, grove.RadiusMeters);
 
-                        for (int attempt = 0; attempt < groveQuota * 4 && placed < groveBudget; attempt++)
+                        for (int attempt = 0; attempt < groveQuota * 6 && placed < groveBudget; attempt++)
                         {
                             double ang = rng.NextDouble() * Math.PI * 2.0;
-                            float rad = (float)Math.Sqrt(rng.NextDouble()) * spread;
-                            float wx = Mathf.Clamp(grove.CenterXZ[0] + Mathf.Cos((float)ang) * rad, playable.MinX + 4f, playable.MaxX - 4f);
-                            float wz = Mathf.Clamp(grove.CenterXZ[1] + Mathf.Sin((float)ang) * rad, playable.MinZ + 4f, playable.MaxZ - 4f);
+                            float rad;
+                            if (isBushSkirt)
+                            {
+                                // 65% along organic forest perimeter skirt (0.60..1.18 R), 35% forest interior undergrowth
+                                rad = rng.NextDouble() < 0.65
+                                    ? Mathf.Lerp(0.60f, 1.18f, (float)rng.NextDouble()) * spread
+                                    : (float)Math.Sqrt(rng.NextDouble()) * 0.72f * spread;
+                            }
+                            else if (isGroundDetail)
+                            {
+                                // Feathered ferns & tufts spilling slightly past forest edges into sunlit clearings
+                                rad = Mathf.Lerp(0.50f, 1.28f, (float)rng.NextDouble()) * spread;
+                            }
+                            else
+                            {
+                                rad = (float)Math.Sqrt(rng.NextDouble()) * spread;
+                            }
+                            float wx = Mathf.Clamp(grove.CenterXZ[0] + Mathf.Cos((float)ang) * rad, scatterMinX, scatterMaxX);
+                            float wz = Mathf.Clamp(grove.CenterXZ[1] + Mathf.Sin((float)ang) * rad, scatterMinZ, scatterMaxZ);
 
                             if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
+                            if (placedTreeCoords != null)
+                            {
+                                bool tooClose = false;
+                                for (int tIdx = 0; tIdx < placedTreeCoords.Count; tIdx++)
+                                {
+                                    float dx = wx - placedTreeCoords[tIdx].x;
+                                    float dz = wz - placedTreeCoords[tIdx].y;
+                                    if (dx * dx + dz * dz < minTreeSpacingSq)
+                                    {
+                                        tooClose = true;
+                                        break;
+                                    }
+                                }
+                                if (tooClose) continue;
+                                placedTreeCoords.Add(new Vector2(wx, wz));
+                            }
 
                             int vIdx = rng.Next(0, variants.Count);
                             float scale = Mathf.Lerp(minS, maxS, (float)rng.NextDouble());
@@ -134,8 +177,8 @@ namespace Cnc.Rendering
                         int remain = targetCount - placed;
                         for (int i = 0; i < remain * 3 && placed < targetCount; i++)
                         {
-                            float wx = Mathf.Lerp(playable.MinX + 4f, playable.MaxX - 4f, (float)rng.NextDouble());
-                            float wz = Mathf.Lerp(playable.MinZ + 4f, playable.MaxZ - 4f, (float)rng.NextDouble());
+                            float wx = Mathf.Lerp(scatterMinX, scatterMaxX, (float)rng.NextDouble());
+                            float wz = Mathf.Lerp(scatterMinZ, scatterMaxZ, (float)rng.NextDouble());
                             if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
 
                             int vIdx = rng.Next(0, variants.Count);
@@ -155,18 +198,23 @@ namespace Cnc.Rendering
                     bool isRockPool = IsRockPool(pool);
                     for (int i = 0; i < targetCount * 6 && placed < targetCount; i++)
                     {
-                        float wx = Mathf.Lerp(playable.MinX + 4f, playable.MaxX - 4f, (float)rng.NextDouble());
-                        float wz = Mathf.Lerp(playable.MinZ + 4f, playable.MaxZ - 4f, (float)rng.NextDouble());
+                        float wx = Mathf.Lerp(scatterMinX, scatterMaxX, (float)rng.NextDouble());
+                        float wz = Mathf.Lerp(scatterMinZ, scatterMaxZ, (float)rng.NextDouble());
                         if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
 
-                        // Keep open flat buildable meadows & beaches 100% clean: cluster rocks strictly on slopes (>=9 deg) or forest edges
+                        // Keep open flat buildable meadows & sand clean: cluster rocks on slopes, forest edges, or coastal headland toes
                         if (isRockPool)
                         {
                             float slopeDeg = map.Terrain.SampleSlopeDeg(wx, wz);
+                            float waterY = map.Terrain.SampleWaterLevel(wx, wz);
+                            float aboveWater = !float.IsNegativeInfinity(waterY) ? (h - waterY) : 99f;
                             float u = Mathf.Clamp01((wx - playable.MinX) / Mathf.Max(1f, playable.Width));
                             float v = Mathf.Clamp01((wz - playable.MinZ) / Mathf.Max(1f, playable.Height));
                             float forestNear = map.SynthesizedSplat != null ? map.SynthesizedSplat.SampleForestDensity(u, v) : 0f;
-                            if (slopeDeg < 9.0f && forestNear < 0.18f)
+                            bool onCliff = slopeDeg >= 9.0f;
+                            bool onForestEdge = forestNear >= 0.20f && slopeDeg >= 3.5f;
+                            bool onCoastalToe = aboveWater >= 0.30f && aboveWater <= 2.6f && slopeDeg >= 5.2f;
+                            if (!onCliff && !onForestEdge && !onCoastalToe)
                             {
                                 continue;
                             }
@@ -332,6 +380,14 @@ namespace Cnc.Rendering
             string id = pool?.Id ?? string.Empty;
             return id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("boulder", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsBushPool(BiomeScatterPoolSpec pool)
+        {
+            string id = pool?.Id ?? string.Empty;
+            return id.IndexOf("bush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("shrub", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("undergrowth", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static bool IsGroundDetailPool(BiomeScatterPoolSpec pool)

@@ -89,6 +89,8 @@ namespace Cnc.Core
         [JsonProperty("repairCostPerHpRatio")] public float RepairCostPerHpRatio { get; init; } = 0.50f;
         [JsonProperty("retreatHpRatio")] public float RetreatHpRatio { get; init; } = 0.28f;
         [JsonProperty("alwaysShowPrimaryBadge")] public bool AlwaysShowPrimaryBadge { get; init; } = true;
+        [JsonProperty("enableDynamicTracks")] public bool EnableDynamicTracks { get; init; } = false;
+        [JsonProperty("dynamicTrackLifetimeSec")] public float DynamicTrackLifetimeSec { get; init; } = 15.0f;
         [JsonProperty("defaultDeathFxId")] public string DefaultDeathFxId { get; init; } = "fx_cannon_explosion";
         [JsonProperty("productionTabs")] public List<ProductionTabSpec> ProductionTabs { get; init; } = new List<ProductionTabSpec>();
         [JsonProperty("damageArmorMatrix")] public Dictionary<string, Dictionary<string, float>> DamageArmorMatrix { get; init; } =

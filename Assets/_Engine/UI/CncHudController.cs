@@ -69,6 +69,10 @@ namespace Cnc.UI
             public Image Icon;
             public Label FallbackLabel;
             public Label CornerTag;
+            public string CommandKey;
+            public string DefaultLabel;
+            public string DefaultHoverTitle;
+            public string DefaultHoverBody;
             public bool Hovered;
             public string HoverTitle;
             public string HoverBody;
@@ -150,7 +154,8 @@ namespace Cnc.UI
         private TexturedButtonView _collapseBtn;
         private readonly List<TexturedButtonView> _tabViews = new List<TexturedButtonView>(4);
         private float _activeM1Width = M1UpperWidth;
-        private float _activeRadarSize = 298f;
+        private float _activeM1Height = M1Height;
+        private float _activeRadarSize = 272f;
         private float _activeRadarTop = 10f;
 
         // M2 (Mid-Right 260 x dynamic)
@@ -221,6 +226,9 @@ namespace Cnc.UI
         private Key _keyFocusHome = Key.Space;
         private Key _keyPause = Key.Escape;
         private Key _keyToggleFog = Key.F9;
+
+        private static readonly UiThemeLabelsSpec DefaultLabels = new UiThemeLabelsSpec();
+        private UiThemeLabelsSpec ActiveLabels => _activeTheme?.Labels ?? DefaultLabels;
 
         public UiThemeSpec ActiveTheme => _activeTheme;
 
@@ -536,7 +544,7 @@ namespace Cnc.UI
                 int idx = i;
                 var tb = CreateTexturedButton($"M1_Tool_{toolKeys[i]}", 36f + i * 56f, 6f, 52f, 28f,
                     toolGlyphs[i], toolTitles[i], toolDescs[i], fromBottomBar: false,
-                    onClick: () => _input?.ToggleToolMode(toolModes[idx]));
+                    onClick: () => _input?.ToggleToolMode(toolModes[idx]), commandKey: $"Tool{toolKeys[i]}");
                 _m1Container.Add(tb.Root);
                 _m1ToolButtons[i] = tb;
             }
@@ -563,8 +571,9 @@ namespace Cnc.UI
                 int cons = econ?.PowerConsumed ?? 0;
                 int surplus = prod - cons;
                 int tight = _activeTheme?.PowerMeter?.TightThreshold ?? 25;
-                string st = cons > prod ? "低电警告！" : (cons > 0 && surplus <= tight ? "电力吃紧！" : "供电正常");
-                return ("电力仪 (Power)", $"发电: {prod} | 耗电: {cons}\n状态: {st}", false);
+                var lbls = ActiveLabels;
+                string st = cons > prod ? lbls.PowerLowText : (cons > 0 && surplus <= tight ? lbls.PowerTightText : lbls.PowerOkText);
+                return (lbls.PowerTitle, $"发电: {prod} | 耗电: {cons}\n状态: {st}", false);
             });
             _m1Container.Add(_powerMeter);
 
@@ -614,7 +623,7 @@ namespace Cnc.UI
             RegisterDynamicHover(_fundsWell, () =>
             {
                 int f = _input?.CachedObservation?.Economy?.Funds ?? 0;
-                return ("资金 (Funds)", $"当前可用资金: ${f:N0}\n矿车自动采矿返航持续增加。", false);
+                return (ActiveLabels.FundsTitle, $"当前可用资金: ${f:N0}\n矿车自动采矿返航持续增加。", false);
             });
             _m1Container.Add(_fundsWell);
 
@@ -644,8 +653,11 @@ namespace Cnc.UI
 
                 var corner = new Label(DefaultTabShortTags[i]) { pickingMode = PickingMode.Ignore };
                 corner.style.position = Position.Absolute;
-                corner.style.right = 3f;
+                corner.style.right = 2f;
                 corner.style.bottom = 2f;
+                corner.style.paddingLeft = 2f;
+                corner.style.paddingRight = 2f;
+                corner.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.76f);
                 corner.style.unityTextAlign = TextAnchor.LowerRight;
                 tv.Root.Add(corner);
                 tv.CornerTag = corner;
@@ -881,8 +893,11 @@ namespace Cnc.UI
                 onClick: () => _input?.TriggerActiveAbility());
             var abilKey = new Label("F") { pickingMode = PickingMode.Ignore };
             abilKey.style.position = Position.Absolute;
-            abilKey.style.left = 5f;
+            abilKey.style.left = 3f;
             abilKey.style.top = 3f;
+            abilKey.style.paddingLeft = 3f;
+            abilKey.style.paddingRight = 3f;
+            abilKey.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.76f);
             _m3AbilityBtn.Root.Add(abilKey);
             _m3AbilityBtn.CornerTag = abilKey;
             _m3Container.Add(_m3AbilityBtn.Root);
@@ -954,7 +969,7 @@ namespace Cnc.UI
                         if (item.Key == "AttackMove") _input?.ArmAttackMove();
                         else if (item.Key == "Stop") _input?.IssueStop();
                         else if (item.Key == "Deploy") _input?.TriggerActiveAbility();
-                    });
+                    }, commandKey: item.Key);
                 _m4Container.Add(btn.Root);
                 _m4LeftBtns.Add(btn);
             }
@@ -975,7 +990,7 @@ namespace Cnc.UI
                 var st = M4RightStances[i];
                 var btn = CreateTexturedButton($"M4_Stance_{st.Key}", 272f + i * 52f, 5f, 48f, 32f,
                     st.Label, st.Title, st.Desc, fromBottomBar: true,
-                    onClick: () => _input?.SetReflexStanceForSelected(st.StanceTag));
+                    onClick: () => _input?.SetReflexStanceForSelected(st.StanceTag), commandKey: st.Key);
                 _m4Container.Add(btn.Root);
                 _m4RightBtns.Add(btn);
             }
@@ -1089,7 +1104,8 @@ namespace Cnc.UI
             string hoverTitle,
             string hoverBody,
             bool fromBottomBar,
-            Action onClick)
+            Action onClick,
+            string commandKey = null)
         {
             var root = new VisualElement { name = name, pickingMode = PickingMode.Position };
             root.style.position = Position.Absolute;
@@ -1121,6 +1137,10 @@ namespace Cnc.UI
                 Root = root,
                 Icon = icon,
                 FallbackLabel = lbl,
+                CommandKey = commandKey,
+                DefaultLabel = fallbackText ?? string.Empty,
+                DefaultHoverTitle = hoverTitle,
+                DefaultHoverBody = hoverBody,
                 HoverTitle = hoverTitle,
                 HoverBody = hoverBody,
                 FromBottomBar = fromBottomBar
@@ -1207,22 +1227,38 @@ namespace Cnc.UI
             Color hotkeyCol = _themeBinder.ParseColor(cols.HotkeyTextHex, new Color(1f, 0.89f, 0.48f));
             int slicePx = Mathf.Clamp(lay.SliceBorderPx, 2, 48);
 
-            // M1 Dynamic Upper Layout: when ShowTopToolBar is false (Z/X/C are pure hotkeys!),
-            // reclaim the entire 28px top bar to enlarge Radar & Power Tube to 298x298 (+20% area)!
+            // Apply modern 1080p HiDPI UI scale (default 0.86 -> crisp 2.3x oversampled bevels & 30%+ open right-flank view!)
+            float uiScale = Mathf.Clamp(lay.UiScale > 0.1f ? lay.UiScale : 0.86f, 0.70f, 1.25f);
+            if (_uiDoc != null && _uiDoc.panelSettings != null)
+            {
+                _uiDoc.panelSettings.referenceResolution = new Vector2Int(
+                    Mathf.RoundToInt(1920f / uiScale),
+                    Mathf.RoundToInt(1080f / uiScale));
+            }
+
+            // M1 Stepped Skeleton: strictly lock width at 316px (zero horizontal plate distortion, 0.0px step alignment with 260px M2/M3!).
+            // When ShowTopToolBar is false, shift M1 content up by 30px (total height 362px, matching 704x756 m1_panel_bg_compact.png).
             bool showTopTools = lay.ShowTopToolBar;
-            _activeRadarSize = showTopTools ? 272f : Mathf.Clamp(lay.RadarSizePx > 0 ? lay.RadarSizePx : 298f, 272f, 300f);
-            _activeRadarTop = showTopTools ? 40f : 10f;
-            float radarLeft = showTopTools ? 36f : 34f;
-            _activeM1Width = showTopTools ? M1UpperWidth : (radarLeft + _activeRadarSize + 6f);
-            float lowerOffX = _activeM1Width - SidebarWidth;
+            float topShift = showTopTools ? 0f : 30f;
+            _activeM1Width = M1UpperWidth;
+            float activeUpperH = M1UpperHeight - topShift;
+            _activeM1Height = M1Height - topShift;
+            _activeRadarSize = 272f;
+            _activeRadarTop = 40f - topShift;
+            float radarLeft = 36f;
+            float lowerOffX = LowerOffsetX;
 
             _m1Container.style.width = _activeM1Width;
+            _m1Container.style.height = _activeM1Height;
             _m1UpperHit.style.width = _activeM1Width;
+            _m1UpperHit.style.height = activeUpperH;
             _m1LowerHit.style.left = lowerOffX;
+            _m1LowerHit.style.top = activeUpperH;
+            _m2Container.style.top = _activeM1Height;
 
             // M1 Plate
-            ApplyModulePlate(_m1Plate, texs.M1PanelBgUri, texs.WindowFrameUri, _activeM1Width, M1Height,
-                -M1BleedLeft, 0f, _activeM1Width + M1BleedLeft, M1Height + M1BleedBottom, panelBg, borderCol, accentCol, slicePx, plateAlpha);
+            ApplyModulePlate(_m1Plate, texs.M1PanelBgUri, texs.WindowFrameUri, _activeM1Width, _activeM1Height,
+                -M1BleedLeft, 0f, _activeM1Width + M1BleedLeft, _activeM1Height + M1BleedBottom, panelBg, borderCol, accentCol, slicePx, plateAlpha);
 
             // Optional top tool buttons (hidden when ShowTopToolBar == false — zero Z/X/C clutter!)
             for (int i = 0; i < 3; i++)
@@ -1293,6 +1329,7 @@ namespace Cnc.UI
 
             // M1 Funds well (strictly aligned with lower 260px M2/M3 column!)
             _fundsWell.style.left = lowerOffX + 8f;
+            _fundsWell.style.top = 315f - topShift;
             var fundsBgTex = _themeBinder.TryGetCachedTexture(texs.FundsBgUri);
             if (fundsBgTex != null)
             {
@@ -1308,13 +1345,15 @@ namespace Cnc.UI
             _themeBinder.ApplyFont(_fundsLabel, numeric: true, Mathf.Clamp(typo.FundsFontSize, 11, 20), typo.FundsBold, fundsCol);
 
             // M1 Collapse button (snug left of Q tab)
-            _collapseBtn.Root.style.left = Math.Max(8f, lowerOffX - 52f);
+            _collapseBtn.Root.style.left = Math.Max(8f, lowerOffX - 48f);
+            _collapseBtn.Root.style.top = 342f - topShift;
             _collapseBtn.Root.style.display = lay.ShowCollapseButton ? DisplayStyle.Flex : DisplayStyle.None;
 
             // M1 4 Production Tabs (strictly aligned above M2 3-column grid!)
             for (int i = 0; i < _tabViews.Count; i++)
             {
                 _tabViews[i].Root.style.left = lowerOffX + 8f + i * 62f;
+                _tabViews[i].Root.style.top = 342f - topShift;
                 if (_tabViews[i].CornerTag != null)
                 {
                     string keyStr = i < _tabHotkeys.Count && _tabHotkeys[i] != Key.None ? _tabHotkeys[i].ToString() : DefaultTabShortTags[i];
@@ -1402,6 +1441,18 @@ namespace Cnc.UI
                 UiThemeBinder.SetBorder(_pauseModalBox, 1.5f, borderCol);
             }
             _themeBinder.ApplyFont(_pauseModalTitle, numeric: false, 15, true, textCol);
+            var lbls = ActiveLabels;
+            _pauseModalTitle.text = lbls.PauseMenuTitle;
+            if (_modalButtons.Count >= 4)
+            {
+                _modalButtons[0].FallbackLabel.text = lbls.PauseResumeText;
+                _modalButtons[1].FallbackLabel.text = lbls.PauseRestartText;
+                _modalButtons[2].FallbackLabel.text = lbls.PauseToggleFogText;
+                _modalButtons[3].FallbackLabel.text = lbls.PauseQuitText;
+            }
+            ApplyCommandLabelOverrides(_m1ToolButtons);
+            ApplyCommandLabelOverrides(_m4LeftBtns);
+            ApplyCommandLabelOverrides(_m4RightBtns);
 
             // Card slot fonts
             for (int i = 0; i < _cardSlots.Count; i++)
@@ -1417,6 +1468,25 @@ namespace Cnc.UI
             _healthBarRenderer?.ApplyTheme(_activeTheme);
             HandleToolModeChanged(_input != null ? _input.ActiveToolMode : StructureToolMode.None);
             _lastAppliedTexRev = _themeBinder.TextureRevision;
+        }
+
+        private void ApplyCommandLabelOverrides(IReadOnlyList<TexturedButtonView> buttons)
+        {
+            if (buttons == null) return;
+            var map = ActiveLabels.CommandTexts;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var btn = buttons[i];
+                if (btn == null) continue;
+                UiThemeCommandTextSpec spec = null;
+                if (!string.IsNullOrEmpty(btn.CommandKey) && map != null)
+                {
+                    map.TryGetValue(btn.CommandKey, out spec);
+                }
+                btn.FallbackLabel.text = spec != null && !string.IsNullOrEmpty(spec.Label) ? spec.Label : btn.DefaultLabel;
+                btn.HoverTitle = spec != null && !string.IsNullOrEmpty(spec.Title) ? spec.Title : btn.DefaultHoverTitle;
+                btn.HoverBody = spec != null && !string.IsNullOrEmpty(spec.Description) ? spec.Description : btn.DefaultHoverBody;
+            }
         }
 
         private void ApplyModulePlate(
@@ -1862,17 +1932,23 @@ namespace Cnc.UI
             // Left-overhang collapse button
             if (_activeTheme?.Layout?.ShowCollapseButton == true)
             {
+                var lbls = ActiveLabels;
                 string colUri = _m2Expanded && !string.IsNullOrEmpty(texs?.CollapseIconOnUri)
                     ? texs.CollapseIconOnUri
                     : texs?.CollapseIconUri;
                 _collapseBtn.FallbackLabel.text = _m2Expanded ? "▲" : "▼";
-                _collapseBtn.HoverTitle = _m2Expanded ? "收起面板" : "展开面板";
+                _collapseBtn.HoverTitle = _m2Expanded ? lbls.CollapseOpenLabel : lbls.CollapseClosedLabel;
+                _collapseBtn.HoverBody = lbls.CollapseDesc;
                 ApplyFourStateButton(_collapseBtn, _m2Expanded, available: true,
                     _m2Expanded ? hlBg : cardBg, _m2Expanded ? hlBorder : borderCol,
                     _themeBinder.TryGetCachedTexture(colUri), 46f, 13, textCol, iconPadX: 7f, iconPadY: 7f);
             }
 
             // 4 Production Tabs
+            var lay = _activeTheme?.Layout ?? new UiThemeLayoutSpec();
+            var typo = _activeTheme?.Typography ?? new UiThemeTypographySpec();
+            float tabPad = Mathf.Clamp(lay.TabIconPaddingPx, 2f, 16f);
+            Color hotkeyCol = _themeBinder.ParseColor(cols.HotkeyTextHex, new Color(1f, 0.89f, 0.48f));
             for (int i = 0; i < _tabViews.Count && i < _tabs.Count; i++)
             {
                 var tv = _tabViews[i];
@@ -1888,8 +1964,15 @@ namespace Cnc.UI
 
                 Color bg = active ? hlBg : (tabAvail ? cardBg : disBg);
                 ApplyFourStateButton(tv, active, available: tabAvail, bg, active ? hlBorder : borderCol,
-                    _themeBinder.TryGetCachedTexture(iconUri), 46f, 12, textCol, iconPadX: 8f, iconPadY: 6f);
+                    _themeBinder.TryGetCachedTexture(iconUri), 46f, 12, textCol, iconPadX: tabPad, iconPadY: Mathf.Max(2f, tabPad - 1f));
                 tv.Icon.tintColor = tabAvail ? Color.white : new Color(0.50f, 0.52f, 0.56f, 0.72f);
+
+                if (tv.CornerTag != null)
+                {
+                    tv.CornerTag.style.display = lay.ShowTabHotkeyBadge ? DisplayStyle.Flex : DisplayStyle.None;
+                    Color cornerCol = tabAvail ? hotkeyCol : new Color(hotkeyCol.r * 0.55f, hotkeyCol.g * 0.55f, hotkeyCol.b * 0.55f, 0.48f);
+                    _themeBinder.ApplyFont(tv.CornerTag, numeric: false, Mathf.Clamp(typo.HotkeyFontSize, 9, 13), typo.HotkeyBold, cornerCol);
+                }
 
                 string keyHint = i < _tabHotkeys.Count && _tabHotkeys[i] != Key.None ? _tabHotkeys[i].ToString() : DefaultTabShortTags[i];
                 tv.HoverTitle = $"{_tabs[i].DisplayName} ({keyHint})";
@@ -1905,21 +1988,18 @@ namespace Cnc.UI
         {
             if (!_m2Expanded) return 0f;
 
-            int count;
             if (_showingSelectionGrid)
             {
                 bool isGrouped = _selectionGroupsScratch.Count > 1 || _selectedScratch.Count > MaxGridSlots;
-                count = isGrouped ? Math.Min(MaxGridSlots, _selectionGroupsScratch.Count) : Math.Min(MaxGridSlots, _selectedScratch.Count);
-            }
-            else
-            {
-                count = (_activeTabIndex >= 0 && _activeTabIndex < _tabCatalogs.Count) ? Math.Min(MaxGridSlots, _tabCatalogs[_activeTabIndex].Count) : 0;
-                // Keep classic 3x3 minimum (9 slots) when production tab is open so empty_slot shutters look balanced
-                count = Math.Max(9, count);
+                int selCount = isGrouped ? Math.Min(MaxGridSlots, _selectionGroupsScratch.Count) : Math.Min(MaxGridSlots, _selectedScratch.Count);
+                if (selCount <= 0) return 0f;
+                int selRows = Mathf.Clamp((selCount + 2) / 3, 1, 5);
+                return selRows * CardHeight + (selRows - 1) * CardGapY + CardPadY * 2f;
             }
 
-            if (count <= 0) return 0f;
-            int rows = Mathf.Clamp((count + 2) / 3, 1, 5);
+            int catCount = (_activeTabIndex >= 0 && _activeTabIndex < _tabCatalogs.Count) ? Math.Min(MaxGridSlots, _tabCatalogs[_activeTabIndex].Count) : 0;
+            int minRows = Mathf.Clamp(_activeTheme?.Layout?.CardRows ?? 4, 3, 5);
+            int rows = Mathf.Clamp(Math.Max(minRows, (catCount + 2) / 3), 1, 5);
             return rows * CardHeight + (rows - 1) * CardGapY + CardPadY * 2f;
         }
 
@@ -2070,7 +2150,7 @@ namespace Cnc.UI
                             isReady = buildSlot.IsReady;
                             isBuilding = !isReady;
                             structRemaining = buildSlot.RemainingSec;
-                            topBadge = isReady ? "就绪" : $"{Mathf.RoundToInt(progress * 100f)}%";
+                            topBadge = isReady ? ActiveLabels.ReadyBadge : $"{Mathf.RoundToInt(progress * 100f)}%";
                         }
                         else
                         {
@@ -2114,9 +2194,18 @@ namespace Cnc.UI
                 slot.TopBadgeLabel.text = topBadge;
                 slot.TopBadgeLabel.style.color = isReady ? new Color(0.32f, 1f, 0.45f, 1f) : new Color(1f, 0.90f, 0.40f, 1f);
                 slot.TopBadgeLabel.style.backgroundColor = string.IsNullOrEmpty(topBadge) ? Color.clear : new Color(0.03f, 0.04f, 0.06f, 0.78f);
-                slot.BottomCostLabel.text = $"${spec.Cost}";
-                slot.BottomCostLabel.style.color = affordable ? new Color(1f, 0.90f, 0.45f, 1f) : new Color(1f, 0.35f, 0.32f, 1f);
-                slot.BottomCostLabel.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.76f);
+                bool hideCost = (_activeTheme?.Layout?.HideCostWhenConstructing ?? true) && (isBuilding || isReady || queued > 0);
+                if (hideCost)
+                {
+                    slot.BottomCostLabel.text = string.Empty;
+                    slot.BottomCostLabel.style.backgroundColor = Color.clear;
+                }
+                else
+                {
+                    slot.BottomCostLabel.text = $"${spec.Cost}";
+                    slot.BottomCostLabel.style.color = affordable ? new Color(1f, 0.90f, 0.45f, 1f) : new Color(1f, 0.35f, 0.32f, 1f);
+                    slot.BottomCostLabel.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.76f);
+                }
 
                 // Hover tooltip details
                 string prereqLine = string.Empty;
@@ -2370,24 +2459,25 @@ namespace Cnc.UI
             if (hpFillTex != null)
             {
                 _m3HpFill.style.backgroundColor = Color.clear;
-                UiThemeBinder.ApplyImage(_m3HpFill, hpFillTex, ScaleMode.StretchToFill, new Color(hpCol.r, hpCol.g, hpCol.b, 0.94f));
+                UiThemeBinder.ApplyImage(_m3HpFill, hpFillTex, ScaleMode.StretchToFill, new Color(hpCol.r * 0.72f, hpCol.g * 0.72f, hpCol.b * 0.72f, 0.94f));
             }
             else
             {
                 _m3HpFill.image = null;
                 _m3HpFill.style.display = DisplayStyle.Flex;
-                _m3HpFill.style.backgroundColor = new Color(hpCol.r * 0.65f, hpCol.g * 0.65f, hpCol.b * 0.65f, 0.92f);
+                _m3HpFill.style.backgroundColor = new Color(hpCol.r * 0.56f, hpCol.g * 0.56f, hpCol.b * 0.56f, 0.92f);
             }
 
+            var lbls = ActiveLabels;
             string flags = string.Empty;
             if (!isMixed)
             {
-                if (primary.IsPowerDisabled) flags += " [断电]";
-                if (primary.IsRepairing) flags += " [修理]";
-                if (_world.IsPrimaryBuilding(primary)) flags += " [主要]";
+                if (primary.IsPowerDisabled) flags += lbls.PowerOfflineSuffix;
+                if (primary.IsRepairing) flags += lbls.RepairingSuffix;
+                if (_world.IsPrimaryBuilding(primary)) flags += lbls.PrimarySuffix;
             }
             _m3TitleLabel.text = isMixed
-                ? $"混合编队 ({_selectedScratch.Count})"
+                ? string.Format(CultureInfo.InvariantCulture, lbls.MixedSelectionFormat, _selectedScratch.Count)
                 : $"{primary.Spec.DisplayName}{flags}";
 
             // 2. Count slot
@@ -2407,9 +2497,9 @@ namespace Cnc.UI
                 texs?.SkillIconUris?.TryGetValue(key, out uri);
                 ApplyFourStateButton(_m3AbilityBtn, active: true, available: true, hlBg, hlBorder,
                     _themeBinder.TryGetCachedTexture(uri), 76f, 12, textCol, iconPadX: 4f, iconPadY: 4f);
-                _m3AbilityBtn.CornerTag.style.display = DisplayStyle.Flex;
-                _m3AbilityBtn.HoverTitle = deployTargetIsStruct ? "部署建造厂 (F)" : "收纳回 MCV (F)";
-                _m3AbilityBtn.HoverBody = ">> 按 F 或点击立即部署 / 收纳变形。";
+                _m3AbilityBtn.CornerTag.style.display = (_activeTheme?.Layout?.ShowTabHotkeyBadge ?? true) ? DisplayStyle.Flex : DisplayStyle.None;
+                _m3AbilityBtn.HoverTitle = string.Format(CultureInfo.InvariantCulture, deployTargetIsStruct ? lbls.DeployTitle : lbls.PackTitle, "F");
+                _m3AbilityBtn.HoverBody = string.Format(CultureInfo.InvariantCulture, lbls.DeployDesc, "F");
             }
             else
             {
@@ -2418,8 +2508,8 @@ namespace Cnc.UI
                 _m3AbilityBtn.Icon.style.display = DisplayStyle.None;
                 _m3AbilityBtn.FallbackLabel.style.display = DisplayStyle.None;
                 _m3AbilityBtn.CornerTag.style.display = DisplayStyle.None;
-                _m3AbilityBtn.HoverTitle = "主动技能 (F)";
-                _m3AbilityBtn.HoverBody = "当前对象无额外主动技能。";
+                _m3AbilityBtn.HoverTitle = string.Format(CultureInfo.InvariantCulture, lbls.NoAbilityTitle, "F");
+                _m3AbilityBtn.HoverBody = lbls.NoAbilityDesc;
             }
 
             // 4. Portrait / Faction Emblem
@@ -2455,13 +2545,14 @@ namespace Cnc.UI
             Color stanceBorder = _themeBinder.ParseColor(cols.StanceActiveBorderHex, new Color(1f, 0.90f, 0.50f));
             Color textCol = _themeBinder.ParseColor(cols.TextHex, Color.white);
 
+            float cmdPad = Mathf.Clamp(_activeTheme?.Layout?.CommandIconPaddingPx ?? 4f, 1f, 12f);
             for (int i = 0; i < _m4LeftBtns.Count && i < M4LeftCommands.Length; i++)
             {
                 var item = M4LeftCommands[i];
                 bool act = item.Key == "AttackMove" && _input != null && _input.IsAttackMoveArmed;
                 ApplyFourStateButton(_m4LeftBtns[i], act, available: true,
                     act ? accentCol : cardBg, act ? fundsCol : borderCol,
-                    ResolveAuxOrSkillTex(item.Key), 32f, 11, textCol, iconPadX: 5f, iconPadY: 3f);
+                    ResolveAuxOrSkillTex(item.Key), 32f, 11, textCol, iconPadX: cmdPad + 1f, iconPadY: Math.Max(1f, cmdPad - 1f));
             }
 
             string curStance = _input?.ActiveStanceTag ?? "Default";
@@ -2471,7 +2562,7 @@ namespace Cnc.UI
                 bool act = string.Equals(curStance, st.StanceTag, StringComparison.OrdinalIgnoreCase);
                 ApplyFourStateButton(_m4RightBtns[i], act, available: true,
                     act ? stanceBg : cardBg, act ? stanceBorder : borderCol,
-                    ResolveAuxOrSkillTex(st.Key), 32f, 11, textCol, iconPadX: 4f, iconPadY: 2f);
+                    ResolveAuxOrSkillTex(st.Key), 32f, 11, textCol, iconPadX: cmdPad, iconPadY: Math.Max(1f, cmdPad - 2f));
             }
         }
 
@@ -2682,7 +2773,8 @@ namespace Cnc.UI
                 }
                 else
                 {
-                    string text = showOffline ? "断电" : (showRepair ? "修理中" : "主要");
+                    var lbls = ActiveLabels;
+                    string text = showOffline ? lbls.WorldOfflineText : (showRepair ? lbls.WorldRepairText : lbls.WorldPrimaryText);
                     Color border = showOffline
                         ? new Color(0.30f, 0.72f, 1f, 0.95f)
                         : (showRepair ? new Color(0.30f, 0.96f, 0.45f, 0.95f) : new Color(1f, 0.85f, 0.25f, 0.95f));

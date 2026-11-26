@@ -11,6 +11,8 @@
   "repairCostPerHpRatio": 0.5,
   "retreatHpRatio": 0.28,
   "alwaysShowPrimaryBadge": true,
+  "enableDynamicTracks": false,
+  "dynamicTrackLifetimeSec": 15.0,
   "defaultDeathFxId": "fx_cannon_explosion",
   "productionTabs": [
     {

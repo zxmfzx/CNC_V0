@@ -16,6 +16,7 @@ namespace Cnc.Rendering
         public Material TerrainMaterial { get; }
         public Material WaterMaterial { get; }
         public ScatterPoolInstancer ScatterInstancer { get; }
+        public ResourceVeinCarpetRenderer VeinCarpet { get; }
 
         public AssembledMapView(
             GameObject root,
@@ -24,7 +25,8 @@ namespace Cnc.Rendering
             int scatterCount,
             Material terrainMat,
             Material waterMat,
-            ScatterPoolInstancer scatterInstancer)
+            ScatterPoolInstancer scatterInstancer,
+            ResourceVeinCarpetRenderer veinCarpet)
         {
             Root = root;
             TerrainChunkCount = chunkCount;
@@ -33,6 +35,7 @@ namespace Cnc.Rendering
             TerrainMaterial = terrainMat;
             WaterMaterial = waterMat;
             ScatterInstancer = scatterInstancer;
+            VeinCarpet = veinCarpet;
         }
     }
 
@@ -191,8 +194,12 @@ namespace Cnc.Rendering
             var scatterInstancer = root.AddComponent<ScatterPoolInstancer>();
             await scatterInstancer.BuildFromBiomeAsync(biome, map, db, assets, materials, scope);
 
+            // 6. GPU-instanced fine RA2 gold & rich gem ore carpets synchronized with ResourceNodes
+            var veinCarpet = root.AddComponent<ResourceVeinCarpetRenderer>();
+            await veinCarpet.BuildAsync(map, db, assets, materials);
+
             return new AssembledMapView(
-                root, chunkCount, roadCount, scatterInstancer.TotalInstanceCount, terrainMat, waterMat, scatterInstancer);
+                root, chunkCount, roadCount, scatterInstancer.TotalInstanceCount, terrainMat, waterMat, scatterInstancer, veinCarpet);
         }
 
         private static int BuildTerrainChunks(LoadedMapPackage map, Material terrainMat, Transform parent, DisposableScope scope)
@@ -296,11 +303,20 @@ namespace Cnc.Rendering
             float outW = halfW + apronWidth;
             float outH = halfH + apronWidth;
 
-            // High-density inner edge strips overlap 1.5m inward beneath map edges to guarantee zero T-junction seam cracks.
-            BuildApronStrip("Apron_South", -outW, outW, -outH, -halfH + 1.5f, 65, 9, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_North", -outW, outW, halfH - 1.5f, outH, 65, 9, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_West", -outW, -halfW + 1.5f, -halfH, halfH, 9, 65, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_East", halfW - 1.5f, outW, -halfH, halfH, 9, 65, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            // Match inner terrain chunk edge vertex density along map perimeter & cleanly fill corners.
+            float cell = Mathf.Max(1f, bounds.CellSizeMeters);
+            int edgeVertsX = Mathf.Clamp(Mathf.RoundToInt(totalW / cell) + 1, 65, 257);
+            int edgeVertsZ = Mathf.Clamp(Mathf.RoundToInt(totalH / cell) + 1, 65, 257);
+
+            BuildApronStrip("Apron_South", -halfW, halfW, -outH, -halfH + 1.5f, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_North", -halfW, halfW, halfH - 1.5f, outH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_West", -outW, -halfW + 1.5f, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_East", halfW - 1.5f, outW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+
+            BuildApronStrip("Apron_SW", -outW, -halfW + 1.5f, -outH, -halfH + 1.5f, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_SE", halfW - 1.5f, outW, -outH, -halfH + 1.5f, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_NW", -outW, -halfW + 1.5f, halfH - 1.5f, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_NE", halfW - 1.5f, outW, halfH - 1.5f, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
         }
 
         private static void BuildApronStrip(

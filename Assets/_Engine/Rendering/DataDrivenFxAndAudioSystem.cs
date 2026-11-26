@@ -87,6 +87,26 @@ namespace Cnc.Rendering
                 CncShaderIds.ParseHex(spec.ColorStartHex, new Color(1f, 0.7f, 0.2f)),
                 CncShaderIds.ParseHex(spec.ColorEndHex, new Color(0.2f, 0.2f, 0.2f)));
 
+            var shape = ps.shape;
+            bool isWaterSplash = fxId.IndexOf("water", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isWaterSplash)
+            {
+                main.gravityModifier = 1.35f;
+                main.startSpeed = new ParticleSystem.MinMaxCurve(6.5f, 14.5f);
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = 24f;
+                shape.radius = 0.45f;
+                shape.rotation = new Vector3(-90f, 0f, 0f);
+            }
+            else
+            {
+                main.gravityModifier = 0.25f;
+                main.startSpeed = new ParticleSystem.MinMaxCurve(2.0f, 9.0f);
+                shape.shapeType = ParticleSystemShapeType.Sphere;
+                shape.radius = 0.6f;
+                shape.rotation = Vector3.zero;
+            }
+
             int burst = spec.BurstCount > 0 ? spec.BurstCount : 12;
             ps.Emit(burst);
         }

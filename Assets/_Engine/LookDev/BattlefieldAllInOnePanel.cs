@@ -484,8 +484,39 @@ namespace Cnc.LookDev
                 SetStatus("已发射翻滚坠落残骸，落点 (10,0) 造成敌我溅射！");
                 AddFeed("发射翻滚坠落残骸落向 (10,0)");
             });
-            bWreck.style.marginBottom = 8;
+            bWreck.style.marginBottom = 4;
             root.Add(bWreck);
+
+            var bWaterTest = CreateStyledButton("海面动态测试：刷海啸两栖舰队 + 落水炮击水柱", () =>
+            {
+                var world = _boot?.World;
+                if (world == null) return;
+                float lakeX = 0f;
+                float lakeZ = -82f;
+                for (int i = -1; i <= 1; i++)
+                {
+                    var u = world.SpawnEntity("unit_empire_tsunami_tank", 1, new Float3(lakeX - 18f, 0f, lakeZ + i * 7f), 90f);
+                    if (u != null)
+                    {
+                        u.Waypoints.Add(new Float3(lakeX + 18f, 0f, lakeZ + i * 7f));
+                        u.WaypointIndex = 0;
+                    }
+                }
+                for (int s = 0; s < 3; s++)
+                {
+                    world.SpawnBallisticProjectile(
+                        ownerSeatId: 1,
+                        weaponId: "wpn_tank_cannon_120mm",
+                        visualModelId: "model_allied_guardian_tank",
+                        startPos: new Float3(lakeX - 16f, 18f, lakeZ + (s - 1) * 6f),
+                        initialVelocity: new Float3(10.5f, 3.0f, (s - 1) * 1.4f));
+                }
+                _boot.CameraController?.FocusOn(new Vector3(lakeX, 0f, lakeZ));
+                SetStatus("已在深水湖区部署 3 辆巡航两栖海啸坦克与落水炮弹，观察船尾V形尾迹与水柱波纹！");
+                AddFeed("在 (0, -82) 湖区触发两栖尾迹与落水波纹测试");
+            });
+            bWaterTest.style.marginBottom = 8;
+            root.Add(bWaterTest);
 
             root.Add(CreateSectionHeader("3. 采矿经济与 50ms 战术反射"));
             var bEco = CreateStyledButton("基地一键部署精炼厂 + 自动矿车", () =>

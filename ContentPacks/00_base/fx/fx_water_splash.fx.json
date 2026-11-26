@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "fx_water_splash",
+  "kind": "ParticleBurst",
+  "durationSec": 0.85,
+  "burstCount": 26,
+  "startSizeRange": [
+    0.75,
+    2.15
+  ],
+  "colorStartHex": "#F2FAFF",
+  "colorEndHex": "#7EB8D8"
+}

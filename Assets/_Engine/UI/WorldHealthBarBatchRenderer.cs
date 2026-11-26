@@ -196,6 +196,25 @@ namespace Cnc.UI
             Vector4 bgVec,
             Vector4 borderVec)
         {
+            // 1) Always render a subtle depth-tested grounded Contact AO shadow disc beneath visible structures & units
+            var terrain = _world.Map?.Terrain;
+            float groundY = terrain != null ? terrain.SampleHeight(worldPos.x, worldPos.z) : worldPos.y;
+            float waterY = terrain != null ? terrain.SampleWaterLevel(worldPos.x, worldPos.z) : float.NegativeInfinity;
+            bool onWater = !float.IsNegativeInfinity(waterY) && waterY > groundY + 0.05f;
+            float surfaceY = onWater ? waterY : groundY;
+            float heightAboveSurface = Mathf.Max(0f, worldPos.y - surfaceY);
+            float heightAtten = Mathf.Clamp01(1f - heightAboveSurface * 0.22f);
+
+            if (heightAtten > 0.05f)
+            {
+                float aoDiameter = Mathf.Clamp(footprintRadius * (isStructure ? 2.55f : 2.75f), isStructure ? 5.4f : 3.4f, isStructure ? 25.0f : 12.5f);
+                float aoAlpha = (isStructure ? 0.56f : 0.44f) * heightAtten * (onWater ? 0.45f : 1.0f);
+                Vector3 aoPos = new Vector3(worldPos.x, surfaceY + 0.07f, worldPos.z);
+                PushRingInstance(ref ringCount, aoPos, Quaternion.Euler(90f, 0f, 0f),
+                    new Vector3(aoDiameter, aoDiameter, 1f), -2.0f,
+                    new Vector4(0.03f, 0.045f, 0.065f, aoAlpha), bgVec, borderVec);
+            }
+
             bool selected = _input.IsEntitySelected(entityId);
             bool damaged = hp < maxHp - 0.1f;
             if (!selected && !damaged) return;
@@ -204,7 +223,7 @@ namespace Cnc.UI
             {
                 // Depth-tested ground circular selection ring beneath selected unit/structure (occluded by 3D hull/roof)
                 float ringDiameter = Mathf.Clamp(footprintRadius * (isStructure ? 2.55f : 2.95f), 4.2f, 22.0f);
-                Vector3 ringPos = new Vector3(worldPos.x, worldPos.y + 0.14f, worldPos.z);
+                Vector3 ringPos = new Vector3(worldPos.x, surfaceY + 0.14f, worldPos.z);
                 Vector4 ringCol = ownerSeatId == _seat.SeatId
                     ? new Vector4(0.32f, 0.96f, 0.62f, 0.95f)
                     : new Vector4(_enemyCol.r, _enemyCol.g, _enemyCol.b, 0.95f);

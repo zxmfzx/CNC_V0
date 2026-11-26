@@ -51,6 +51,12 @@
     "alwaysShowPrimaryBadge": {
       "type": "boolean"
     },
+    "enableDynamicTracks": {
+      "type": "boolean"
+    },
+    "dynamicTrackLifetimeSec": {
+      "type": "number"
+    },
     "defaultDeathFxId": {
       "type": "string"
     },

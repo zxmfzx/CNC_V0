@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_prop_gem_emerald",
+  "shaderProfile": "PropInstanced",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/sand_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/sand_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/sand_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#14F09E",
+    "normalScale": 1.15,
+    "roughnessRemap": [
+      0.08,
+      0.18
+    ],
+    "metallicRemap": [
+      0.12,
+      0.24
+    ],
+    "aoStrength": 0.20,
+    "emissiveTintHex": "#08754E",
+    "emissiveIntensity": 0.58,
+    "alphaCutoff": 0.0
+  }
+}

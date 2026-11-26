@@ -73,7 +73,19 @@ Shader "CNC/WorldHealthBarInstanced"
                 half4 bgCol = UNITY_ACCESS_INSTANCED_PROP(Props, _BgColor);
                 half4 borderCol = UNITY_ACCESS_INSTANCED_PROP(Props, _BorderColor);
 
-                // Negative _FillRatio (< -0.5) renders a crisp anti-aliased ground selection ring
+                // _FillRatio < -1.5 renders a soft radial Contact AO ground shadow beneath buildings & vehicles (ZTest LEqual)
+                if (rawFill < -1.5)
+                {
+                    float2 centered = (input.uv - 0.5) * 2.0;
+                    float distSq = dot(centered, centered);
+                    clip(0.995 - distSq);
+                    float falloff = saturate(1.0 - distSq);
+                    float alpha = saturate(falloff * falloff * (float)barCol.a);
+                    clip(alpha - 0.015);
+                    return half4(barCol.rgb, (half)alpha);
+                }
+
+                // Negative _FillRatio (-1.5 .. -0.5) renders a crisp anti-aliased ground selection ring
                 if (rawFill < -0.5)
                 {
                     float2 centered = (input.uv - 0.5) * 2.0;

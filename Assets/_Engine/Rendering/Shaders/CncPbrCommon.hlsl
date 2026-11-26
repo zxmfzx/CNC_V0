@@ -57,31 +57,28 @@ inline half CncSampleCloudShadow(float3 worldPos)
 
 inline half3 CncApplyHeightDistanceFog(half3 color, float3 worldPos)
 {
+    if (_CncFogParams.w > 0.5)
+    {
+        float dist = _CncCameraFocusPos.w > 1.0
+            ? distance(_CncCameraFocusPos.xyz, worldPos)
+            : distance(_WorldSpaceCameraPos.xyz, worldPos);
+        float distFactor = saturate((dist - _CncFogParams.x) / max(1.0, _CncFogParams.y - _CncFogParams.x));
+        float heightAtten = exp(-max(0.0, worldPos.y) * max(0.0, _CncFogParams.z));
+        half fogFactor = (half)saturate(distFactor * lerp(0.35, 1.0, heightAtten));
+        color = lerp(color, (half3)_CncFogColor.rgb, fogFactor);
+    }
+
     if (_CncFogOfWarParams.x > 0.5)
     {
         float2 fowUv = saturate((worldPos.xz - _CncFogOfWarWorldRect.xy) * _CncFogOfWarWorldRect.zw);
         half vis = SAMPLE_TEXTURE2D(_CncFogOfWarTex, sampler_CncLinearClamp, fowUv).r;
-        // vis == 0.0 -> Unexplored shroud, vis == 0.5 -> Explored dim shadow, vis == 1.0 -> Visible
-        half shroudMul = (half)_CncFogOfWarParams.y;
-        half exploredMul = (half)_CncFogOfWarParams.z;
-        half fowFactor = vis < 0.5h
-            ? lerp(shroudMul, exploredMul, vis * 2.0h)
-            : lerp(exploredMul, 1.0h, (vis - 0.5h) * 2.0h);
-        color *= fowFactor;
+        half luma = CncLuminance(color);
+        half3 desat = lerp(half3(luma, luma, luma), color, (half)_CncFogOfWarParams.z);
+        half3 tacticalFogCol = desat * half3(0.86h, 0.95h, 1.10h) * (half)_CncFogOfWarParams.y;
+        color = lerp(tacticalFogCol, color, smoothstep(0.02h, 0.98h, vis));
     }
 
-    if (_CncFogParams.w <= 0.5)
-    {
-        return color;
-    }
-
-    float dist = _CncCameraFocusPos.w > 1.0
-        ? distance(_CncCameraFocusPos.xyz, worldPos)
-        : distance(_WorldSpaceCameraPos.xyz, worldPos);
-    float distFactor = saturate((dist - _CncFogParams.x) / max(1.0, _CncFogParams.y - _CncFogParams.x));
-    float heightAtten = exp(-max(0.0, worldPos.y) * max(0.0, _CncFogParams.z));
-    half fogFactor = (half)saturate(distFactor * lerp(0.35, 1.0, heightAtten));
-    return lerp(color, (half3)_CncFogColor.rgb, fogFactor);
+    return color;
 }
 
 inline float2 CncRotateUV(float2 uv, half angleRad)

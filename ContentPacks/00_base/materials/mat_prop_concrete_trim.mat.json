@@ -18,7 +18,7 @@
     }
   },
   "pbr": {
-    "albedoTintHex": "#E0DDD5",
+    "albedoTintHex": "#C9BDA7",
     "normalScale": 1.0,
     "roughnessRemap": [
       0.48,

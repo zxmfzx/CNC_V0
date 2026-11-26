@@ -768,7 +768,7 @@ namespace Cnc.Rendering
 
         private Texture2D CreateSoftCloudTexture(string texName)
         {
-            const int size = 128;
+            const int size = 256;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: true, linear: true)
             {
                 name = texName,
@@ -782,9 +782,15 @@ namespace Cnc.Rendering
                 for (int x = 0; x < size; x++)
                 {
                     float fx = (float)x / size;
-                    float n = 0.5f + 0.25f * Mathf.Sin(fx * Mathf.PI * 2f) * Mathf.Cos(fy * Mathf.PI * 2f)
-                                   + 0.25f * Mathf.Sin((fx + fy) * Mathf.PI * 4f);
-                    byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(115f, 255f, n)), 0, 255);
+                    // Seamless integer-period 4-octave FBM cumulus cloud coverage (zero sine checkerboard artifacts)
+                    float n = SampleTileableNoise(fx, fy, 3, 17) * 0.50f
+                            + SampleTileableNoise(fx, fy, 6, 43) * 0.27f
+                            + SampleTileableNoise(fx, fy, 12, 97) * 0.15f
+                            + SampleTileableNoise(fx, fy, 24, 193) * 0.08f;
+                    // Shape into broad organic cloud banks separated by clear sunlit openings
+                    float t = Mathf.Clamp01((n - 0.26f) / 0.52f);
+                    float cumulus = t * t * (3f - 2f * t);
+                    byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(48f, 255f, cumulus)), 0, 255);
                     pixels[y * size + x] = new Color32(v, v, v, 255);
                 }
             }
@@ -793,6 +799,43 @@ namespace Cnc.Rendering
             tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
             _scope.Track(tex, UnityObjectReleaser.Release);
             return tex;
+        }
+
+        private static float SampleTileableNoise(float fx, float fy, int period, int seed)
+        {
+            float px = fx * period;
+            float py = fy * period;
+            int x0 = Mathf.FloorToInt(px);
+            int y0 = Mathf.FloorToInt(py);
+            float tx = px - x0;
+            float ty = py - y0;
+            float sx = tx * tx * (3f - 2f * tx);
+            float sy = ty * ty * (3f - 2f * ty);
+
+            int ix0 = ((x0 % period) + period) % period;
+            int iy0 = ((y0 % period) + period) % period;
+            int ix1 = (ix0 + 1) % period;
+            int iy1 = (iy0 + 1) % period;
+
+            float v00 = HashLattice01(ix0, iy0, seed);
+            float v10 = HashLattice01(ix1, iy0, seed);
+            float v01 = HashLattice01(ix0, iy1, seed);
+            float v11 = HashLattice01(ix1, iy1, seed);
+
+            float nx0 = Mathf.Lerp(v00, v10, sx);
+            float nx1 = Mathf.Lerp(v01, v11, sx);
+            return Mathf.Lerp(nx0, nx1, sy);
+        }
+
+        private static float HashLattice01(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0x00FFFFFFu) / 16777215f;
+            }
         }
 
         public void Dispose()

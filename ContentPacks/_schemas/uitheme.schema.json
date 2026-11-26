@@ -39,6 +39,9 @@
     "layout": {
       "$ref": "#/$defs/UiThemeLayoutSpec"
     },
+    "labels": {
+      "$ref": "#/$defs/UiThemeLabelsSpec"
+    },
     "textures": {
       "$ref": "#/$defs/UiThemeTexturesSpec"
     }
@@ -202,10 +205,118 @@
         }
       }
     },
+    "UiThemeCommandTextSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "UiThemeLabelsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readyBadge": {
+          "type": "string"
+        },
+        "primarySuffix": {
+          "type": "string"
+        },
+        "powerOfflineSuffix": {
+          "type": "string"
+        },
+        "repairingSuffix": {
+          "type": "string"
+        },
+        "mixedSelectionFormat": {
+          "type": "string"
+        },
+        "worldPrimaryText": {
+          "type": "string"
+        },
+        "worldOfflineText": {
+          "type": "string"
+        },
+        "worldRepairText": {
+          "type": "string"
+        },
+        "fundsTitle": {
+          "type": "string"
+        },
+        "powerTitle": {
+          "type": "string"
+        },
+        "powerOkText": {
+          "type": "string"
+        },
+        "powerTightText": {
+          "type": "string"
+        },
+        "powerLowText": {
+          "type": "string"
+        },
+        "pauseMenuTitle": {
+          "type": "string"
+        },
+        "pauseResumeText": {
+          "type": "string"
+        },
+        "pauseRestartText": {
+          "type": "string"
+        },
+        "pauseToggleFogText": {
+          "type": "string"
+        },
+        "pauseQuitText": {
+          "type": "string"
+        },
+        "deployTitle": {
+          "type": "string"
+        },
+        "packTitle": {
+          "type": "string"
+        },
+        "deployDesc": {
+          "type": "string"
+        },
+        "noAbilityTitle": {
+          "type": "string"
+        },
+        "noAbilityDesc": {
+          "type": "string"
+        },
+        "collapseOpenLabel": {
+          "type": "string"
+        },
+        "collapseClosedLabel": {
+          "type": "string"
+        },
+        "collapseDesc": {
+          "type": "string"
+        },
+        "commandTexts": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/UiThemeCommandTextSpec"
+          }
+        }
+      }
+    },
     "UiThemeLayoutSpec": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "uiScale": {
+          "type": "number"
+        },
         "sidebarWidthPx": {
           "type": "integer"
         },
@@ -253,6 +364,18 @@
         },
         "showCollapseButton": {
           "type": "boolean"
+        },
+        "showTabHotkeyBadge": {
+          "type": "boolean"
+        },
+        "hideCostWhenConstructing": {
+          "type": "boolean"
+        },
+        "tabIconPaddingPx": {
+          "type": "number"
+        },
+        "commandIconPaddingPx": {
+          "type": "number"
         }
       }
     },

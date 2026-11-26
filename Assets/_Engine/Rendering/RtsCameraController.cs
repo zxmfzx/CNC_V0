@@ -21,6 +21,9 @@ namespace Cnc.Rendering
         private bool _hasClonedUrp;
 
         private Vector3 _focusXZ;
+        private float _smoothFocusY;
+        private float _focusYVelocity;
+        private bool _hasSmoothFocusY;
         private float _height = 80f;
         private float _pitchDeg = 48f;
         private float _yawDeg = 0f;
@@ -74,7 +77,7 @@ namespace Cnc.Rendering
                 gameObject.AddComponent<AudioListener>();
             }
 
-            ApplyTransform();
+            ApplyTransform(instantFocusY: true);
         }
 
         public void UpdateRules(CameraControlRulesSpec rules)
@@ -97,13 +100,13 @@ namespace Cnc.Rendering
             _yawDeg = yawDeg;
             _pitchDeg = Mathf.Clamp(pitchDeg, 20f, 80f);
             if (_camera != null) _camera.fieldOfView = _fovDeg;
-            ApplyTransform();
+            ApplyTransform(instantFocusY: true);
         }
 
         public void FocusOn(Vector3 worldXZ)
         {
             _focusXZ = new Vector3(worldXZ.x, 0f, worldXZ.z);
-            ApplyTransform();
+            ApplyTransform(instantFocusY: true);
         }
 
         private void Update()
@@ -193,11 +196,48 @@ namespace Cnc.Rendering
             ApplyTransform();
         }
 
-        private void ApplyTransform()
+        private float SampleRailTargetFocusY(float wx, float wz)
         {
-            float groundY = _terrain != null ? _terrain.SampleHeight(_focusXZ.x, _focusXZ.z) : 0f;
+            if (_terrain == null) return 0f;
 
-            Vector3 target = new Vector3(_focusXZ.x, groundY, _focusXZ.z);
+            float waterY = _terrain.SampleWaterLevel(wx, wz);
+            float floorY = waterY + 2.8f;
+
+            float SampleClamped(float sx, float sz)
+            {
+                return Mathf.Max(floorY, _terrain.SampleHeight(sx, sz));
+            }
+
+            const float radius = 22f;
+            float c = SampleClamped(wx, wz);
+            float n = SampleClamped(wx, wz + radius);
+            float s = SampleClamped(wx, wz - radius);
+            float e = SampleClamped(wx + radius, wz);
+            float w = SampleClamped(wx - radius, wz);
+            float avgY = (c * 2f + n + s + e + w) / 6f;
+
+            // At high RTS overview zoom, flatten vertical terrain following onto a steady combat plane.
+            float altFlatten = Mathf.InverseLerp(65f, 115f, _height) * 0.85f;
+            float plateauY = Mathf.Max(floorY, 3.6f);
+            return Mathf.Lerp(avgY, plateauY, altFlatten);
+        }
+
+        private void ApplyTransform(bool instantFocusY = false)
+        {
+            float targetFocusY = SampleRailTargetFocusY(_focusXZ.x, _focusXZ.z);
+            if (instantFocusY || !_hasSmoothFocusY)
+            {
+                _smoothFocusY = targetFocusY;
+                _focusYVelocity = 0f;
+                _hasSmoothFocusY = true;
+            }
+            else
+            {
+                float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.0001f, 0.05f);
+                _smoothFocusY = Mathf.SmoothDamp(_smoothFocusY, targetFocusY, ref _focusYVelocity, 0.28f, Mathf.Infinity, dt);
+            }
+
+            Vector3 target = new Vector3(_focusXZ.x, _smoothFocusY, _focusXZ.z);
             float radPitch = _pitchDeg * Mathf.Deg2Rad;
             Quaternion yawRot = Quaternion.Euler(0f, _yawDeg, 0f);
 
@@ -258,7 +298,7 @@ namespace Cnc.Rendering
 
             transform.position = target + offset;
             transform.LookAt(target);
-            Shader.SetGlobalVector(s_cameraFocusPosId, new Vector4(target.x, target.y, target.z, camDist));
+            Shader.SetGlobalVector(s_cameraFocusPosId, new Vector4(target.x, target.y, target.z, Mathf.Max(2f, _height)));
         }
 
         private void EnsureRuntimeUrpClone()

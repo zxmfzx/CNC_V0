@@ -72,13 +72,20 @@ namespace Cnc.Simulation
     {
         public string NodeId { get; }
         public Float3 Position { get; }
+        public float InitialValue { get; }
         public float RemainingValue { get; set; }
+        public bool IsGemVein { get; }
+        public float RemainingRatio => InitialValue > 0.001f
+            ? System.Math.Max(0f, System.Math.Min(1f, RemainingValue / InitialValue))
+            : 0f;
 
-        public SimResourceNode(string nodeId, Float3 position, float initialValue = 15000f)
+        public SimResourceNode(string nodeId, Float3 position, float initialValue = 15000f, bool isGemVein = false)
         {
             NodeId = nodeId ?? string.Empty;
             Position = position;
+            InitialValue = initialValue > 1f ? initialValue : 1f;
             RemainingValue = initialValue;
+            IsGemVein = isGemVein;
         }
     }
 

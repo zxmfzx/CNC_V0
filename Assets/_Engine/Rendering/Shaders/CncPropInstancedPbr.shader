@@ -8,6 +8,8 @@ Shader "CNC/PropInstancedPbr"
         _BumpScale ("Normal Scale", Float) = 1.0
         _OrmMap ("ORM (R=AO, G=Roughness, B=Metallic)", 2D) = "white" {}
         _RoughnessRemap ("Roughness Remap", Vector) = (0.35,0.92,0,0)
+        _MetallicRemap ("Metallic Remap", Vector) = (0.0,0.12,0,0)
+        _EmissiveColor ("Emissive", Color) = (0,0,0,0)
         _AlphaCutoff ("Alpha Cutoff", Range(0,1)) = 0.36
         _Cull ("Cull Mode (0=Off, 2=Back)", Float) = 2
         _WindParams ("Wind (Amplitude, Frequency, HeightStart, Unused)", Vector) = (0.06,1.6,0.6,0)
@@ -29,6 +31,8 @@ Shader "CNC/PropInstancedPbr"
             float4 _BaseMap_ST;
             half4 _BaseColor;
             float4 _RoughnessRemap;
+            float4 _MetallicRemap;
+            half4 _EmissiveColor;
             float4 _WindParams;
             half _BumpScale;
             half _AlphaCutoff;
@@ -128,9 +132,10 @@ Shader "CNC/PropInstancedPbr"
 
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = albedo;
-                surfaceData.metallic = orm.b * 0.12h;
+                surfaceData.metallic = saturate(lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, orm.b));
                 surfaceData.smoothness = saturate(1.0h - roughness);
                 surfaceData.occlusion = orm.r;
+                surfaceData.emission = _EmissiveColor.rgb;
                 surfaceData.alpha = 1.0h;
 
                 half4 lit = UniversalFragmentPBR(inputData, surfaceData);

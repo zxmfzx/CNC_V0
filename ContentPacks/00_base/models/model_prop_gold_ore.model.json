@@ -14,7 +14,7 @@
   },
   "rendering": {
     "castShadows": false,
-    "receiveShadows": true
+    "receiveShadows": false
   },
   "materialSlots": {
     "OreDecal": "mat_decal_gold_ore",

@@ -121,6 +121,34 @@ Shader "CNC/TerrainPbr"
                 return output;
             }
 
+            inline float CncTerrainHash21(float2 p)
+            {
+                p = frac(p * float2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return frac(p.x * p.y);
+            }
+
+            inline float CncTerrainValueNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                float2 u = f * f * (3.0 - 2.0 * f);
+                float a = CncTerrainHash21(i);
+                float b = CncTerrainHash21(i + float2(1.0, 0.0));
+                float c = CncTerrainHash21(i + float2(0.0, 1.0));
+                float d = CncTerrainHash21(i + float2(1.0, 1.0));
+                return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+            }
+
+            inline float CncTerrainFbm(float2 p)
+            {
+                float v = 0.0;
+                v += 0.55 * CncTerrainValueNoise(p);
+                v += 0.30 * CncTerrainValueNoise(p * 2.13 + float2(17.1, 31.7));
+                v += 0.15 * CncTerrainValueNoise(p * 4.37 + float2(5.4, 11.9));
+                return v;
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 half4 splat = SAMPLE_TEXTURE2D(_SplatMap, sampler_CncLinearClamp, input.uv);
@@ -143,7 +171,8 @@ Shader "CNC/TerrainPbr"
                 UNITY_BRANCH if (splat.b > 0.005h) h.b = SAMPLE_TEXTURE2D(_Layer2Height, sampler_CncLinearRepeat, uv2).r;
                 UNITY_BRANCH if (splat.a > 0.005h) h.a = SAMPLE_TEXTURE2D(_Layer3Height, sampler_CncLinearRepeat, uv3).r;
 
-                half4 w = CncHeightBlend4(splat, h, heightSharp);
+                half effSharp = lerp(heightSharp, max(heightSharp, 0.38h), saturate(splat.b * 1.8h + splat.g * 0.6h));
+                half4 w = CncHeightBlend4(splat, h, effSharp);
 
                 half3 albedo = half3(0.0h, 0.0h, 0.0h);
                 half roughness = 0.0h;
@@ -184,14 +213,51 @@ Shader "CNC/TerrainPbr"
                 }
 
                 // Single fast high-frequency detail micro-relief sample (replaces 8 extra per-layer fetches -> 2x faster GPU!)
-                half3 detN = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer0Normal, sampler_CncLinearRepeat, uv0 * 2.85), 0.42h);
+                half3 detN = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer0Normal, sampler_CncLinearRepeat, uv0 * 2.85), 0.48h);
                 normalTSAcc = normalize(half3(normalTSAcc.xy + detN.xy, max(0.25h, normalTSAcc.z)));
                 half detH = SAMPLE_TEXTURE2D(_Layer0Height, sampler_CncLinearRepeat, uv0 * 2.85).r;
 
-                float2 pMacroA = input.positionWS.xz * 0.048;
-                half mA = (half)(0.5 + 0.25 * sin(pMacroA.x * 1.7 + sin(pMacroA.y * 1.3)) + 0.25 * cos(pMacroA.y * 1.9 - cos(pMacroA.x * 1.1)));
-                albedo *= lerp(0.92h, 1.08h, detH) * lerp(0.94h, 1.06h, mA);
-                aoAcc *= lerp(0.92h, 1.04h, detH);
+                // Pure-ALU world-space multi-octave FBM (zero extra texture slots!) breaks up flat lawn/road uniformity
+                float fbmMacro = CncTerrainFbm(input.positionWS.xz * 0.018);
+                float fbmMid = CncTerrainFbm(input.positionWS.xz * 0.065 + float2(9.2, 4.7));
+                float fbmFine = CncTerrainValueNoise(input.positionWS.xz * 0.34);
+
+                // 1) Organic meadow color & roughness variation: deep olive turf vs sun-warmed dry grass patches
+                half dryGrassMask = (half)smoothstep(0.46, 0.78, fbmMacro * 0.72 + fbmMid * 0.28);
+                half coolCloverMask = (half)smoothstep(0.56, 0.84, 1.0 - fbmMacro);
+                half3 meadowTint = half3(1.0h, 1.0h, 1.0h);
+                meadowTint = lerp(meadowTint, half3(1.08h, 0.99h, 0.79h), dryGrassMask * 0.55h);
+                meadowTint = lerp(meadowTint, half3(0.82h, 0.91h, 0.80h), coolCloverMask * 0.45h);
+                albedo *= lerp(half3(1.0h, 1.0h, 1.0h), meadowTint, w.r);
+                roughness = saturate(roughness + (dryGrassMask * 0.07h - coolCloverMask * 0.04h) * w.r);
+
+                // 2) Beach dual-tone: warm sunlit dry sand upper band vs damp sand + forest humus richness
+                half drySandMask = (half)smoothstep(0.75, 1.85, input.positionWS.y - _WaterShoreParams.x) * w.g;
+                half sandVar = (half)lerp(0.90, 1.09, fbmMid * 0.68 + fbmFine * 0.32);
+                albedo = lerp(albedo, albedo * half3(1.12h, 1.04h, 0.88h), drySandMask * 0.75h);
+                albedo *= lerp(1.0h, sandVar, w.g);
+                half humusVar = (half)lerp(0.80, 1.02, fbmMid);
+                albedo *= lerp(1.0h, humusVar, w.a);
+
+                // 3) Clean natural dirt/gravel roads & weathered stone causeway deck (zero static tire tracks!)
+                if (splat.b > 0.04h || w.b > 0.04h)
+                {
+                    half causewayDeck = smoothstep(0.68h, 0.88h, splat.b);
+                    half roadMask = w.b * (1.0h - causewayDeck);
+                    half soilVar = (half)lerp(0.91, 1.07, fbmMid * 0.6 + fbmFine * 0.4);
+                    half vergeBand = smoothstep(0.05h, 0.28h, splat.b) * smoothstep(0.54h, 0.28h, splat.b) * (1.0h - causewayDeck);
+                    half vergeNoise = (half)smoothstep(0.32, 0.76, fbmMid * 0.65 + fbmFine * 0.35);
+
+                    half roadLum = CncLuminance(albedo);
+                    albedo = lerp(albedo, roadLum * half3(0.86h, 0.87h, 0.88h), causewayDeck * 0.78h);
+                    albedo *= lerp(1.0h, soilVar, roadMask);
+                    albedo = lerp(albedo, albedo * half3(1.05h, 1.00h, 0.91h), vergeBand * vergeNoise * 0.32h);
+                    roughness = lerp(roughness, 0.78h, causewayDeck * 0.7h);
+                }
+
+                // High-frequency cavity AO & micro-grain relief
+                albedo *= lerp(0.89h, 1.09h, detH) * (half)lerp(0.95, 1.05, fbmFine);
+                aoAcc *= lerp(0.88h, 1.04h, detH);
 
                 half ao = lerp(1.0h, aoAcc, aoStrength);
                 half3 normalTS = normalize(normalTSAcc + half3(0.0h, 0.0h, 1e-4h));
@@ -240,12 +306,18 @@ Shader "CNC/TerrainPbr"
                     worldNormal = normalize(lerp(worldNormal, cliffWorldN, cliffFactor));
                 }
 
-                // Shoreline wetness darkening & gloss boost near water level (attenuated on cliffs to avoid black double-darkening seams).
+                // Shoreline wetness darkening, high-tide wrack line & wet-tide specular sheen near water level
                 float aboveWater = input.positionWS.y - _WaterShoreParams.x;
-                half wetness = (half)saturate(1.0 - aboveWater / max(0.1, _WaterShoreParams.y));
-                half wetDarken = lerp(0.70h, 0.86h, cliffFactor);
+                float tideWarp = (fbmMid - 0.5) * 0.28;
+                float wrackDist = (aboveWater + tideWarp - 0.92) / 0.18;
+                half wrack = (half)(exp(-wrackDist * wrackDist) * smoothstep(0.30, 0.75, fbmFine)) * w.g * (1.0h - cliffFactor);
+                half wetness = (half)saturate(1.0 - (aboveWater + tideWarp) / max(0.1, _WaterShoreParams.y));
+                half swashZone = (half)saturate(1.0 - (aboveWater + tideWarp * 0.6) / 0.48);
+                half wetDarken = lerp(lerp(0.68h, 0.48h, swashZone), 0.86h, cliffFactor);
+                albedo *= lerp(1.0h, 0.74h, wrack);
                 albedo *= lerp(1.0h, wetDarken, wetness);
-                half smoothness = lerp(saturate(1.0h - roughness), (half)_WaterShoreParams.z, wetness);
+                half wetGlossTarget = lerp((half)_WaterShoreParams.z * 0.72h, min(0.92h, (half)_WaterShoreParams.z + 0.10h), swashZone);
+                half smoothness = lerp(saturate(1.0h - roughness), lerp(wetGlossTarget, 0.35h, cliffFactor), wetness);
 
                 // RTS readability: gentle terrain saturation & luminance clamp so units pop cleanly.
                 half terrainSat = _CncReadabilityParams.x > 0.01 ? (half)_CncReadabilityParams.x : 1.0h;

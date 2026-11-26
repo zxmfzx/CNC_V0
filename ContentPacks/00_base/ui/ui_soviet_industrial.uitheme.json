@@ -44,9 +44,11 @@
     "sliderHeightPx": 12
   },
   "layout": {
+    "uiScale": 0.94,
     "sidebarWidthPx": 260,
-    "radarSizePx": 298,
+    "radarSizePx": 272,
     "showTopToolBar": false,
+    "cardRows": 5,
     "sliceBorderPx": 12,
     "m2VerticalCapPx": 28
   },

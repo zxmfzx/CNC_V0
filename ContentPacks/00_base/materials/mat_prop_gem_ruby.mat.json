@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_prop_gem_ruby",
+  "shaderProfile": "PropInstanced",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/sand_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/sand_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/sand_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FF2A8E",
+    "normalScale": 1.15,
+    "roughnessRemap": [
+      0.08,
+      0.18
+    ],
+    "metallicRemap": [
+      0.12,
+      0.24
+    ],
+    "aoStrength": 0.20,
+    "emissiveTintHex": "#8F0E4B",
+    "emissiveIntensity": 0.62,
+    "alphaCutoff": 0.0
+  }
+}

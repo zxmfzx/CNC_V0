@@ -67,6 +67,32 @@ namespace Cnc.MapData
 
             var noise = new DeterministicPerlin2D(gen.Seed);
             var sampledRoads = BuildRoadPolylines(gen, spec.Roads);
+            bool hasCauseway = gen.River != null && gen.River.Enabled &&
+                               gen.River.CausewayStartXZ != null && gen.River.CausewayStartXZ.Length >= 2 &&
+                               gen.River.CausewayEndXZ != null && gen.River.CausewayEndXZ.Length >= 2;
+            float cwAx = hasCauseway ? gen.River.CausewayStartXZ[0] : 0f;
+            float cwAz = hasCauseway ? gen.River.CausewayStartXZ[1] : 0f;
+            float cwBx = hasCauseway ? gen.River.CausewayEndXZ[0] : 0f;
+            float cwBz = hasCauseway ? gen.River.CausewayEndXZ[1] : 0f;
+
+            // Pre-compute resource node center elevations for gentle level mining terraces (prevents flat OreDecal clipping)
+            var resourceNodes = spec.GameplayAnchors?.ResourceNodes;
+            var spawnPoints = spec.GameplayAnchors?.SpawnPoints;
+            float[] oreCenterHeights = null;
+            if (resourceNodes != null && resourceNodes.Count > 0)
+            {
+                oreCenterHeights = new float[resourceNodes.Count];
+                for (int i = 0; i < resourceNodes.Count; i++)
+                {
+                    var rn = resourceNodes[i].PositionXZ;
+                    if (rn != null && rn.Length >= 2)
+                    {
+                        float uxOre = Clamp01((rn[0] + widthM * 0.5f) / widthM);
+                        float vzOre = Clamp01((rn[1] + heightM * 0.5f) / heightM);
+                        oreCenterHeights[i] = EvaluateHeight(rn[0], rn[1], uxOre, vzOre, widthM, gen, noise, bounds);
+                    }
+                }
+            }
 
             // 1. Synthesize 16-bit height grid
             var heightsU16 = new ushort[hRes * hRes];
@@ -81,6 +107,64 @@ namespace Cnc.MapData
                     float ux = x * invH;
                     float wx = (ux - 0.5f) * widthM;
                     float h = EvaluateHeight(wx, wz, ux, vz, widthM, gen, noise, bounds);
+
+                    // Gently level dry land under ore deposits so OreDecal & ore clusters seat flush on uneven slopes
+                    if (oreCenterHeights != null && h > waterLevel + 1.5f)
+                    {
+                        for (int rIdx = 0; rIdx < resourceNodes.Count; rIdx++)
+                        {
+                            var rn = resourceNodes[rIdx].PositionXZ;
+                            if (rn == null || rn.Length < 2) continue;
+                            float dOre = Distance2D(wx, wz, rn[0], rn[1]);
+                            if (dOre < 13.0f)
+                            {
+                                float oreFlat = 1f - SmoothStep(5.5f, 13.0f, dOre);
+                                h = Lerp(h, oreCenterHeights[rIdx], oreFlat * 0.88f);
+                            }
+                        }
+                    }
+
+                    // Subtle roadbed depression & raised grassy shoulder berms on dry inland terrain ONLY.
+                    // Strictly gated by water-elevation safety factor so river fords & beaches never deepen or block NavStaticGrid!
+                    if (sampledRoads.Count > 0)
+                    {
+                        float roadDist = DistToPolylines(wx, wz, sampledRoads);
+                        if (roadDist < 8.5f)
+                        {
+                            float fordSafety = bounds.HasWater
+                                ? SmoothStep(waterLevel + 0.8f, waterLevel + 2.2f, h)
+                                : 1f;
+                            if (hasCauseway && fordSafety > 0.001f)
+                            {
+                                float dCw = DistToSegment2D(wx, wz, cwAx, cwAz, cwBx, cwBz);
+                                if (dCw < gen.River.CausewayWidthMeters * 1.45f)
+                                {
+                                    fordSafety = 0f;
+                                }
+                            }
+                            if (gen.Causeways != null && gen.Causeways.Count > 0 && fordSafety > 0.001f)
+                            {
+                                for (int cIdx = 0; cIdx < gen.Causeways.Count; cIdx++)
+                                {
+                                    var cw = gen.Causeways[cIdx];
+                                    if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
+                                    float dCw = DistToSegment2D(wx, wz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
+                                    if (dCw < cw.WidthMeters * 0.9f)
+                                    {
+                                        fordSafety = 0f;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (fordSafety > 0.001f)
+                            {
+                                float roadBed = 1f - SmoothStep(1.5f, 4.4f, roadDist);
+                                float shoulderBerm = SmoothStep(3.4f, 5.2f, roadDist) * (1f - SmoothStep(5.2f, 8.2f, roadDist));
+                                h += (-0.14f * roadBed + 0.055f * shoulderBerm) * fordSafety;
+                            }
+                        }
+                    }
+
                     float norm = Clamp01((h - minElev) / elevSpan);
                     heightsU16[z * hRes + x] = (ushort)Math.Round(norm * 65535f);
                 }
@@ -157,13 +241,7 @@ namespace Cnc.MapData
             //    A = Woodland humus / forest earth / dark mud variation
             //    (Steep cliffs automatically receive biome triplanar rock in CncTerrainPbr shader!)
             var splatBytes = new byte[sRes * sRes * 4];
-            bool hasCauseway = gen.River != null && gen.River.Enabled &&
-                               gen.River.CausewayStartXZ != null && gen.River.CausewayStartXZ.Length >= 2 &&
-                               gen.River.CausewayEndXZ != null && gen.River.CausewayEndXZ.Length >= 2;
-            float cwAx = hasCauseway ? gen.River.CausewayStartXZ[0] : 0f;
-            float cwAz = hasCauseway ? gen.River.CausewayStartXZ[1] : 0f;
-            float cwBx = hasCauseway ? gen.River.CausewayEndXZ[0] : 0f;
-            float cwBz = hasCauseway ? gen.River.CausewayEndXZ[1] : 0f;
+            bool hasIslands = gen.Islands != null && gen.Islands.Count > 0;
 
             for (int y = 0; y < sRes; y++)
             {
@@ -175,36 +253,153 @@ namespace Cnc.MapData
                     float wx = (u - 0.5f) * widthM;
 
                     float h = terrain.SampleHeight(wx, wz);
+                    float slopeDeg = terrain.SampleSlopeDeg(wx, wz);
                     float nMacro = noise.Sample01(u * 4.2f + 2.2f, v * 4.2f + 5.7f);
                     float nMid = noise.Sample01(u * 9.5f + 6.4f, v * 9.5f + 3.1f);
                     float nDetail = noise.Sample01(u * 22.0f + 8.1f, v * 22.0f + 1.9f);
 
-                    // G: wet beach / dry shoreline / macro meadow variation
-                    float wShore = bounds.HasWater
-                        ? (1f - SmoothStep(waterLevel + 0.6f, waterLevel + 3.2f, h + (nMacro - 0.5f) * 1.4f))
-                        : Clamp01((nMacro - 0.42f) * 1.6f) * 0.55f;
-
-                    // B: convoy highways + causeway deck (organic feathered edges with natural soil breakup)
-                    float roadDist = DistToPolylines(wx, wz, sampledRoads) + (nMid - 0.5f) * 3.8f + (nDetail - 0.5f) * 2.1f;
-                    float wRoad = (1f - SmoothStep(2.4f, 6.4f, roadDist)) *
-                                  (bounds.HasWater ? SmoothStep(waterLevel - 0.2f, waterLevel + 0.9f, h) : 1f) *
-                                  (0.68f + 0.14f * nDetail);
-                    if (hasCauseway)
+                    // G: wet beach / dry shoreline with multi-frequency wind-blown dune tongues & tufted grass intrusion
+                    float wShore;
+                    if (bounds.HasWater)
                     {
-                        float dCw = DistToSegment2D(wx, wz, cwAx, cwAz, cwBx, cwBz) + (nDetail - 0.5f) * 1.8f;
-                        float cwDeck = (1f - SmoothStep(gen.River.CausewayWidthMeters * 0.52f, gen.River.CausewayWidthMeters * 1.05f, dCw)) * 0.88f;
-                        if (cwDeck > wRoad) wRoad = cwDeck;
+                        float shoreHeightNoise = (nMacro - 0.5f) * 2.3f + (nMid - 0.5f) * 1.55f + (nDetail - 0.5f) * 0.90f;
+                        wShore = 1f - SmoothStep(waterLevel + 0.55f, waterLevel + 3.25f, h + shoreHeightNoise);
+                        if (h > waterLevel + 1.45f && (nMid * 0.58f + nDetail * 0.42f) > 0.60f)
+                        {
+                            wShore *= 0.32f;
+                        }
+                    }
+                    else
+                    {
+                        wShore = Clamp01((nMacro - 0.42f) * 1.6f) * 0.55f;
                     }
 
-                    // A: organic woodland humus under forest groves + subtle anti-tiling meadow mottling
+                    // B: clean smooth natural dirt/gravel road + graded ford ramps + engineered stone causeway deck (zero static tire tracks!)
+                    float rawRoadDist = DistToPolylines(wx, wz, sampledRoads);
+                    float edgeWarp = (nMid - 0.5f) * 2.8f + (nDetail - 0.5f) * 1.6f;
+                    float roadSlopeGate = 1f - SmoothStep(16.0f, 23.0f, slopeDeg);
+                    float roadWaterGate = bounds.HasWater ? SmoothStep(waterLevel - 0.45f, waterLevel + 0.55f, h) : 1f;
+                    float roadCore = 1f - SmoothStep(1.8f, 5.2f, rawRoadDist + edgeWarp * SmoothStep(1.2f, 3.4f, rawRoadDist));
+                    float wRoad = roadCore * roadWaterGate * roadSlopeGate * (0.68f + 0.12f * nDetail);
+
+                    if (hasIslands)
+                    {
+                        float dInnerMin = 9999f;
+                        for (int i = 0; i < gen.Islands.Count; i++)
+                        {
+                            var isl = gen.Islands[i];
+                            if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
+                            float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                            float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                            float ratio = Math.Max(0.25f, Math.Min(0.92f, isl.InnerGrassRatio));
+                            float cr = Math.Max(1f, isl.CornerRadiusMeters * ratio);
+                            float di = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx * ratio, hz * ratio, isl.RotationDeg, cr);
+                            if (di < dInnerMin) dInnerMin = di;
+                        }
+
+                        float rimNoise = (nMacro - 0.5f) * 4.5f + (nMid - 0.5f) * 3.6f + (nDetail - 0.5f) * 2.0f;
+                        float sandyApron = SmoothStep(-4.2f, 3.6f, dInnerMin + rimNoise);
+                        wShore = Lerp(0.02f, Math.Max(wShore, 0.84f), sandyApron);
+                    }
+
+                    float cwDeck = 0f;
+                    if (hasIslands && gen.Causeways != null && gen.Causeways.Count > 0)
+                    {
+                        float cwCoreUnion = 0f;
+                        float dInnerBridgeMin = 9999f;
+                        for (int i = 0; i < gen.Islands.Count; i++)
+                        {
+                            var isl = gen.Islands[i];
+                            if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
+                            float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                            float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                            float ratio = Math.Max(0.25f, Math.Min(0.92f, isl.InnerGrassRatio));
+                            float cr = Math.Max(1f, isl.CornerRadiusMeters * ratio);
+                            float di = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx * ratio, hz * ratio, isl.RotationDeg, cr);
+                            if (di < dInnerBridgeMin) dInnerBridgeMin = di;
+                        }
+                        for (int cIdx = 0; cIdx < gen.Causeways.Count; cIdx++)
+                        {
+                            var cw = gen.Causeways[cIdx];
+                            if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
+                            float halfW = Math.Max(3.5f, cw.WidthMeters * 0.5f);
+                            float dCw = DistToSegment2D(wx, wz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
+                            float cwCore = 1f - SmoothStep(halfW * 0.52f, halfW * 0.92f, dCw + (nDetail - 0.5f) * 0.9f);
+                            cwCoreUnion = 1f - (1f - cwCoreUnion) * (1f - cwCore);
+                        }
+                        if (cwCoreUnion > 0.02f && dInnerBridgeMin > 2.2f)
+                        {
+                            float bridgeFactor = cwCoreUnion * SmoothStep(2.5f, 9.5f, dInnerBridgeMin);
+                            cwDeck = Math.Max(cwDeck, bridgeFactor * 0.65f);
+                            wRoad = Math.Max(wRoad, bridgeFactor * 0.62f);
+                        }
+                    }
+
+                    if (hasCauseway)
+                    {
+                        float dCw = DistToSegment2D(wx, wz, cwAx, cwAz, cwBx, cwBz) + (nDetail - 0.5f) * 0.8f;
+                        cwDeck = 1f - SmoothStep(gen.River.CausewayWidthMeters * 0.46f, gen.River.CausewayWidthMeters * 0.76f, dCw);
+                        if (cwDeck > 0.05f)
+                        {
+                            wRoad = Math.Max(wRoad, cwDeck * 0.97f);
+                        }
+                    }
+
+                    // Mineralized gravel/earth pads beneath ore nodes & visible command-post gravel aprons under spawn yards
                     float fMask = forestMask[y * sRes + x];
-                    float meadowMottle = Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.52f) * 1.35f) * 0.22f;
+                    float meadowMottle = hasIslands
+                        ? Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.44f) * 1.65f) * 0.36f
+                        : Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.52f) * 1.35f) * 0.22f;
                     float aboveWater = bounds.HasWater ? SmoothStep(waterLevel + 1.6f, waterLevel + 4.0f, h) : 1f;
                     float wWoodland = Clamp01(fMask * (0.48f + 0.24f * nDetail) + meadowMottle) * aboveWater;
 
-                    // R: primary biome base layer
+                    if (resourceNodes != null)
+                    {
+                        for (int rIdx = 0; rIdx < resourceNodes.Count; rIdx++)
+                        {
+                            var rn = resourceNodes[rIdx].PositionXZ;
+                            if (rn == null || rn.Length < 2) continue;
+                            float od = Distance2D(wx, wz, rn[0], rn[1]) + (nMid - 0.5f) * 2.2f + (nDetail - 0.5f) * 1.2f;
+                            float maxR = hasIslands ? 4.0f : 10.5f;
+                            if (od < maxR)
+                            {
+                                float orePad = hasIslands
+                                    ? (1f - SmoothStep(1.6f, 4.0f, od))
+                                    : (1f - SmoothStep(4.5f, 10.5f, od));
+                                wRoad = Math.Max(wRoad, orePad * (hasIslands ? 0.38f : 0.64f));
+                                wWoodland = Math.Max(wWoodland, orePad * 0.14f);
+                            }
+                        }
+                    }
+
+                    float spawnSuppress = 0f;
+                    if (!hasIslands && spawnPoints != null)
+                    {
+                        for (int sIdx = 0; sIdx < spawnPoints.Count; sIdx++)
+                        {
+                            var sp = spawnPoints[sIdx].PositionXZ;
+                            if (sp == null || sp.Length < 2) continue;
+                            float sd = Distance2D(wx, wz, sp[0], sp[1]) + (nMid - 0.5f) * 4.5f + (nDetail - 0.5f) * 2.2f;
+                            if (sd < 17.5f)
+                            {
+                                float pad = 1f - SmoothStep(8.5f, 17.5f, sd);
+                                wRoad = Math.Max(wRoad, pad * 0.78f);
+                                if (pad > spawnSuppress) spawnSuppress = pad;
+                            }
+                        }
+                    }
+
+                    // R: primary biome base layer (attenuated in spawn gravel aprons & engineered stone causeway deck)
                     float nonPrimary = Clamp01(wShore + wRoad + wWoodland * 0.80f);
                     float wPrimary = Clamp01(1f - nonPrimary) * (0.86f + 0.24f * nDetail);
+                    wPrimary *= (1f - spawnSuppress * 0.72f);
+                    if (cwDeck > 0.05f)
+                    {
+                        float deckSuppress = 1f - cwDeck * 0.94f;
+                        wPrimary *= deckSuppress;
+                        wShore *= deckSuppress;
+                        wWoodland *= deckSuppress;
+                    }
 
                     float sum = Math.Max(1e-4f, wPrimary + wShore + wRoad + wWoodland);
                     int pIdx = (y * sRes + x) * 4;
@@ -226,6 +421,12 @@ namespace Cnc.MapData
                 {
                     var wp = terrain.CellToWorld(x, z);
                     if (DistToPolylines(wp.X, wp.Y, sampledRoads) <= 5.0f)
+                    {
+                        nav.SetSurfaceId(x, z, roadSurfaceId);
+                    }
+                    else if (gen.Causeways != null && gen.Causeways.Count > 0 &&
+                             (nav.GetFlags(x, z) & NavCellFlags.PassableLand) != 0 &&
+                             IsNearArchipelagoCauseway(wp.X, wp.Y, gen.Causeways, 0.42f, 0f))
                     {
                         nav.SetSurfaceId(x, z, roadSurfaceId);
                     }
@@ -278,7 +479,45 @@ namespace Cnc.MapData
             ridge *= ridge;
 
             float h;
-            if (gen.Coast != null && gen.Coast.Enabled)
+            if (gen.Islands != null && gen.Islands.Count > 0)
+            {
+                float seaFloor = (gen.Coast != null ? gen.Coast.SeaFloorMeters : 0.8f) + nMacro * 0.22f + nMid * 0.10f;
+                h = seaFloor;
+                for (int i = 0; i < gen.Islands.Count; i++)
+                {
+                    var isl = gen.Islands[i];
+                    if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
+                    float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                    float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                    float dBox = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx, hz, isl.RotationDeg, Math.Max(1f, isl.CornerRadiusMeters));
+                    float rimWarp = (nMid * 2.2f + nFine * 1.1f) * SmoothStep(-4f, 5f, dBox);
+                    float mask = 1f - SmoothStep(0f, Math.Max(4f, isl.FalloffMeters), dBox + rimWarp);
+                    float topH = isl.HeightMeters + nMacro * 0.16f + nFine * 0.06f;
+                    h = Math.Max(h, Lerp(seaFloor, topH, mask));
+                }
+
+                if (gen.Causeways != null)
+                {
+                    float cwUnion = 0f;
+                    float targetCwH = 6.8f;
+                    for (int i = 0; i < gen.Causeways.Count; i++)
+                    {
+                        var cw = gen.Causeways[i];
+                        if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
+                        float halfW = Math.Max(3.5f, cw.WidthMeters * 0.5f);
+                        float dCw = DistToSegment2D(wx, wz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
+                        float bankWarp = (nMid * 1.4f + nFine * 0.8f) * SmoothStep(halfW * 0.85f, halfW + 4.5f, dCw);
+                        float cwMask = 1f - SmoothStep(halfW, halfW + 6.5f, dCw + bankWarp);
+                        cwUnion = 1f - (1f - cwUnion) * (1f - cwMask);
+                        if (cwMask > 0.01f) targetCwH = cw.HeightMeters;
+                    }
+                    if (cwUnion > 0.001f)
+                    {
+                        h = Math.Max(h, Lerp(seaFloor, targetCwH + nFine * 0.04f, cwUnion));
+                    }
+                }
+            }
+            else if (gen.Coast != null && gen.Coast.Enabled)
             {
                 float coastWarp = (float)Math.Sin(along * 0.014f / Math.Max(0.35f, scaleNorm) + 0.45f) * (26f * scaleNorm)
                                   + nMacro * gen.Coast.CoastWarpMeters + nMid * (15f * scaleNorm);
@@ -339,13 +578,13 @@ namespace Cnc.MapData
                     if (p?.CenterXZ == null || p.CenterXZ.Length < 2) continue;
                     float dx = (wx - p.CenterXZ[0]) * (p.ScaleX > 0.05f ? p.ScaleX : 1f);
                     float dz = (wz - p.CenterXZ[1]) * (p.ScaleZ > 0.05f ? p.ScaleZ : 1f);
-                    float d = (float)Math.Sqrt(dx * dx + dz * dz) + nMacro * p.WarpMeters + nMacro2 * (p.WarpMeters * 0.6f) + nMid * 8f;
+                    float d = (float)Math.Sqrt(dx * dx + dz * dz) + nMacro * p.WarpMeters + nMacro2 * (p.WarpMeters * 0.6f) + nMid * 13.5f + nFine * 4.2f;
                     float mask = 1f - SmoothStep(p.RadiusMeters, p.RadiusMeters + Math.Max(4f, p.FalloffMeters), d);
                     h = Lerp(h, p.HeightMeters, mask * Clamp01(p.BlendWeight));
                 }
             }
 
-            // Winding river carving + tactical causeway bridge + shallow tank ford
+            // Winding river carving + tactical causeway bridge + shallow tank ford with graded approach ramps
             if (gen.River != null && gen.River.Enabled)
             {
                 var r = gen.River;
@@ -354,21 +593,25 @@ namespace Cnc.MapData
                 float narrowT = SmoothStep(sizeM * 0.16f, sizeM * 0.42f, wz);
                 float bankOuter = Lerp(r.BankOuterMeters, r.BankOuterMeters * 0.72f, narrowT);
                 float bankInner = Lerp(r.BankInnerMeters, r.BankInnerMeters * 0.75f, narrowT);
-                float riverCarve = 1f - SmoothStep(bankInner, bankOuter, riverDist);
-
-                float causewayMask = 0f;
-                if (r.CausewayStartXZ != null && r.CausewayStartXZ.Length >= 2 &&
-                    r.CausewayEndXZ != null && r.CausewayEndXZ.Length >= 2)
-                {
-                    float dCw = DistToSegment2D(wx, wz, r.CausewayStartXZ[0], r.CausewayStartXZ[1], r.CausewayEndXZ[0], r.CausewayEndXZ[1]);
-                    causewayMask = 1f - SmoothStep(r.CausewayWidthMeters * 0.85f, r.CausewayWidthMeters * 1.45f, dCw);
-                }
 
                 float fordMask = 0f;
                 if (r.FordCenterXZ != null && r.FordCenterXZ.Length >= 2)
                 {
                     float dFord = Distance2D(wx, wz, r.FordCenterXZ[0], r.FordCenterXZ[1]);
                     fordMask = 1f - SmoothStep(r.FordRadiusMeters * 0.65f, r.FordRadiusMeters * 1.35f, dFord);
+                }
+
+                // Widen ford banks so vehicles drive smoothly down gentle approach ramps rather than dropping off steep cliffs
+                float effBankOuter = Lerp(bankOuter, bankOuter + 24f, fordMask);
+                float effBankInner = Lerp(bankInner, bankInner * 0.65f, fordMask);
+                float riverCarve = 1f - SmoothStep(effBankInner, effBankOuter, riverDist);
+
+                float causewayMask = 0f;
+                if (r.CausewayStartXZ != null && r.CausewayStartXZ.Length >= 2 &&
+                    r.CausewayEndXZ != null && r.CausewayEndXZ.Length >= 2)
+                {
+                    float dCw = DistToSegment2D(wx, wz, r.CausewayStartXZ[0], r.CausewayStartXZ[1], r.CausewayEndXZ[0], r.CausewayEndXZ[1]);
+                    causewayMask = 1f - SmoothStep(r.CausewayWidthMeters * 0.56f, r.CausewayWidthMeters * 1.12f, dCw);
                 }
 
                 float riverTarget = Lerp(r.RiverBedMeters, r.FordBedMeters, fordMask);
@@ -421,8 +664,56 @@ namespace Cnc.MapData
                 }
             }
 
+            if (gen.Causeways != null && gen.Causeways.Count > 0 && IsNearArchipelagoCauseway(wx, wz, gen.Causeways, 0.65f, 4.5f))
+            {
+                return false;
+            }
+
             if (DistToPolylines(wx, wz, sampledRoads) < 11f) return false;
             return true;
+        }
+
+        private static bool IsNearArchipelagoCauseway(
+            float wx,
+            float wz,
+            List<MapGeneratorCausewaySpec> causeways,
+            float widthFactor,
+            float extraMeters)
+        {
+            for (int i = 0; i < causeways.Count; i++)
+            {
+                var cw = causeways[i];
+                if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
+                float d = DistToSegment2D(wx, wz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
+                if (d <= cw.WidthMeters * widthFactor + extraMeters) return true;
+            }
+            return false;
+        }
+
+        private static float SignedDistRotatedRoundedBox(
+            float px,
+            float pz,
+            float cx,
+            float cz,
+            float hx,
+            float hz,
+            float rotDeg,
+            float cornerR)
+        {
+            double rad = -rotDeg * (Math.PI / 180.0);
+            float c = (float)Math.Cos(rad);
+            float s = (float)Math.Sin(rad);
+            float dx = px - cx;
+            float dz = pz - cz;
+            float rx = dx * c - dz * s;
+            float rz = dx * s + dz * c;
+            float qx = Math.Abs(rx) - Math.Max(1f, hx - cornerR);
+            float qz = Math.Abs(rz) - Math.Max(1f, hz - cornerR);
+            float ox = Math.Max(qx, 0f);
+            float oz = Math.Max(qz, 0f);
+            float outside = (float)Math.Sqrt(ox * ox + oz * oz);
+            float inside = Math.Min(Math.Max(qx, qz), 0f);
+            return outside + inside - cornerR;
         }
 
         private static List<Float2[]> BuildRoadPolylines(MapGeneratorSpec gen, List<MapRoadSpec> explicitRoads)

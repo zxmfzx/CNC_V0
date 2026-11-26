@@ -54,6 +54,16 @@ namespace Cnc.Tests.EditMode
             Assert.Less(map1.Terrain.SampleHeight(-200f, -200f), waterY - 1.5f, "SW ocean must be deep enough for naval.");
             Assert.Greater(map1.Terrain.SampleHeight(180f, 180f), waterY + 10.0f, "NE alpine mountains must rise above plateau.");
 
+            // Guardrail: roadbed micro-depression must NEVER deepen or block the northern shallow tank ford!
+            var fordPos = map1.Spec.Generator.River.FordCenterXZ;
+            float fordH = map1.Terrain.SampleHeight(fordPos[0], fordPos[1]);
+            float fordDepth = waterY - fordH;
+            Assert.LessOrEqual(fordDepth, map1.Spec.Bounds.FordMaxDepthMeters + 0.01f,
+                $"Northern tank ford depth ({fordDepth:F3}m) exceeded fordMaxDepthMeters ({map1.Spec.Bounds.FordMaxDepthMeters:F2}m).");
+            var fordCell = map1.Terrain.WorldToCell(fordPos[0], fordPos[1]);
+            Assert.IsTrue((map1.Nav.GetFlags(fordCell.X, fordCell.Y) & NavCellFlags.PassableLand) != 0,
+                "Northern tank ford center cell must remain passable for Land units.");
+
             // Road & ForestCover nav surface tags must be populated
             int roadCells = 0;
             int forestCells = 0;
@@ -68,6 +78,114 @@ namespace Cnc.Tests.EditMode
             }
             Assert.Greater(roadCells, 50, "Convoy road splines must stamp 'Road' surface tag.");
             Assert.Greater(forestCells, 50, "Forest groves must stamp 'ForestCover' surface tag.");
+        }
+
+        [Test]
+        public void ParametricMapSynthesizer_Ra2IslandFortress_HasFullBridgeLandConnectivityAndNavalChannels()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var sink = new DiagnosticSink();
+            var fs = new PackFileSystem(packsRoot, sink);
+
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress", sink);
+            Assert.IsFalse(sink.HasErrors, string.Join("\n", sink.Snapshot()));
+            Assert.IsFalse(sink.HasWarnings, string.Join("\n", sink.Snapshot()));
+            Assert.IsNotNull(map);
+            Assert.IsTrue(map.Spec.Generator.Enabled);
+            Assert.AreEqual("ArchipelagoCauseways", map.Spec.Generator.Archetype);
+            Assert.AreEqual(9, map.Spec.Generator.Islands.Count);
+            Assert.AreEqual(9, map.Spec.GameplayAnchors.ResourceNodes.Count);
+
+            // All 9 island centers must be buildable dry land well above water
+            float waterY = map.Spec.Bounds.WaterLevelMeters;
+            foreach (var isl in map.Spec.Generator.Islands)
+            {
+                float cx = isl.CenterXZ[0];
+                float cz = isl.CenterXZ[1];
+                Assert.Greater(map.Terrain.SampleHeight(cx, cz), waterY + 2.0f, $"Island '{isl.Id}' must rise above sea.");
+                var cell = map.Terrain.WorldToCell(cx, cz);
+                var flags = map.Nav.GetFlags(cell.X, cell.Y);
+                Assert.IsTrue((flags & NavCellFlags.PassableLand) != 0, $"Island '{isl.Id}' center must be PassableLand.");
+                Assert.IsTrue((flags & NavCellFlags.BuildableLand) != 0, $"Island '{isl.Id}' center must be BuildableLand.");
+            }
+
+            // Open ocean channels between islands and outer waters must remain PassableNaval
+            float[][] navalSamples = { new[] { -82f, 0f }, new[] { 82f, 0f }, new[] { 0f, 82f }, new[] { 0f, -82f }, new[] { -210f, 180f }, new[] { 200f, -200f } };
+            foreach (var pt in navalSamples)
+            {
+                var cell = map.Terrain.WorldToCell(pt[0], pt[1]);
+                Assert.IsTrue((map.Nav.GetFlags(cell.X, cell.Y) & NavCellFlags.PassableNaval) != 0,
+                    $"Water channel at ({pt[0]}, {pt[1]}) must be PassableNaval.");
+            }
+
+            // Land pathfinding across causeway bridges: spawn_1 (-96, 82) -> center (0, 0) -> spawn_2 (96, -82), plus N (0, 164) -> S (0, -164)
+            var sp1 = new Float3(-96f, 0f, 82f);
+            var mid = new Float3(0f, 0f, 0f);
+            var sp2 = new Float3(96f, 0f, -82f);
+            var northIsl = new Float3(0f, 0f, 164f);
+            var southIsl = new Float3(0f, 0f, -164f);
+
+            var pathToCenter = GridPathfinder.FindPath(map.Terrain, map.Nav, sp1, mid, "Land", maxVisitedNodes: 8192);
+            Assert.Greater(pathToCenter.Count, 4, "Land units must cross NW causeway onto center island.");
+            var endToCenter = pathToCenter[pathToCenter.Count - 1];
+            Assert.Less(Math.Sqrt(endToCenter.X * endToCenter.X + endToCenter.Z * endToCenter.Z), 4.0,
+                "Path from spawn_1 must actually reach isl_center.");
+
+            var pathCrossMap = GridPathfinder.FindPath(map.Terrain, map.Nav, sp1, sp2, "Land", maxVisitedNodes: 16384);
+            Assert.Greater(pathCrossMap.Count, 8, "Land units must traverse bridges from spawn_1 to spawn_2.");
+            var endCross = pathCrossMap[pathCrossMap.Count - 1];
+            double distToSp2 = Math.Sqrt((endCross.X - sp2.X) * (endCross.X - sp2.X) + (endCross.Z - sp2.Z) * (endCross.Z - sp2.Z));
+            Assert.Less(distToSp2, 4.0, "Cross-map path from spawn_1 must reach spawn_2 across causeways.");
+
+            var pathNorthToSouth = GridPathfinder.FindPath(map.Terrain, map.Nav, northIsl, southIsl, "Land", maxVisitedNodes: 16384);
+            Assert.Greater(pathNorthToSouth.Count, 8, "Land units must traverse symmetric diamond from isl_n to isl_s.");
+            var endSouth = pathNorthToSouth[pathNorthToSouth.Count - 1];
+            double distToSouth = Math.Sqrt((endSouth.X - southIsl.X) * (endSouth.X - southIsl.X) + (endSouth.Z - southIsl.Z) * (endSouth.Z - southIsl.Z));
+            Assert.Less(distToSouth, 4.0, "Path from isl_n must reach 9th island isl_s.");
+
+            // Verify 2B Rich Gem central vein vs standard Gold outer veins in SimulationWorld
+            var db = ContentDatabase.Load(fs, sink);
+            var world = new SimulationWorld(db, map);
+            var centerNode = world.ResourceNodes.FirstOrDefault(n => n.NodeId == "ore_center");
+            var nwNode = world.ResourceNodes.FirstOrDefault(n => n.NodeId == "ore_nw");
+            Assert.IsNotNull(centerNode);
+            Assert.IsNotNull(nwNode);
+            Assert.IsTrue(centerNode.IsGemVein, "Central hub node must be flagged as Rich Gem vein.");
+            Assert.IsFalse(nwNode.IsGemVein, "Outer island node must be standard Gold Ore vein.");
+            Assert.AreEqual(24000f, centerNode.InitialValue, 1e-2f, "Central Gem vein must have 2x valueMultiplier (24000).");
+            Assert.AreEqual(12000f, nwNode.InitialValue, 1e-2f, "Outer Gold vein must have 1x default value (12000).");
+            centerNode.RemainingValue = 12000f;
+            Assert.AreEqual(0.5f, centerNode.RemainingRatio, 1e-4f);
+        }
+
+        [Test]
+        public void AssetsMetaIntegrity_ZeroMissingOrOrphanMetaFiles()
+        {
+            string assetsRoot = Path.GetFullPath(Path.Combine(ContentPacksPathResolver.ResolveDefaultRoot(), "..", "Assets"));
+            Assert.IsTrue(Directory.Exists(assetsRoot));
+
+            var missing = new List<string>();
+            var orphan = new List<string>();
+
+            foreach (string dir in Directory.GetDirectories(assetsRoot, "*", SearchOption.AllDirectories))
+            {
+                if (!File.Exists(dir + ".meta")) missing.Add(dir);
+            }
+            foreach (string file in Directory.GetFiles(assetsRoot, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+                {
+                    string target = file.Substring(0, file.Length - 5);
+                    if (!File.Exists(target) && !Directory.Exists(target)) orphan.Add(file);
+                }
+                else if (!File.Exists(file + ".meta"))
+                {
+                    missing.Add(file);
+                }
+            }
+
+            Assert.IsEmpty(missing, "Missing .meta files: " + string.Join(", ", missing));
+            Assert.IsEmpty(orphan, "Orphan .meta files: " + string.Join(", ", orphan));
         }
 
         [Test]

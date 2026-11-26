@@ -335,9 +335,11 @@ namespace Cnc.Rendering
                 }
                 if (mat.HasProperty(WindParamsId))
                 {
-                    bool isRock = spec.Id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                  spec.Id.IndexOf("stump", StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (isRock) mat.SetVector(WindParamsId, new Vector4(0f, 0f, 10f, 0f));
+                    bool isStaticMineral = spec.Id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("stump", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("ore", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("gem", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (isStaticMineral) mat.SetVector(WindParamsId, new Vector4(0f, 0f, 10f, 0f));
                     else if (alphaClip) mat.SetVector(WindParamsId, new Vector4(0.08f, 1.7f, 0.35f, 0f));
                     else mat.SetVector(WindParamsId, new Vector4(0.025f, 1.4f, 0.8f, 0f));
                 }

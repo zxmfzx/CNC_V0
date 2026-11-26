@@ -112,7 +112,9 @@ namespace Cnc.Simulation
                 float x = n.PositionXZ[0];
                 float z = n.PositionXZ[1];
                 float y = _map.Terrain.SampleHeight(x, z);
-                _resourceNodes.Add(new SimResourceNode(n.Id, new Float3(x, y, z), defaultOre));
+                float val = defaultOre * Math.Max(0.1f, n.ValueMultiplier);
+                bool isGem = string.Equals(n.OreKind, "Gems", StringComparison.OrdinalIgnoreCase);
+                _resourceNodes.Add(new SimResourceNode(n.Id, new Float3(x, y, z), val, isGem));
             }
         }
 

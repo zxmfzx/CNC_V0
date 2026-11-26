@@ -88,6 +88,7 @@ namespace Cnc.Core
 
     public sealed class UiThemeLayoutSpec
     {
+        [JsonProperty("uiScale")] public float UiScale { get; init; } = 0.94f;
         [JsonProperty("sidebarWidthPx")] public int SidebarWidthPx { get; init; } = 260;
         [JsonProperty("radarSizePx")] public int RadarSizePx { get; init; } = 272;
         [JsonProperty("showTopToolBar")] public bool ShowTopToolBar { get; init; } = false;
@@ -104,6 +105,49 @@ namespace Cnc.Core
         [JsonProperty("instrumentFrameBleedPx")] public int InstrumentFrameBleedPx { get; init; } = 0;
         [JsonProperty("fundsTextLeftPadPx")] public int FundsTextLeftPadPx { get; init; } = 0;
         [JsonProperty("showCollapseButton")] public bool ShowCollapseButton { get; init; } = false;
+        [JsonProperty("showTabHotkeyBadge")] public bool ShowTabHotkeyBadge { get; init; } = true;
+        [JsonProperty("hideCostWhenConstructing")] public bool HideCostWhenConstructing { get; init; } = true;
+        [JsonProperty("tabIconPaddingPx")] public float TabIconPaddingPx { get; init; } = 7f;
+        [JsonProperty("commandIconPaddingPx")] public float CommandIconPaddingPx { get; init; } = 4f;
+    }
+
+    public sealed class UiThemeCommandTextSpec
+    {
+        [JsonProperty("label")] public string Label { get; init; } = string.Empty;
+        [JsonProperty("title")] public string Title { get; init; } = string.Empty;
+        [JsonProperty("description")] public string Description { get; init; } = string.Empty;
+    }
+
+    public sealed class UiThemeLabelsSpec
+    {
+        [JsonProperty("readyBadge")] public string ReadyBadge { get; init; } = "就绪";
+        [JsonProperty("primarySuffix")] public string PrimarySuffix { get; init; } = " [主要]";
+        [JsonProperty("powerOfflineSuffix")] public string PowerOfflineSuffix { get; init; } = " [断电]";
+        [JsonProperty("repairingSuffix")] public string RepairingSuffix { get; init; } = " [修理]";
+        [JsonProperty("mixedSelectionFormat")] public string MixedSelectionFormat { get; init; } = "混合编队 ({0})";
+        [JsonProperty("worldPrimaryText")] public string WorldPrimaryText { get; init; } = "主要";
+        [JsonProperty("worldOfflineText")] public string WorldOfflineText { get; init; } = "断电";
+        [JsonProperty("worldRepairText")] public string WorldRepairText { get; init; } = "修理中";
+        [JsonProperty("fundsTitle")] public string FundsTitle { get; init; } = "资金 (Funds)";
+        [JsonProperty("powerTitle")] public string PowerTitle { get; init; } = "电力仪 (Power)";
+        [JsonProperty("powerOkText")] public string PowerOkText { get; init; } = "供电正常";
+        [JsonProperty("powerTightText")] public string PowerTightText { get; init; } = "电力吃紧！";
+        [JsonProperty("powerLowText")] public string PowerLowText { get; init; } = "低电警告！";
+        [JsonProperty("pauseMenuTitle")] public string PauseMenuTitle { get; init; } = "系统菜单 (ESC)";
+        [JsonProperty("pauseResumeText")] public string PauseResumeText { get; init; } = "继续游戏 (Esc)";
+        [JsonProperty("pauseRestartText")] public string PauseRestartText { get; init; } = "重新开始当前地图";
+        [JsonProperty("pauseToggleFogText")] public string PauseToggleFogText { get; init; } = "切换战争迷雾 (F9)";
+        [JsonProperty("pauseQuitText")] public string PauseQuitText { get; init; } = "退出游戏";
+        [JsonProperty("deployTitle")] public string DeployTitle { get; init; } = "部署建造厂 ({0})";
+        [JsonProperty("packTitle")] public string PackTitle { get; init; } = "收纳回基地车 ({0})";
+        [JsonProperty("deployDesc")] public string DeployDesc { get; init; } = ">> 按 {0} 或点击立即部署 / 收纳变形。";
+        [JsonProperty("noAbilityTitle")] public string NoAbilityTitle { get; init; } = "主动技能 ({0})";
+        [JsonProperty("noAbilityDesc")] public string NoAbilityDesc { get; init; } = "当前对象无额外主动技能。";
+        [JsonProperty("collapseOpenLabel")] public string CollapseOpenLabel { get; init; } = "收起面板";
+        [JsonProperty("collapseClosedLabel")] public string CollapseClosedLabel { get; init; } = "展开面板";
+        [JsonProperty("collapseDesc")] public string CollapseDesc { get; init; } = "折叠或展开下方建造 / 编队网格面板，释放右侧战场视野。";
+        [JsonProperty("commandTexts")] public Dictionary<string, UiThemeCommandTextSpec> CommandTexts { get; init; } =
+            new Dictionary<string, UiThemeCommandTextSpec>(StringComparer.OrdinalIgnoreCase);
     }
 
     public sealed class UiThemeTexturesSpec
@@ -162,6 +206,7 @@ namespace Cnc.Core
         [JsonProperty("cardOverlay")] public UiThemeCardOverlaySpec CardOverlay { get; init; } = new UiThemeCardOverlaySpec();
         [JsonProperty("powerMeter")] public UiThemePowerMeterSpec PowerMeter { get; init; } = new UiThemePowerMeterSpec();
         [JsonProperty("layout")] public UiThemeLayoutSpec Layout { get; init; } = new UiThemeLayoutSpec();
+        [JsonProperty("labels")] public UiThemeLabelsSpec Labels { get; init; } = new UiThemeLabelsSpec();
         [JsonProperty("textures")] public UiThemeTexturesSpec Textures { get; init; } = new UiThemeTexturesSpec();
     }
 }

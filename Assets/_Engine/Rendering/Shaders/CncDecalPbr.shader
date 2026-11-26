@@ -47,6 +47,7 @@ Shader "CNC/DecalPbr"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 
             struct Attributes
@@ -55,6 +56,7 @@ Shader "CNC/DecalPbr"
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -64,11 +66,14 @@ Shader "CNC/DecalPbr"
                 float3 normalWS   : TEXCOORD1;
                 float4 tangentWS  : TEXCOORD2;
                 float2 uv         : TEXCOORD3;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             Varyings Vert(Attributes input)
             {
                 Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
                 VertexPositionInputs posInputs = GetVertexPositionInputs(input.positionOS.xyz);
                 VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS, input.tangentOS);
                 output.positionCS = posInputs.positionCS;
@@ -81,6 +86,7 @@ Shader "CNC/DecalPbr"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearClamp, input.uv) * _BaseColor;
                 half edgeX = min(input.uv.x, 1.0h - input.uv.x);
                 half feather = _EdgeFeather > 0.005h ? smoothstep(0.0h, _EdgeFeather, edgeX) : 1.0h;

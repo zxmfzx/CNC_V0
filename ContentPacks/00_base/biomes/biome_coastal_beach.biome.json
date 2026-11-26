@@ -22,8 +22,8 @@
   ],
   "cliff": {
     "materialId": "terrain_cliff_granite",
-    "slopeStartDeg": 15.0,
-    "slopeFullDeg": 27.0,
+    "slopeStartDeg": 13.5,
+    "slopeFullDeg": 22.0,
     "triplanarTileMeters": 12.0
   },
   "water": {
@@ -32,11 +32,11 @@
     "absorptionDepthMeters": 4.8,
     "refractionStrength": 0.06,
     "causticsStrength": 0.34,
-    "foamIntensity": 0.86,
-    "waveHeight": 0.09,
-    "waveScale": 0.30,
-    "waveSpeed": 0.80,
-    "shoreWetHeightMeters": 1.15
+    "foamIntensity": 0.94,
+    "waveHeight": 0.10,
+    "waveScale": 0.18,
+    "waveSpeed": 0.68,
+    "shoreWetHeightMeters": 1.35
   },
   "scatterPools": [
     {
@@ -66,7 +66,7 @@
       ],
       "maxSlopeDeg": 25.0,
       "minAboveWaterMeters": 1.8,
-      "densityPer100Sqm": 0.28,
+      "densityPer100Sqm": 0.38,
       "scaleRange": [
         0.95,
         1.55
@@ -81,11 +81,11 @@
         "model_nature_rock_moss_low"
       ],
       "maxSlopeDeg": 38.0,
-      "minAboveWaterMeters": 3.2,
-      "densityPer100Sqm": 0.04,
+      "minAboveWaterMeters": 0.35,
+      "densityPer100Sqm": 0.075,
       "scaleRange": [
-        0.75,
-        1.25
+        0.80,
+        1.45
       ],
       "alignToSlope": 0.35
     },
@@ -97,7 +97,7 @@
       ],
       "maxSlopeDeg": 22.0,
       "minAboveWaterMeters": 1.8,
-      "densityPer100Sqm": 0.45,
+      "densityPer100Sqm": 0.58,
       "scaleRange": [
         0.90,
         1.45

@@ -98,6 +98,15 @@
         },
         "seatIndex": {
           "type": "integer"
+        },
+        "oreKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "valueMultiplier": {
+          "type": "number"
         }
       }
     },
@@ -173,6 +182,30 @@
         }
       }
     },
+    "MapGeneratorCausewaySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "startXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "endXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "widthMeters": {
+          "type": "number"
+        },
+        "heightMeters": {
+          "type": "number"
+        }
+      }
+    },
     "MapGeneratorCoastSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -211,6 +244,42 @@
           "type": "number"
         },
         "density": {
+          "type": "number"
+        }
+      }
+    },
+    "MapGeneratorIslandSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "centerXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "halfSizeXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "rotationDeg": {
+          "type": "number"
+        },
+        "cornerRadiusMeters": {
+          "type": "number"
+        },
+        "falloffMeters": {
+          "type": "number"
+        },
+        "heightMeters": {
+          "type": "number"
+        },
+        "innerGrassRatio": {
           "type": "number"
         }
       }
@@ -361,6 +430,18 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/MapGeneratorPlateauSpec"
+          }
+        },
+        "islands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapGeneratorIslandSpec"
+          }
+        },
+        "causeways": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapGeneratorCausewaySpec"
           }
         },
         "forestGroves": {
