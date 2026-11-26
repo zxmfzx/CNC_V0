@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_allied_peacekeeper",
+  "extends": "unit_soviet_conscript",
+  "displayName": "Allied Peacekeeper",
+  "factionId": "faction_allies",
+  "cost": 200,
+  "prerequisites": [
+    "struct_allied_barracks"
+  ],
+  "aiCard": {
+    "role": "AntiInfantry",
+    "aiUsageHint": "Allied frontline riot-shield infantry."
+  }
+}

@@ -11,11 +11,12 @@ namespace Cnc.AgentBridge
 {
     /// <summary>
     /// Localhost TCP JSON-Lines server channel for connecting external Python multi-agent commanders
-    /// (e.g. dual fast/slow Flash + Pro/R1 orchestrators) to any IPlayerSeat.
+    /// to any IPlayerSeat.
     /// </summary>
     public sealed class TcpJsonlStreamChannel : ITacticalStreamChannel
     {
         private readonly int _port;
+        private readonly ICncLogger _logger;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly MainThreadChannel<TacticalStreamEnvelope> _inbox = new MainThreadChannel<TacticalStreamEnvelope>();
         private readonly object _writeGate = new object();
@@ -27,10 +28,12 @@ namespace Cnc.AgentBridge
 
         public string ChannelName => $"TcpJsonl:127.0.0.1:{_port}";
         public bool IsConnected => !_disposed && _client != null && _client.Connected;
+        public string LastError { get; private set; } = string.Empty;
 
-        public TcpJsonlStreamChannel(int port = 19790)
+        public TcpJsonlStreamChannel(int port = 19790, ICncLogger logger = null)
         {
             _port = port;
+            _logger = logger;
         }
 
         public void StartListening()
@@ -52,9 +55,10 @@ namespace Cnc.AgentBridge
                     _writer?.WriteLine(line);
                     _writer?.Flush();
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Client disconnected; accept loop awaits reconnect.
+                    LastError = ex.Message;
+                    _logger?.Log(new DiagnosticEntry(DiagnosticSeverity.Warning, "CNC-TCP-SEND", ChannelName, $"Send failed (client disconnected): {ex.Message}"));
                 }
             }
         }
@@ -84,17 +88,31 @@ namespace Cnc.AgentBridge
                     {
                         string line = await reader.ReadLineAsync();
                         if (line == null) break;
-                        var env = TacticalJsonlCodec.DeserializeLine(line);
-                        if (env != null)
+                        try
                         {
-                            _inbox.Post(env);
+                            var env = TacticalJsonlCodec.DeserializeLine(line);
+                            if (env != null)
+                            {
+                                _inbox.Post(env);
+                            }
+                        }
+                        catch (Exception parseEx)
+                        {
+                            LastError = parseEx.Message;
+                            _logger?.Log(new DiagnosticEntry(DiagnosticSeverity.Warning, "CNC-TCP-PARSE", ChannelName, $"Malformed JSONL ignored: {parseEx.Message}"));
                         }
                     }
                 }
-                catch
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
                 {
                     if (ct.IsCancellationRequested) break;
-                    await Task.Delay(250, ct);
+                    LastError = ex.Message;
+                    _logger?.Log(new DiagnosticEntry(DiagnosticSeverity.Warning, "CNC-TCP-IO", ChannelName, $"Accept/read error: {ex.Message}"));
+                    try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
                 }
             }
         }

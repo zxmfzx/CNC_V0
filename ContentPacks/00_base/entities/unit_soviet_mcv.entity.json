@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_soviet_mcv",
+  "extends": "unit_allied_mcv",
+  "displayName": "Soviet MCV",
+  "factionId": "faction_soviet",
+  "deployIntoEntityId": "struct_soviet_conyard",
+  "prerequisites": [
+    "struct_soviet_warfactory"
+  ],
+  "aiCard": {
+    "role": "Expansion",
+    "aiUsageHint": "Deploys into a Soviet Construction Yard."
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_coastal_beach",
+  "defaultStyleId": "ra2_coastal_tactical",
+  "terrainLayers": [
+    {
+      "channel": "R",
+      "materialId": "terrain_gravel_coast"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_beach_wet"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_sand_tracks"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_tundra_grass"
+    }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 18.0,
+    "slopeFullDeg": 29.0,
+    "triplanarTileMeters": 12.0
+  },
+  "water": {
+    "shallowColorHex": "#248C9E",
+    "deepColorHex": "#0B3E5E",
+    "absorptionDepthMeters": 5.4,
+    "refractionStrength": 0.05,
+    "causticsStrength": 0.30,
+    "foamIntensity": 1.08,
+    "waveHeight": 0.08,
+    "waveScale": 0.32,
+    "waveSpeed": 0.78,
+    "shoreWetHeightMeters": 1.35
+  },
+  "scatterPools": [
+    {
+      "id": "coastal_forest_trees",
+      "modelIds": [
+        "model_nature_tree_fir_tall",
+        "model_nature_tree_fir_mid",
+        "model_nature_tree_fir_young",
+        "model_nature_tree_broadleaf_tall",
+        "model_nature_tree_broadleaf_wide"
+      ],
+      "maxSlopeDeg": 22.0,
+      "minAboveWaterMeters": 2.2,
+      "densityPer100Sqm": 0.22,
+      "scaleRange": [
+        1.05,
+        1.65
+      ],
+      "alignToSlope": 0.12
+    },
+    {
+      "id": "coastal_forest_bushes",
+      "modelIds": [
+        "model_nature_bush_forest_a",
+        "model_nature_bush_forest_b"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.6,
+      "densityPer100Sqm": 0.18,
+      "scaleRange": [
+        0.95,
+        1.55
+      ],
+      "alignToSlope": 0.25
+    },
+    {
+      "id": "coastal_moss_rocks",
+      "modelIds": [
+        "model_nature_rock_moss_large",
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low",
+        "model_nature_prop_tree_stump"
+      ],
+      "maxSlopeDeg": 38.0,
+      "minAboveWaterMeters": 0.8,
+      "densityPer100Sqm": 0.09,
+      "scaleRange": [
+        0.85,
+        1.75
+      ],
+      "alignToSlope": 0.35
+    },
+    {
+      "id": "coastal_ground_details",
+      "modelIds": [
+        "model_nature_detail_fern_a",
+        "model_nature_detail_grass_clump"
+      ],
+      "maxSlopeDeg": 20.0,
+      "minAboveWaterMeters": 2.0,
+      "densityPer100Sqm": 0.42,
+      "scaleRange": [
+        0.85,
+        1.4
+      ],
+      "alignToSlope": 0.4
+    }
+  ]
+}

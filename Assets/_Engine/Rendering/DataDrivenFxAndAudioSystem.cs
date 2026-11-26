@@ -9,21 +9,28 @@ namespace Cnc.Rendering
 {
     /// <summary>
     /// Zero-Prefab runtime VFX particle burst driver and external .ogg/.wav AudioClip pool
-    /// driven 100% by fx/*.fx.json and audio/*.audio.json in ContentPacks/.
+    /// with per-audioId concurrency caps, non-clobbering emitter allocation, and in-flight clip dedup.
     /// </summary>
     public sealed class DataDrivenFxAndAudioSystem
     {
+        private sealed class PooledAudioSlot
+        {
+            public AudioSource Source;
+            public string ActiveAudioId;
+            public float BusyUntilUnscaledTime;
+        }
+
         private ContentDatabase _db;
         private readonly PackFileSystem _fs;
         private readonly DisposableScope _scope;
         private readonly Transform _poolRoot;
         private readonly List<ParticleSystem> _particlePool = new List<ParticleSystem>(16);
-        private readonly List<AudioSource> _audioPool = new List<AudioSource>(16);
+        private readonly List<PooledAudioSlot> _audioPool = new List<PooledAudioSlot>(16);
         private readonly Dictionary<string, AudioClip> _clipCache = new Dictionary<string, AudioClip>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Task<AudioClip>> _inFlightClips = new Dictionary<string, Task<AudioClip>>(StringComparer.OrdinalIgnoreCase);
         private readonly Material _defaultParticleMat;
 
         private int _nextParticleIdx;
-        private int _nextAudioIdx;
 
         public DataDrivenFxAndAudioSystem(ContentDatabase db, PackFileSystem fs, Transform parent, DisposableScope scope)
         {
@@ -40,10 +47,10 @@ namespace Cnc.Rendering
             _defaultParticleMat = new Material(shader) { name = "CNC_RuntimeParticleMat" };
             _scope.Track(_defaultParticleMat, UnityObjectReleaser.Release);
 
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 16; i++)
             {
                 _particlePool.Add(CreatePooledParticle(i));
-                _audioPool.Add(CreatePooledAudio(i));
+                _audioPool.Add(new PooledAudioSlot { Source = CreatePooledAudio(i) });
             }
         }
 
@@ -59,8 +66,15 @@ namespace Cnc.Rendering
                 return;
             }
 
+            // Road / static decal specs are NOT particle bursts (never spam bursts for decal specs!).
+            if (spec.Kind != null && spec.Kind.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0 && spec.BurstCount <= 0)
+            {
+                return;
+            }
+
             if (_particlePool.Count == 0) return;
             var ps = _particlePool[_nextParticleIdx++ % _particlePool.Count];
+            if (ps == null) return;
             ps.transform.position = worldPos;
 
             var main = ps.main;
@@ -89,19 +103,39 @@ namespace Cnc.Rendering
                 return;
             }
 
-            // Enforce concurrency cap from audio.json.
-            int activeCount = 0;
+            float now = Time.unscaledTime;
+            // Enforce per-audioId concurrency cap (not global pool cap!)
+            int activeForId = 0;
             for (int i = 0; i < _audioPool.Count; i++)
             {
-                if (_audioPool[i].isPlaying) activeCount++;
+                var slot = _audioPool[i];
+                if (slot.BusyUntilUnscaledTime > now &&
+                    string.Equals(slot.ActiveAudioId, audioId, StringComparison.OrdinalIgnoreCase))
+                {
+                    activeForId++;
+                }
             }
-            if (activeCount >= Math.Max(1, spec.MaxConcurrent)) return;
+            if (activeForId >= Math.Max(1, spec.MaxConcurrent)) return;
 
             string uri = spec.Clips[UnityEngine.Random.Range(0, spec.Clips.Count)];
             var clip = await LoadClipAsync(uri);
-            if (clip == null) return;
+            if (clip == null || _scope.IsDisposed) return;
 
-            var src = _audioPool[_nextAudioIdx++ % _audioPool.Count];
+            // Find a truly idle AudioSource instead of clobbering an active playing source!
+            PooledAudioSlot chosen = null;
+            now = Time.unscaledTime;
+            for (int i = 0; i < _audioPool.Count; i++)
+            {
+                var s = _audioPool[i];
+                if (s.Source != null && !s.Source.isPlaying && s.BusyUntilUnscaledTime <= now)
+                {
+                    chosen = s;
+                    break;
+                }
+            }
+            if (chosen == null) return;
+
+            var src = chosen.Source;
             src.transform.position = worldPos;
             src.minDistance = Mathf.Max(1f, spec.MinDistanceMeters);
             src.maxDistance = Mathf.Max(src.minDistance + 1f, spec.MaxDistanceMeters);
@@ -112,44 +146,62 @@ namespace Cnc.Rendering
             src.volume = UnityEngine.Random.Range(volMin, volMax);
             src.pitch = UnityEngine.Random.Range(pMin, pMax);
             src.PlayOneShot(clip);
+
+            chosen.ActiveAudioId = audioId;
+            chosen.BusyUntilUnscaledTime = now + Mathf.Max(0.15f, clip.length / Mathf.Max(0.25f, src.pitch));
         }
 
-        private async Task<AudioClip> LoadClipAsync(string packUri)
+        private Task<AudioClip> LoadClipAsync(string packUri)
         {
-            string norm = PackFileSystem.NormalizeRelativePath(packUri);
+            if (!PackFileSystem.TryNormalizeRelativePath(packUri, out string norm) || string.IsNullOrEmpty(norm))
+            {
+                return Task.FromResult<AudioClip>(null);
+            }
             if (_clipCache.TryGetValue(norm, out var cached) && cached != null)
             {
-                return cached;
+                return Task.FromResult(cached);
             }
-
-            if (!_fs.TryResolvePhysicalPath(packUri, out string absPath))
+            if (_inFlightClips.TryGetValue(norm, out var pending))
             {
-                return null;
+                return pending;
             }
 
-            AudioType audioType = absPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
-                ? AudioType.WAV
-                : AudioType.OGGVORBIS;
+            var task = LoadClipCoreAsync(packUri, norm);
+            _inFlightClips[norm] = task;
+            return task;
+        }
 
-            using var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(absPath).AbsoluteUri, audioType);
-            var op = req.SendWebRequest();
-            while (!op.isDone)
+        private async Task<AudioClip> LoadClipCoreAsync(string packUri, string norm)
+        {
+            try
             {
-                await Task.Yield();
-            }
+                if (!_fs.TryResolvePhysicalPath(packUri, out string absPath)) return null;
 
-            if (req.result != UnityWebRequest.Result.Success)
-            {
-                return null;
-            }
+                AudioType audioType = absPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
+                    ? AudioType.WAV
+                    : AudioType.OGGVORBIS;
 
-            var clip = DownloadHandlerAudioClip.GetContent(req);
-            if (clip != null)
-            {
-                _scope.Track(clip, UnityObjectReleaser.Release);
-                _clipCache[norm] = clip;
+                using var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(absPath).AbsoluteUri, audioType);
+                var op = req.SendWebRequest();
+                while (!op.isDone)
+                {
+                    await Task.Yield();
+                }
+
+                if (_scope.IsDisposed || req.result != UnityWebRequest.Result.Success) return null;
+
+                var clip = DownloadHandlerAudioClip.GetContent(req);
+                if (clip != null)
+                {
+                    _scope.Track(clip, UnityObjectReleaser.Release);
+                    _clipCache[norm] = clip;
+                }
+                return clip;
             }
-            return clip;
+            finally
+            {
+                _inFlightClips.Remove(norm);
+            }
         }
 
         private ParticleSystem CreatePooledParticle(int index)

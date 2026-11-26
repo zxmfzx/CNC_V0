@@ -5,8 +5,7 @@
   "additionalProperties": false,
   "required": [
     "schemaVersion",
-    "id",
-    "slots"
+    "id"
   ],
   "properties": {
     "schemaVersion": {
@@ -23,7 +22,30 @@
       ]
     },
     "slots": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HouseColorEntrySpec"
+      }
+    }
+  },
+  "$defs": {
+    "HouseColorEntrySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slot": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "primaryHex": {
+          "type": "string"
+        },
+        "accentHex": {
+          "type": "string"
+        }
+      }
     }
   }
 }

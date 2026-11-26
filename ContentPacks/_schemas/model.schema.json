@@ -5,8 +5,7 @@
   "additionalProperties": false,
   "required": [
     "schemaVersion",
-    "id",
-    "meshUri"
+    "id"
   ],
   "properties": {
     "schemaVersion": {
@@ -23,30 +22,99 @@
       ]
     },
     "category": {
-      "enum": [
-        "Unit",
-        "Structure",
-        "Prop",
-        "Projectile"
-      ]
+      "type": "string"
     },
     "meshUri": {
       "type": "string"
     },
     "transform": {
-      "type": "object"
+      "$ref": "#/$defs/ModelTransformSpec"
     },
     "rendering": {
-      "type": "object"
+      "$ref": "#/$defs/ModelRenderingSpec"
     },
     "materialSlots": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "sockets": {
-      "type": "object"
+      "$ref": "#/$defs/ModelSocketsSpec"
     },
     "animations": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ModelAnimationBindingSpec"
+      }
+    }
+  },
+  "$defs": {
+    "ModelAnimationBindingSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clip": {
+          "type": "string"
+        },
+        "loop": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ModelRenderingSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "castShadows": {
+          "type": "boolean"
+        },
+        "receiveShadows": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ModelSocketsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "turretYawBone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "muzzlePrimary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "damageSmoke": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ModelTransformSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uniformScale": {
+          "type": "number"
+        },
+        "yawOffsetDeg": {
+          "type": "number"
+        },
+        "pivotOffset": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
     }
   }
 }

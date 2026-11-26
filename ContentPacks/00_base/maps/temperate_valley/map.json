@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 1,
+  "id": "temperate_valley",
+  "displayName": "温带平原河谷",
+  "biomeId": "biome_temperate_ra2",
+  "bounds": {
+    "widthMeters": 256.0,
+    "heightMeters": 256.0,
+    "borderMarginMeters": 16.0,
+    "cellSizeMeters": 4.0,
+    "minElevationMeters": 0.0,
+    "maxElevationMeters": 24.0,
+    "waterLevelMeters": 4.0,
+    "hasWater": true,
+    "fordMaxDepthMeters": 0.6,
+    "minNavalDraftMeters": 2.0,
+    "chunkSizeMeters": 64.0
+  },
+  "dataFiles": {
+    "heightmap": "heightmap.bytes",
+    "splatMask": "splat_biomes.png",
+    "navGrid": "nav_static.bytes"
+  },
+  "roads": [
+    {
+      "id": "central_highway",
+      "fxId": "decal_asphalt_road",
+      "widthMeters": 8.0,
+      "pointsXZ": [
+        [
+          -76.0,
+          -72.0
+        ],
+        [
+          -24.0,
+          -18.0
+        ],
+        [
+          24.0,
+          18.0
+        ],
+        [
+          76.0,
+          72.0
+        ]
+      ]
+    }
+  ],
+  "placedProps": [
+    {
+      "modelId": "model_prop_ore_drill",
+      "position": [
+        -92.0,
+        0.0,
+        -46.0
+      ],
+      "yawDeg": 0.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_ore_drill",
+      "position": [
+        92.0,
+        0.0,
+        46.0
+      ],
+      "yawDeg": 180.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_gold_ore",
+      "position": [
+        -84.0,
+        0.0,
+        -40.0
+      ],
+      "yawDeg": 0.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_gold_ore",
+      "position": [
+        -96.0,
+        0.0,
+        -56.0
+      ],
+      "yawDeg": 0.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_gold_ore",
+      "position": [
+        84.0,
+        0.0,
+        40.0
+      ],
+      "yawDeg": 0.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_gold_ore",
+      "position": [
+        96.0,
+        0.0,
+        56.0
+      ],
+      "yawDeg": 0.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_shrub",
+      "position": [
+        -32.0,
+        0.0,
+        38.0
+      ],
+      "yawDeg": 80.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shrub",
+      "position": [
+        -27.0,
+        0.0,
+        44.0
+      ],
+      "yawDeg": 80.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shrub",
+      "position": [
+        38.0,
+        0.0,
+        -42.0
+      ],
+      "yawDeg": 80.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shrub",
+      "position": [
+        33.0,
+        0.0,
+        -48.0
+      ],
+      "yawDeg": 80.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shrub",
+      "position": [
+        -99.0,
+        0.0,
+        -97.0
+      ],
+      "yawDeg": 80.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shrub",
+      "position": [
+        105.0,
+        0.0,
+        93.0
+      ],
+      "yawDeg": 80.0,
+      "scale": 1.1
+    }
+  ],
+  "gameplayAnchors": {
+    "spawnPoints": [
+      {
+        "id": "spawn_1",
+        "entityId": "unit_empire_tsunami_tank",
+        "positionXZ": [
+          -76.0,
+          -72.0
+        ],
+        "yawDeg": 45.0,
+        "seatIndex": 1
+      },
+      {
+        "id": "spawn_2",
+        "entityId": "unit_soviet_hammer_tank",
+        "positionXZ": [
+          76.0,
+          72.0
+        ],
+        "yawDeg": 225.0,
+        "seatIndex": 2
+      }
+    ],
+    "resourceNodes": [
+      {
+        "id": "ore_1",
+        "positionXZ": [
+          -92.0,
+          -46.0
+        ]
+      },
+      {
+        "id": "ore_2",
+        "positionXZ": [
+          92.0,
+          46.0
+        ]
+      }
+    ]
+  },
+  "tacticalTopology": {
+    "sectorGrid": "8x8",
+    "namedZones": [
+      {
+        "id": "base_sw",
+        "label": "西南河谷高地",
+        "centerXZ": [
+          -76.0,
+          -72.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      },
+      {
+        "id": "center_pass",
+        "label": "中央河谷要道",
+        "centerXZ": [
+          0.0,
+          0.0
+        ],
+        "radius": 26.0,
+        "elevationTag": "Chokepoint"
+      },
+      {
+        "id": "base_ne",
+        "label": "东北河谷高地",
+        "centerXZ": [
+          76.0,
+          72.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      }
+    ],
+    "lanes": [
+      {
+        "id": "lane_main",
+        "nodes": [
+          "base_sw",
+          "center_pass",
+          "base_ne"
+        ],
+        "domain": "Land"
+      }
+    ]
+  }
+}

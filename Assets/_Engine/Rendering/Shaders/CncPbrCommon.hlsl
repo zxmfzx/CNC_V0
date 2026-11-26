@@ -17,6 +17,7 @@ float4 _CncCloudShadowParams;   // x: invScale, y: strength, z: velX, w: velZ
 TEXTURE2D(_CncCloudShadowMap);
 float4 _CncFogOfWarWorldRect;   // x: minX, y: minZ, z: invWidth, w: invHeight
 float4 _CncFogOfWarParams;      // x: enabled (0/1), y: shroudBrightness, z: exploredBrightness, w: unused
+float4 _CncCameraFocusPos;      // xyz: ground focus point, w: camera-to-focus distance (telephoto fog stability)
 TEXTURE2D(_CncFogOfWarTex);
 
 inline half CncLuminance(half3 color)
@@ -74,7 +75,9 @@ inline half3 CncApplyHeightDistanceFog(half3 color, float3 worldPos)
         return color;
     }
 
-    float dist = distance(_WorldSpaceCameraPos.xyz, worldPos);
+    float dist = _CncCameraFocusPos.w > 1.0
+        ? distance(_CncCameraFocusPos.xyz, worldPos)
+        : distance(_WorldSpaceCameraPos.xyz, worldPos);
     float distFactor = saturate((dist - _CncFogParams.x) / max(1.0, _CncFogParams.y - _CncFogParams.x));
     float heightAtten = exp(-max(0.0, worldPos.y) * max(0.0, _CncFogParams.z));
     half fogFactor = (half)saturate(distFactor * lerp(0.35, 1.0, heightAtten));

@@ -17,6 +17,7 @@ Shader "CNC/UnitBuildingPbr"
         _MetallicRemap ("Metallic Remap (Min,Max)", Vector) = (0.0,1.0,0,0)
         _AoStrength ("AO Strength", Range(0,1)) = 0.85
         _AlphaCutoff ("Alpha Cutoff", Range(0,1)) = 0.0
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull Mode", Float) = 2
     }
 
     SubShader
@@ -56,6 +57,7 @@ Shader "CNC/UnitBuildingPbr"
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex Vert
@@ -63,6 +65,7 @@ Shader "CNC/UnitBuildingPbr"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma shader_feature_local _WORKFLOW_SPEC_REMAP
             #pragma shader_feature_local _ALPHATEST_ON
 
@@ -175,6 +178,7 @@ Shader "CNC/UnitBuildingPbr"
             ZWrite On
             ZTest LEqual
             ColorMask 0
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex ShadowVert
@@ -230,6 +234,7 @@ Shader "CNC/UnitBuildingPbr"
             Tags { "LightMode" = "DepthOnly" }
             ZWrite On
             ColorMask R
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex DepthVert

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_desert_ground",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/desert_ground_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/desert_ground_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/desert_ground_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/desert_ground_hgt.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.12,
+    "roughnessRemap": [
+      0.58,
+      0.94
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.84,
+    "wetnessSmoothness": 0.8
+  },
+  "mapping": {
+    "tileMeters": 14.0,
+    "antiTilingRotateDeg": 37.0,
+    "antiTilingBlend": 0.38,
+    "heightBlendSharpness": 0.18
+  }
+}

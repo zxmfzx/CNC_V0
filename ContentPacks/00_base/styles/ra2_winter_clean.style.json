@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "ra2_winter_clean",
+  "extends": "modern_tactical_bright",
+  "displayName": "纯净雪原 2.5D",
+  "lighting": {
+    "sunAzimuthDeg": 48.0,
+    "sunElevationDeg": 31.0,
+    "sunColorHex": "#FFF9F0",
+    "sunIntensity": 2.3,
+    "fillLight1": {
+      "azimuthDeg": 228.0,
+      "elevationDeg": 24.0,
+      "colorHex": "#7EA0C8",
+      "intensity": 0.32
+    },
+    "ambientSkyHex": "#84A6CE",
+    "ambientEquatorHex": "#A8B7C7",
+    "ambientGroundHex": "#525D6B",
+    "iblIntensity": 0.8,
+    "shadowStrength": 0.88
+  },
+  "colorGrading": {
+    "tonemapper": "ACES",
+    "postExposure": 0.1,
+    "contrast": 20.0,
+    "saturation": -8.0,
+    "whiteBalanceTemp": -7.0
+  },
+  "readability": {
+    "terrainSaturationMul": 0.68,
+    "terrainLumaClamp": [
+      0.16,
+      0.9
+    ],
+    "propSaturationMul": 0.76,
+    "unitSaturationMul": 1.02,
+    "houseColorSaturationMul": 0.94,
+    "unitRimHighlight": 0.03
+  },
+  "atmosphere": {
+    "fogStartMeters": 170.0,
+    "fogEndMeters": 540.0,
+    "fogHeightFalloff": 0.035,
+    "fogColorHex": "#D4DFEB",
+    "cloudShadowScaleMeters": 240.0,
+    "cloudShadowStrength": 0.14,
+    "cloudShadowVelocity": [
+      0.009,
+      0.006
+    ]
+  }
+}

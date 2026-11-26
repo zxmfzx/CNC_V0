@@ -35,12 +35,15 @@ namespace Cnc.Core
     {
         public PackManifest Manifest { get; }
         public string DirectoryPath { get; }
+        public string FullDirectoryPathWithSep { get; }
         public string FolderName { get; }
 
         public MountedPack(PackManifest manifest, string directoryPath, string folderName)
         {
             Manifest = manifest;
-            DirectoryPath = directoryPath;
+            DirectoryPath = Path.GetFullPath(directoryPath);
+            FullDirectoryPathWithSep = DirectoryPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
             FolderName = folderName;
         }
     }
@@ -61,11 +64,12 @@ namespace Cnc.Core
 
     /// <summary>
     /// Priority-ordered virtual filesystem over external ContentPacks/ (completely outside Assets/, zero .meta).
-    /// Higher priority packs override lower priority packs (e.g. 00_base &lt; 10_hd_override &lt; 20_mod).
+    /// Enforces strict sandbox containment so no pack URI can traverse or root outside its mounted pack directory.
     /// </summary>
     public sealed class PackFileSystem
     {
         public const string PackUriPrefix = "pack://";
+        public const int MaxJsonDepth = 64;
 
         private readonly List<MountedPack> _packs = new List<MountedPack>();
 
@@ -112,7 +116,7 @@ namespace Cnc.Core
                 try
                 {
                     string json = ReadTextShared(manifestPath);
-                    var manifest = JsonConvert.DeserializeObject<PackManifest>(json);
+                    var manifest = JsonConvert.DeserializeObject<PackManifest>(json, new JsonSerializerSettings { MaxDepth = MaxJsonDepth });
                     if (manifest == null || string.IsNullOrWhiteSpace(manifest.Id))
                     {
                         diagnostics?.Error(
@@ -142,11 +146,12 @@ namespace Cnc.Core
             _packs.AddRange(discovered);
         }
 
-        public static string NormalizeRelativePath(string uriOrRelativePath)
+        public static bool TryNormalizeRelativePath(string uriOrRelativePath, out string normalized)
         {
+            normalized = string.Empty;
             if (string.IsNullOrWhiteSpace(uriOrRelativePath))
             {
-                return string.Empty;
+                return true;
             }
 
             string trimmed = uriOrRelativePath.Trim();
@@ -155,28 +160,69 @@ namespace Cnc.Core
                 trimmed = trimmed.Substring(PackUriPrefix.Length);
             }
 
-            trimmed = trimmed.Replace('\\', '/').TrimStart('/');
-            if (trimmed.Contains("..", StringComparison.Ordinal))
+            // Reject UNC paths, rooted paths, Windows drive letters, NUL bytes, and alternate data streams.
+            if (trimmed.IndexOf('\0') >= 0 ||
+                trimmed.IndexOf(':') >= 0 ||
+                trimmed.StartsWith("\\\\", StringComparison.Ordinal) ||
+                trimmed.StartsWith("//", StringComparison.Ordinal))
             {
-                throw new InvalidOperationException($"Path traversal is forbidden in pack URI: '{uriOrRelativePath}'.");
+                return false;
             }
 
-            return trimmed;
+            string slash = trimmed.Replace('\\', '/').TrimStart('/');
+            if (Path.IsPathRooted(slash))
+            {
+                return false;
+            }
+
+            string[] segments = slash.Split('/');
+            var clean = new List<string>(segments.Length);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                string seg = segments[i];
+                if (seg.Length == 0 || seg == ".")
+                {
+                    continue;
+                }
+                if (seg == ".." || seg.Contains("..", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+                clean.Add(seg);
+            }
+
+            normalized = string.Join("/", clean);
+            return true;
+        }
+
+        public static string NormalizeRelativePath(string uriOrRelativePath)
+        {
+            if (!TryNormalizeRelativePath(uriOrRelativePath, out string normalized))
+            {
+                throw new InvalidOperationException($"Path traversal or rooted path is forbidden in pack URI: '{uriOrRelativePath}'.");
+            }
+            return normalized;
         }
 
         public bool TryResolvePhysicalPath(string uriOrRelativePath, out string absolutePath)
         {
             absolutePath = null;
-            string rel = NormalizeRelativePath(uriOrRelativePath);
-            if (string.IsNullOrEmpty(rel))
+            if (!TryNormalizeRelativePath(uriOrRelativePath, out string rel) || string.IsNullOrEmpty(rel))
             {
                 return false;
             }
 
+            string osRel = rel.Replace('/', Path.DirectorySeparatorChar);
             // Highest priority pack wins.
             for (int i = _packs.Count - 1; i >= 0; i--)
             {
-                string candidate = Path.Combine(_packs[i].DirectoryPath, rel.Replace('/', Path.DirectorySeparatorChar));
+                var pack = _packs[i];
+                string candidate = Path.GetFullPath(Path.Combine(pack.DirectoryPath, osRel));
+                if (!candidate.StartsWith(pack.FullDirectoryPathWithSep, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (File.Exists(candidate))
                 {
                     absolutePath = candidate;
@@ -192,10 +238,6 @@ namespace Cnc.Core
             return TryResolvePhysicalPath(uriOrRelativePath, out var path) ? path : null;
         }
 
-        /// <summary>
-        /// Enumerates all overlay layers (lowest priority to highest priority) for files matching
-        /// a subfolder and search pattern, grouped by their normalized virtual relative path.
-        /// </summary>
         public Dictionary<string, List<PackFileLayer>> EnumerateLayeredFiles(
             string subDirectory,
             string searchPattern,
@@ -209,7 +251,13 @@ namespace Cnc.Core
                 var pack = _packs[i];
                 string searchRoot = string.IsNullOrEmpty(normalizedSub)
                     ? pack.DirectoryPath
-                    : Path.Combine(pack.DirectoryPath, normalizedSub.Replace('/', Path.DirectorySeparatorChar));
+                    : Path.GetFullPath(Path.Combine(pack.DirectoryPath, normalizedSub.Replace('/', Path.DirectorySeparatorChar)));
+
+                if (!string.Equals(searchRoot, pack.DirectoryPath, StringComparison.OrdinalIgnoreCase) &&
+                    !searchRoot.StartsWith(pack.FullDirectoryPathWithSep, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
                 if (!Directory.Exists(searchRoot))
                 {
@@ -241,10 +289,6 @@ namespace Cnc.Core
             return result;
         }
 
-        /// <summary>
-        /// Loads JSON files across all packs, grouping overlays by logical JSON "id" (or filename stem)
-        /// in ascending pack priority order.
-        /// </summary>
         public Dictionary<string, List<(string SourcePath, JObject Document)>> LoadLayeredJsonDocuments(
             string subDirectory,
             string searchPattern,
@@ -263,7 +307,7 @@ namespace Cnc.Core
                     try
                     {
                         string text = ReadTextShared(layer.AbsolutePath);
-                        var jObj = JObject.Parse(text);
+                        var jObj = ParseJObjectBounded(text);
                         string id = jObj.Value<string>("id");
                         if (string.IsNullOrWhiteSpace(id))
                         {
@@ -290,6 +334,13 @@ namespace Cnc.Core
             }
 
             return byId;
+        }
+
+        public static JObject ParseJObjectBounded(string json)
+        {
+            using var sr = new StringReader(json);
+            using var reader = new JsonTextReader(sr) { MaxDepth = MaxJsonDepth };
+            return JObject.Load(reader);
         }
 
         public static string ReadTextShared(string path, int maxRetries = 3)

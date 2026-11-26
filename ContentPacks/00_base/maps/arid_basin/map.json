@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "id": "arid_basin",
+  "displayName": "荒漠盐湖盆地",
+  "biomeId": "biome_arid_desert",
+  "bounds": {
+    "widthMeters": 256.0,
+    "heightMeters": 256.0,
+    "borderMarginMeters": 16.0,
+    "cellSizeMeters": 4.0,
+    "minElevationMeters": 0.0,
+    "maxElevationMeters": 24.0,
+    "waterLevelMeters": -2.0,
+    "hasWater": false,
+    "fordMaxDepthMeters": 0.6,
+    "minNavalDraftMeters": 2.0,
+    "chunkSizeMeters": 64.0
+  },
+  "dataFiles": {
+    "heightmap": "heightmap.bytes",
+    "splatMask": "splat_biomes.png",
+    "navGrid": "nav_static.bytes"
+  },
+  "roads": [
+    {
+      "id": "desert_convoy_track",
+      "fxId": "decal_asphalt_road",
+      "widthMeters": 7.5,
+      "pointsXZ": [
+        [
+          -76.0,
+          -72.0
+        ],
+        [
+          -24.0,
+          -20.0
+        ],
+        [
+          24.0,
+          20.0
+        ],
+        [
+          76.0,
+          72.0
+        ]
+      ]
+    }
+  ],
+  "placedProps": [
+    {
+      "modelId": "model_prop_ore_drill",
+      "position": [
+        -52.0,
+        0.0,
+        -88.0
+      ],
+      "yawDeg": 0.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_ore_drill",
+      "position": [
+        52.0,
+        0.0,
+        88.0
+      ],
+      "yawDeg": 180.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_tech_derrick",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_cliff_terrace",
+      "position": [
+        -42.0,
+        0.0,
+        48.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_cliff_terrace",
+      "position": [
+        42.0,
+        0.0,
+        -48.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_cliff_terrace",
+      "position": [
+        -88.0,
+        0.0,
+        30.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_cliff_terrace",
+      "position": [
+        88.0,
+        0.0,
+        -30.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    }
+  ],
+  "gameplayAnchors": {
+    "spawnPoints": [
+      {
+        "id": "spawn_1",
+        "entityId": "unit_empire_tsunami_tank",
+        "positionXZ": [
+          -76.0,
+          -72.0
+        ],
+        "yawDeg": 45.0,
+        "seatIndex": 1
+      },
+      {
+        "id": "spawn_2",
+        "entityId": "unit_soviet_hammer_tank",
+        "positionXZ": [
+          76.0,
+          72.0
+        ],
+        "yawDeg": 225.0,
+        "seatIndex": 2
+      }
+    ],
+    "resourceNodes": [
+      {
+        "id": "ore_1",
+        "positionXZ": [
+          -52.0,
+          -88.0
+        ]
+      },
+      {
+        "id": "ore_2",
+        "positionXZ": [
+          52.0,
+          88.0
+        ]
+      }
+    ]
+  },
+  "tacticalTopology": {
+    "sectorGrid": "8x8",
+    "namedZones": [
+      {
+        "id": "base_sw",
+        "label": "西南砂岩台地",
+        "centerXZ": [
+          -76.0,
+          -72.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      },
+      {
+        "id": "salt_basin",
+        "label": "中央干涸盐湖",
+        "centerXZ": [
+          0.0,
+          0.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "LowGround"
+      },
+      {
+        "id": "base_ne",
+        "label": "东北砂岩台地",
+        "centerXZ": [
+          76.0,
+          72.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      }
+    ],
+    "lanes": [
+      {
+        "id": "lane_main",
+        "nodes": [
+          "base_sw",
+          "salt_basin",
+          "base_ne"
+        ],
+        "domain": "Land"
+      }
+    ]
+  }
+}

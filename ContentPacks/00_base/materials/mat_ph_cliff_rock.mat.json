@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ph_cliff_rock",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_rock_face_01_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_rock_face_01_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_rock_face_01_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#C2BDB4",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.56,
+      0.9
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.75,
+    "alphaCutoff": 0.0
+  }
+}

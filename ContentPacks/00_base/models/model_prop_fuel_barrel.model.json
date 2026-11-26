@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_fuel_barrel",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_fuel_barrel.glb",
+  "transform": {
+    "uniformScale": 1.35,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": false,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "Barrel": "mat_ph_barrel"
+  }
+}

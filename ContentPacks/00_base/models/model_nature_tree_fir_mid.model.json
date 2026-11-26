@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "model_nature_tree_fir_mid",
+  "category": "Prop",
+  "meshUri": "pack://models/nature/nature_tree_fir_mid.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "FirBark": "mat_nature_fir_bark",
+    "FirFoliage": "mat_nature_fir_boughs"
+  }
+}

@@ -12,6 +12,7 @@ namespace Cnc.Rendering
         public const string ShaderDecal = "CNC/DecalPbr";
         public const string ShaderFallbackError = "CNC/FallbackError";
         public const string ShaderUiCardVeil = "CNC/UiCardVeil";
+        public const string ShaderWorldHealthBar = "CNC/WorldHealthBarInstanced";
 
         // Global StyleDirector Uniforms (outside UnityPerMaterial to keep SRP Batcher 100% alive)
         public static readonly int GlobalReadabilityParams = Shader.PropertyToID("_CncReadabilityParams");
@@ -40,6 +41,7 @@ namespace Cnc.Rendering
         public static readonly int MetallicRemap = Shader.PropertyToID("_MetallicRemap");
         public static readonly int AoStrength = Shader.PropertyToID("_AoStrength");
         public static readonly int AlphaCutoff = Shader.PropertyToID("_AlphaCutoff");
+        public static readonly int Cull = Shader.PropertyToID("_Cull");
         public static readonly int EdgeFeather = Shader.PropertyToID("_EdgeFeather");
         public static readonly int Roughness = Shader.PropertyToID("_Roughness");
 
@@ -72,6 +74,13 @@ namespace Cnc.Rendering
             Shader.PropertyToID("_Layer1Height"),
             Shader.PropertyToID("_Layer2Height"),
             Shader.PropertyToID("_Layer3Height")
+        };
+        public static readonly int[] LayerTint =
+        {
+            Shader.PropertyToID("_Layer0Tint"),
+            Shader.PropertyToID("_Layer1Tint"),
+            Shader.PropertyToID("_Layer2Tint"),
+            Shader.PropertyToID("_Layer3Tint")
         };
         public static readonly int CliffAlbedo = Shader.PropertyToID("_CliffAlbedo");
         public static readonly int CliffNormal = Shader.PropertyToID("_CliffNormal");

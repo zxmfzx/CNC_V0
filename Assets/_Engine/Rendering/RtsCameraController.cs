@@ -2,6 +2,7 @@ using Cnc.Core;
 using Cnc.MapData;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace Cnc.Rendering
@@ -15,38 +16,55 @@ namespace Cnc.Rendering
         private CameraControlRulesSpec _rules = new CameraControlRulesSpec();
         private ITerrainSampler _terrain;
         private Camera _camera;
+        private RenderPipelineAsset _originalQualityRp;
+        private UniversalRenderPipelineAsset _runtimeUrpClone;
+        private bool _hasClonedUrp;
 
         private Vector3 _focusXZ;
-        private float _height = 46f;
-        private float _pitchDeg = 52f;
-        private float _yawDeg;
+        private float _height = 105f;
+        private float _pitchDeg = 45f;
+        private float _yawDeg = 45f;
+        private float _fovDeg = 26f;
+        private bool _orthographic;
 
+        private const float ReferenceFovDeg = 42f;
         private const float EdgeScrollMarginPx = 16f;
         private const float ExtremeEdgeScrollMarginPx = 3f;
         private const float AltScrollPitchStepDeg = 4.5f;
         private const float AltMiddleYawSensitivity = 0.28f;
+        private static readonly int s_cameraFocusPosId = Shader.PropertyToID("_CncCameraFocusPos");
 
         public Camera Camera => _camera;
+        public Vector3 FocusXZ => _focusXZ;
+        public float FieldOfViewDeg => _fovDeg;
+        public float YawDeg => _yawDeg;
+        public float PitchDeg => _pitchDeg;
+        public float HeightMeters => _height;
+        public bool IsOrthographic => _orthographic;
 
         public void Initialize(CameraControlRulesSpec rules, ITerrainSampler terrain, Vector3 initialFocusXZ)
         {
             _rules = rules ?? new CameraControlRulesSpec();
             _terrain = terrain;
             _focusXZ = new Vector3(initialFocusXZ.x, 0f, initialFocusXZ.z);
-            _height = Mathf.Clamp(46f, _rules.MinHeightMeters, _rules.MaxHeightMeters);
-            float initT = Mathf.InverseLerp(_rules.MinHeightMeters, _rules.MaxHeightMeters, _height);
-            _pitchDeg = Mathf.Lerp(_rules.MinPitchDeg, _rules.MaxPitchDeg, initT);
+            _height = Mathf.Clamp(105f, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+            _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : 26f, 8f, 60f);
+            _yawDeg = _rules.DefaultYawDeg;
+            _pitchDeg = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 45f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+            _orthographic = false;
 
             _camera = GetComponent<Camera>();
             if (_camera == null) _camera = gameObject.AddComponent<Camera>();
             _camera.tag = "MainCamera";
-            _camera.fieldOfView = 42f;
-            _camera.nearClipPlane = 0.5f;
-            _camera.farClipPlane = 900f;
+            _camera.fieldOfView = _fovDeg;
+            _camera.nearClipPlane = 2.0f;
+            _camera.farClipPlane = 1800f;
 
             var urpCam = GetComponent<UniversalAdditionalCameraData>();
             if (urpCam == null) urpCam = gameObject.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
+            urpCam.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            urpCam.antialiasingQuality = AntialiasingQuality.Medium;
             urpCam.requiresDepthOption = CameraOverrideOption.On;
             urpCam.requiresColorOption = CameraOverrideOption.On;
 
@@ -64,7 +82,21 @@ namespace Cnc.Rendering
             {
                 _rules = rules;
                 _height = Mathf.Clamp(_height, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+                _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : _fovDeg, 8f, 60f);
+                _pitchDeg = Mathf.Clamp(_pitchDeg, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+                if (_camera != null) _camera.fieldOfView = _fovDeg;
+                ApplyTransform();
             }
+        }
+
+        public void SetCameraPreset(float fovDeg, float yawDeg, float pitchDeg, bool orthographic = false)
+        {
+            _orthographic = orthographic;
+            _fovDeg = Mathf.Clamp(fovDeg, 8f, 60f);
+            _yawDeg = yawDeg;
+            _pitchDeg = Mathf.Clamp(pitchDeg, 20f, 80f);
+            if (_camera != null) _camera.fieldOfView = _fovDeg;
+            ApplyTransform();
         }
 
         public void FocusOn(Vector3 worldXZ)
@@ -110,33 +142,51 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 3. Alt + Middle Mouse Drag: rotate camera yaw
-            if (CncInputReader.IsAltHeld && CncInputReader.MiddleMouseHeld)
+            // 3. Middle Mouse Drag:
+            //    - Plain MMB Drag: smooth tactical camera pan (like arrow keys / classic RTS grab-pan)
+            //    - Alt + MMB Drag: rotate camera yaw
+            if (CncInputReader.MiddleMouseHeld && !CncInputReader.IsMouseOverUi())
             {
-                _yawDeg += CncInputReader.MouseDelta.x * AltMiddleYawSensitivity;
+                Vector2 delta = CncInputReader.MouseDelta;
+                if (CncInputReader.IsAltHeld)
+                {
+                    _yawDeg += delta.x * AltMiddleYawSensitivity;
+                }
+                else if (delta.sqrMagnitude > 0.0001f)
+                {
+                    // Pan speed scales cleanly across 24m..260m grand battlefield zoom range.
+                    float panPerPx = Mathf.Clamp(_height / 540f, 0.04f, 0.58f);
+                    _focusXZ -= right * (delta.x * panPerPx);
+                    _focusXZ -= fwd * (delta.y * panPerPx);
+                }
             }
 
-            // 4. Scroll: Zoom | Alt + Scroll: Tilt pitch up/down
+            // 4. Scroll: Zoom (height-proportional snappy feel) | Alt + Scroll: Tilt pitch up/down
             float scroll = CncInputReader.IsMouseOverUi() ? 0f : CncInputReader.ScrollY;
             if (Mathf.Abs(scroll) > 0.001f)
             {
                 if (CncInputReader.IsAltHeld)
                 {
-                    float minPitch = Mathf.Min(20f, _rules.MinPitchDeg);
-                    float maxPitch = Mathf.Max(80f, _rules.MaxPitchDeg);
-                    _pitchDeg = Mathf.Clamp(_pitchDeg - scroll * AltScrollPitchStepDeg, minPitch, maxPitch);
+                    _pitchDeg = Mathf.Clamp(_pitchDeg - scroll * AltScrollPitchStepDeg, _rules.MinPitchDeg, _rules.MaxPitchDeg);
                 }
                 else
                 {
-                    _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+                    float heightFactor = Mathf.Clamp(_height / 46f, 0.6f, 2.2f);
+                    _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed * heightFactor, _rules.MinHeightMeters, _rules.MaxHeightMeters);
                 }
             }
 
             if (_terrain != null)
             {
                 var rect = _terrain.PlayableBounds;
-                _focusXZ.x = Mathf.Clamp(_focusXZ.x, rect.MinX, rect.MaxX);
-                _focusXZ.z = Mathf.Clamp(_focusXZ.z, rect.MinZ, rect.MaxZ);
+                // Gentle zoom-proportional inset keeps high-altitude RTS camera nicely framed inside the battlefield
+                // (prevents accidentally sliding half the viewport into empty off-map corners while still reaching corners zoomed in).
+                float maxSafeInsetX = rect.Width * 0.36f;
+                float maxSafeInsetZ = rect.Height * 0.36f;
+                float insetX = Mathf.Min(maxSafeInsetX, Mathf.Clamp(_height * 0.28f, 6f, 68f));
+                float insetZ = Mathf.Min(maxSafeInsetZ, Mathf.Clamp(_height * 0.28f, 6f, 68f));
+                _focusXZ.x = Mathf.Clamp(_focusXZ.x, rect.MinX + insetX, rect.MaxX - insetX);
+                _focusXZ.z = Mathf.Clamp(_focusXZ.z, rect.MinZ + insetZ, rect.MaxZ - insetZ);
             }
 
             ApplyTransform();
@@ -148,12 +198,97 @@ namespace Cnc.Rendering
 
             Vector3 target = new Vector3(_focusXZ.x, groundY, _focusXZ.z);
             float radPitch = _pitchDeg * Mathf.Deg2Rad;
-            float backDist = _height / Mathf.Max(0.2f, Mathf.Tan(radPitch));
-
             Quaternion yawRot = Quaternion.Euler(0f, _yawDeg, 0f);
-            Vector3 offset = yawRot * new Vector3(0f, _height, -backDist);
+
+            float effHeight;
+            float backDist;
+            if (_orthographic)
+            {
+                effHeight = 110f;
+                backDist = effHeight / Mathf.Max(0.2f, Mathf.Tan(radPitch));
+            }
+            else
+            {
+                // Equivalent ground-span distance compensation across FOV (26° RA3 micro-perspective <-> 42° 3D).
+                float refTan = Mathf.Tan(ReferenceFovDeg * 0.5f * Mathf.Deg2Rad);
+                float curTan = Mathf.Tan(Mathf.Clamp(_fovDeg, 8f, 60f) * 0.5f * Mathf.Deg2Rad);
+                float fovScale = refTan / Mathf.Max(0.05f, curTan);
+                effHeight = _height * fovScale;
+                backDist = effHeight / Mathf.Max(0.2f, Mathf.Tan(radPitch));
+            }
+
+            Vector3 offset = yawRot * new Vector3(0f, effHeight, -backDist);
+            float camDist = offset.magnitude;
+
+            if (_camera != null)
+            {
+                _camera.orthographic = _orthographic;
+                if (_orthographic)
+                {
+                    _camera.orthographicSize = _height * 0.56f;
+                    _camera.nearClipPlane = -200f;
+                    _camera.farClipPlane = 850f;
+                }
+                else
+                {
+                    _camera.fieldOfView = _fovDeg;
+                    // Push nearClipPlane right up ahead of the battlefield ground plane so URP Shadow Cascade 0 & 1
+                    // are NEVER wasted on hundreds of meters of empty mid-air space in front of a high-altitude RTS camera!
+                    _camera.nearClipPlane = Mathf.Clamp(camDist * 0.46f, 2.0f, 170f);
+                    _camera.farClipPlane = Mathf.Max(1600f, camDist * 4.5f);
+                }
+            }
+
+            // Adaptive URP shadow distance on a runtime clone so serialized CNC_URP_Asset.asset on disk is NEVER dirtied!
+            if (Application.isPlaying)
+            {
+                EnsureRuntimeUrpClone();
+                if (_runtimeUrpClone != null)
+                {
+                    float targetShadowDist = _orthographic
+                        ? Mathf.Clamp(_height * 2.8f + 160f, 260f, 900f)
+                        : Mathf.Clamp(camDist + _height * 2.15f + 120f, 260f, 1050f);
+                    if (Mathf.Abs(_runtimeUrpClone.shadowDistance - targetShadowDist) > 12f)
+                    {
+                        _runtimeUrpClone.shadowDistance = targetShadowDist;
+                    }
+                }
+            }
+
             transform.position = target + offset;
             transform.LookAt(target);
+            Shader.SetGlobalVector(s_cameraFocusPosId, new Vector4(target.x, target.y, target.z, camDist));
+        }
+
+        private void EnsureRuntimeUrpClone()
+        {
+            if (_hasClonedUrp) return;
+            var active = QualitySettings.renderPipeline as UniversalRenderPipelineAsset
+                ?? GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
+            if (active == null) return;
+
+            _originalQualityRp = QualitySettings.renderPipeline;
+            _runtimeUrpClone = Instantiate(active);
+            _runtimeUrpClone.name = active.name + "_RuntimeClone";
+            QualitySettings.renderPipeline = _runtimeUrpClone;
+            _hasClonedUrp = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_hasClonedUrp)
+            {
+                if (QualitySettings.renderPipeline == _runtimeUrpClone)
+                {
+                    QualitySettings.renderPipeline = _originalQualityRp;
+                }
+                if (_runtimeUrpClone != null)
+                {
+                    UnityObjectReleaser.Release(_runtimeUrpClone);
+                    _runtimeUrpClone = null;
+                }
+                _hasClonedUrp = false;
+            }
         }
     }
 }

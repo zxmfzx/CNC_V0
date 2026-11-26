@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_soviet_sentry_gun",
+  "extends": "struct_empire_defender_vx",
+  "displayName": "Soviet Sentry Gun",
+  "factionId": "faction_soviet",
+  "prerequisites": [
+    "struct_soviet_powerplant"
+  ],
+  "aiCard": {
+    "role": "BaseDefense",
+    "aiUsageHint": "Soviet perimeter anti-infantry and anti-armor turret."
+  }
+}

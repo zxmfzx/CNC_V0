@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_mil_gunmetal",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_barrier_02_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_barrier_02_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_barrier_02_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#848E99",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.3,
+      0.58
+    ],
+    "metallicRemap": [
+      0.52,
+      0.65
+    ],
+    "aoStrength": 0.68,
+    "alphaCutoff": 0.0
+  }
+}

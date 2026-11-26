@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "skirmish_sandbox",
-  "displayName": "Framework Skirmish Sandbox",
+  "displayName": "标准演练沙盒图",
   "biomeId": "biome_lookdev_alpine",
   "bounds": {
     "widthMeters": 256.0,
@@ -73,7 +73,6 @@
     "resourceNodes": [
       {
         "id": "ore_sw",
-        "entityId": "ore_node",
         "positionXZ": [
           -92.0,
           -48.0
@@ -81,7 +80,6 @@
       },
       {
         "id": "ore_ne",
-        "entityId": "ore_node",
         "positionXZ": [
           92.0,
           48.0

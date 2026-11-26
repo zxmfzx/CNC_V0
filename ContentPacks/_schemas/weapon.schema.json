@@ -43,11 +43,13 @@
       }
     },
     "deliveryType": {
+      "type": "string",
       "enum": [
         "Instant",
         "Ballistic",
-        "Guided",
-        "Beam"
+        "Hitscan",
+        "Beam",
+        "Missile"
       ]
     },
     "projectileSpeed": {

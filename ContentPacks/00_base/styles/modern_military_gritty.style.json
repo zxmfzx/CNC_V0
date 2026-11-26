@@ -2,41 +2,41 @@
   "schemaVersion": 1,
   "id": "modern_military_gritty",
   "extends": "modern_tactical_bright",
-  "displayName": "Modern Military Gritty PBR",
+  "displayName": "现代硬核军武",
   "lighting": {
-    "sunAzimuthDeg": 54.0,
-    "sunElevationDeg": 34.0,
-    "sunColorHex": "#F5DFC2",
-    "sunIntensity": 2.05,
+    "sunAzimuthDeg": 56.0,
+    "sunElevationDeg": 25.0,
+    "sunColorHex": "#F4E2C6",
+    "sunIntensity": 2.35,
     "fillLight1": {
-      "azimuthDeg": 235.0,
-      "elevationDeg": 24.0,
-      "colorHex": "#667A8E",
-      "intensity": 0.28
+      "azimuthDeg": 236.0,
+      "elevationDeg": 20.0,
+      "colorHex": "#5A7086",
+      "intensity": 0.15
     },
-    "ambientSkyHex": "#5E7389",
-    "ambientEquatorHex": "#79828A",
-    "ambientGroundHex": "#33312E",
-    "iblIntensity": 0.75,
-    "shadowStrength": 0.88
+    "ambientSkyHex": "#4B6075",
+    "ambientEquatorHex": "#5C656D",
+    "ambientGroundHex": "#1F2022",
+    "iblIntensity": 0.72,
+    "shadowStrength": 0.94
   },
   "colorGrading": {
     "tonemapper": "ACES",
-    "postExposure": -0.08,
-    "contrast": 20.0,
-    "saturation": -10.0,
+    "postExposure": -0.06,
+    "contrast": 28.0,
+    "saturation": -16.0,
     "whiteBalanceTemp": -6.0
   },
   "readability": {
-    "terrainSaturationMul": 0.76,
+    "terrainSaturationMul": 0.66,
     "terrainLumaClamp": [
-      0.09,
+      0.08,
       0.68
     ],
-    "propSaturationMul": 0.8,
-    "unitSaturationMul": 0.96,
+    "propSaturationMul": 0.74,
+    "unitSaturationMul": 0.95,
     "houseColorSaturationMul": 0.84,
-    "unitRimHighlight": 0.07
+    "unitRimHighlight": 0.05
   },
   "atmosphere": {
     "fogStartMeters": 105.0,

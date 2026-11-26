@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_soviet_powerplant",
+  "extends": "struct_empire_powerplant",
+  "displayName": "Soviet Reactor",
+  "factionId": "faction_soviet",
+  "prerequisites": [
+    "struct_soviet_conyard"
+  ],
+  "aiCard": {
+    "role": "PowerPlant",
+    "aiUsageHint": "Soviet baseline reactor power plant."
+  }
+}

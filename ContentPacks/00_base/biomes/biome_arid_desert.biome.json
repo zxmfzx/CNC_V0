@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_arid_desert",
+  "defaultStyleId": "ra2_desert_sun",
+  "terrainLayers": [
+    {
+      "channel": "R",
+      "materialId": "terrain_gravel_coast"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_desert_ground"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_desert_cracked"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_sand_tracks"
+    }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 23.0,
+    "slopeFullDeg": 35.0,
+    "triplanarTileMeters": 14.0
+  },
+  "water": {
+    "shallowColorHex": "#206870",
+    "deepColorHex": "#0B2C38",
+    "absorptionDepthMeters": 5.5,
+    "refractionStrength": 0.06,
+    "causticsStrength": 0.32,
+    "foamIntensity": 1.05,
+    "waveHeight": 0.06,
+    "waveScale": 0.25,
+    "waveSpeed": 0.6,
+    "shoreWetHeightMeters": 1.0
+  },
+  "scatterPools": [
+    {
+      "id": "arid_boulders",
+      "modelIds": [
+        "model_nature_rock_moss_large",
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low"
+      ],
+      "maxSlopeDeg": 38.0,
+      "minAboveWaterMeters": 1.0,
+      "densityPer100Sqm": 0.11,
+      "scaleRange": [
+        0.9,
+        1.85
+      ],
+      "alignToSlope": 0.35
+    },
+    {
+      "id": "arid_scrub",
+      "modelIds": [
+        "model_nature_bush_forest_a",
+        "model_nature_prop_tree_stump"
+      ],
+      "maxSlopeDeg": 22.0,
+      "minAboveWaterMeters": 1.5,
+      "densityPer100Sqm": 0.05,
+      "scaleRange": [
+        0.75,
+        1.2
+      ],
+      "alignToSlope": 0.2
+    }
+  ]
+}

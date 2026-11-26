@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_soviet_barracks",
+  "extends": "struct_empire_barracks",
+  "displayName": "Soviet Barracks",
+  "factionId": "faction_soviet",
+  "prerequisites": [
+    "struct_soviet_powerplant"
+  ],
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "Trains Soviet Conscript infantry."
+  }
+}

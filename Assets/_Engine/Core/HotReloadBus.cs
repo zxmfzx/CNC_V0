@@ -22,7 +22,8 @@ namespace Cnc.Core
         FactionOrPalette = 12,
         Texture = 13,
         MeshBinary = 14,
-        UiTheme = 15
+        UiTheme = 15,
+        Keybindings = 16
     }
 
     public readonly struct HotReloadChange
@@ -105,6 +106,7 @@ namespace Cnc.Core
                 _watcher = new FileSystemWatcher(_watchRoot)
                 {
                     IncludeSubdirectories = true,
+                    InternalBufferSize = 65536,
                     NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.Size
                 };
 
@@ -112,13 +114,11 @@ namespace Cnc.Core
                 _watcher.Created += OnFileEvent;
                 _watcher.Deleted += OnFileEvent;
                 _watcher.Renamed += OnRenamedEvent;
+                _watcher.Error += OnWatcherError;
                 _watcher.EnableRaisingEvents = true;
             }
         }
 
-        /// <summary>
-        /// Manually injects a synthetic file change (useful for deterministic unit tests and LookDev writebacks).
-        /// </summary>
         public void NotifyPathChanged(string fullPath)
         {
             if (string.IsNullOrWhiteSpace(fullPath))
@@ -127,6 +127,18 @@ namespace Cnc.Core
             }
 
             QueueChange(fullPath, immediate: false);
+        }
+
+        public void NotifyPathRenamed(string oldFullPath, string newFullPath)
+        {
+            if (!ShouldIgnore(oldFullPath))
+            {
+                QueueChange(oldFullPath, immediate: false);
+            }
+            if (!ShouldIgnore(newFullPath))
+            {
+                QueueChange(newFullPath, immediate: false);
+            }
         }
 
         public void FlushPendingNow()
@@ -150,6 +162,8 @@ namespace Cnc.Core
             string fileName = Path.GetFileName(normalized);
 
             if (fileName == "pack.json") return HotReloadCategory.PackManifest;
+            if (fileName.StartsWith("keybindings", StringComparison.Ordinal) && fileName.EndsWith(".json", StringComparison.Ordinal))
+                return HotReloadCategory.Keybindings;
             if (fileName.EndsWith(".style.json")) return HotReloadCategory.Style;
             if (fileName.EndsWith(".uitheme.json") || fileName.EndsWith(".ttf") || fileName.EndsWith(".otf"))
                 return HotReloadCategory.UiTheme;
@@ -183,10 +197,14 @@ namespace Cnc.Core
 
         private void OnRenamedEvent(object sender, RenamedEventArgs e)
         {
-            if (!ShouldIgnore(e.FullPath))
-            {
-                QueueChange(e.FullPath, immediate: false);
-            }
+            NotifyPathRenamed(e.OldFullPath, e.FullPath);
+        }
+
+        private void OnWatcherError(object sender, ErrorEventArgs e)
+        {
+            // Buffer overflow or transient OS watcher error: enqueue a synthetic pack-level refresh.
+            string marker = Path.Combine(_watchRoot, "pack.json");
+            QueueChange(marker, immediate: false);
         }
 
         private static bool ShouldIgnore(string path)
@@ -269,6 +287,7 @@ namespace Cnc.Core
                     _watcher.Created -= OnFileEvent;
                     _watcher.Deleted -= OnFileEvent;
                     _watcher.Renamed -= OnRenamedEvent;
+                    _watcher.Error -= OnWatcherError;
                     _watcher.Dispose();
                     _watcher = null;
                 }

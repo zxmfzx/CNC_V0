@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_nature_detail_grass_clump",
+  "category": "Prop",
+  "meshUri": "pack://models/nature/nature_detail_grass_clump.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": false,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "GrassFoliage": "mat_nature_grass_clump"
+  }
+}

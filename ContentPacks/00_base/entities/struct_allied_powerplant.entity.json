@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_allied_powerplant",
+  "extends": "struct_empire_powerplant",
+  "displayName": "Allied Power Plant",
+  "factionId": "faction_allies",
+  "prerequisites": [
+    "struct_allied_conyard"
+  ],
+  "aiCard": {
+    "role": "PowerPlant",
+    "aiUsageHint": "Allied baseline power generator."
+  }
+}

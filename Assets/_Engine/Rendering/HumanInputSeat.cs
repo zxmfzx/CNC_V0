@@ -8,9 +8,9 @@ using UnityEngine.InputSystem;
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// Human player seat adapter powered by Unity.InputSystem and wired strictly into IPlayerSeat.
-    /// Zero hardcoded faction or entity IDs: build/produce options are resolved dynamically from ContentDatabase.
-    /// Caches SeatObservationSnapshot per 20Hz simulation tick to avoid per-frame / OnGUI GC allocations.
+    /// Human player seat adapter powered by Unity.InputSystem &amp; external keybindings.json.
+    /// Zero OnGUI calls: selection marquee &amp; world HP/status bars are rendered by Cnc.UI (UI Toolkit + GPU Instancing).
+    /// Supports Z (Sell), X (Toggle Power), C (Toggle Repair) cursor tool modes.
     /// </summary>
     public sealed class HumanInputSeat : MonoBehaviour
     {
@@ -34,8 +34,8 @@ namespace Cnc.Rendering
         private bool _ghostIsValid;
         private Float3 _ghostSnappedPos;
 
-        private Texture2D _whitePixel;
-        private GUIStyle _primaryBadgeStyle;
+        // Z/X/C Structure Tool Mode
+        private StructureToolMode _activeToolMode = StructureToolMode.None;
         private bool _attackMoveArmed;
         private int _escapeConsumedFrame = -1;
         private int _selectionRevision;
@@ -43,10 +43,20 @@ namespace Cnc.Rendering
         private int _lastSingleClickEntityId = -1;
         private float _lastSingleClickTime = -10f;
         private string _activeStanceTag = "Default";
-        private string _lastAckStatus = "Ready.";
+        private string _lastAckStatus = "就绪";
         private bool _lastAckIsError;
 
+        // Cached external keybindings
+        private Key _keySellMode = Key.Z;
+        private Key _keyPowerMode = Key.X;
+        private Key _keyRepairMode = Key.C;
+        private Key _keyAttackMove = Key.A;
+        private Key _keyStop = Key.S;
+        private Key _keyDeploy = Key.F;
+        private bool _toolInstantOnSelected;
+
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
+        public bool IsEntitySelected(int entityId) => _selectedLookup.Contains(entityId);
         public int SelectionRevision => _selectionRevision;
         public int EmptyGroundClickRevision => _emptyGroundClickRevision;
         public string ActiveStanceTag => _activeStanceTag;
@@ -55,7 +65,154 @@ namespace Cnc.Rendering
         public bool LastAckIsError => _lastAckIsError;
         public bool IsAttackMoveArmed => _attackMoveArmed;
         public string ActiveBuildStructureId => _activeBuildStructureId;
+        public StructureToolMode ActiveToolMode => _activeToolMode;
+        public bool IsBoxDragging => _isDragging && Vector2.Distance(_dragStartScreen, _dragCurrentScreen) > 8f;
+        public Vector2 DragStartScreen => _dragStartScreen;
+        public Vector2 DragCurrentScreen => _dragCurrentScreen;
         public bool WasEscapeConsumedThisFrame => _escapeConsumedFrame == Time.frameCount;
+
+        public event Action<StructureToolMode> OnToolModeChanged;
+
+        public void Bind(SimulationWorld world, IPlayerSeat seat, Camera cam, DisposableScope scope)
+        {
+            Unbind();
+            _world = world;
+            _seat = seat;
+            _camera = cam;
+            _scope = scope;
+
+            RefreshKeybindings();
+            RefreshObservationCache();
+
+            if (_scope != null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
+                _ghostMaterial = new Material(shader) { name = "CNC_BuildPlacementGhostMat" };
+                _scope.Track(_ghostMaterial, UnityObjectReleaser.Release);
+            }
+        }
+
+        public void Unbind()
+        {
+            CancelPlacementGhost(silent: true);
+            SetToolMode(StructureToolMode.None, silent: true);
+            _attackMoveArmed = false;
+            _isDragging = false;
+            _selectedIds.Clear();
+            _selectedLookup.Clear();
+            _cachedObservation = null;
+            _ghostMaterial = null;
+            _world = null;
+            _seat = null;
+            _camera = null;
+            _scope = null;
+        }
+
+        public void RefreshKeybindings()
+        {
+            var kb = _world?.Database?.Keybindings;
+            _keySellMode = ResolveKey(kb, "SellMode", Key.Z);
+            _keyPowerMode = ResolveKey(kb, "TogglePowerMode", Key.X);
+            _keyRepairMode = ResolveKey(kb, "RepairMode", Key.C);
+            _keyAttackMove = ResolveKey(kb, "AttackMove", Key.A);
+            _keyStop = ResolveKey(kb, "Stop", Key.S);
+            _keyDeploy = ResolveKey(kb, "Deploy", Key.F);
+            _toolInstantOnSelected = kb != null &&
+                string.Equals(kb.ToolModeBehavior, "InstantOnSelected", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static Key ResolveKey(KeybindingsSpec kb, string action, Key fallback)
+        {
+            if (kb != null && CncInputReader.TryParseKey(kb.GetBinding(action, string.Empty), out var parsed))
+            {
+                return parsed;
+            }
+            return fallback;
+        }
+
+        public void SetToolMode(StructureToolMode mode, bool silent = false)
+        {
+            if (_activeToolMode == mode) return;
+            if (mode != StructureToolMode.None)
+            {
+                CancelPlacementGhost(silent: true);
+                _attackMoveArmed = false;
+                _isDragging = false;
+            }
+            _activeToolMode = mode;
+            OnToolModeChanged?.Invoke(mode);
+            if (!silent)
+            {
+                string msg = mode switch
+                {
+                    StructureToolMode.Sell => "[Z 卖除模式] 左键点击己方建筑变卖返款（右键/Esc 退出）",
+                    StructureToolMode.Power => "[X 断电模式] 左键点击己方耗电建筑切换停机/供电（右键/Esc 退出）",
+                    StructureToolMode.Repair => "[C 修理模式] 左键点击己方受损建筑开启/停止维修（右键/Esc 退出）",
+                    _ => "已退出建筑工具模式"
+                };
+                SetStatus(msg, isError: false);
+            }
+        }
+
+        public void ToggleToolMode(StructureToolMode mode)
+        {
+            if (_activeToolMode == mode)
+            {
+                SetToolMode(StructureToolMode.None);
+                return;
+            }
+
+            if (_toolInstantOnSelected && TryApplyToolModeToSelectedStructures(mode))
+            {
+                return;
+            }
+            SetToolMode(mode);
+        }
+
+        private bool TryApplyToolModeToSelectedStructures(StructureToolMode mode)
+        {
+            if (_world == null || _seat == null || _selectedIds.Count == 0) return false;
+            bool appliedAny = false;
+            var copy = new List<int>(_selectedIds);
+            for (int i = 0; i < copy.Count; i++)
+            {
+                if (_world.TryGetEntity(copy[i], out var ent) && ent.IsAlive && ent.OwnerSeatId == _seat.SeatId && ent.IsStructure)
+                {
+                    SubmitStructureToolOnEntity(mode, ent.EntityId);
+                    appliedAny = true;
+                }
+            }
+            return appliedAny;
+        }
+
+        public CommandAck SubmitStructureToolOnEntity(StructureToolMode mode, int entityId)
+        {
+            if (_seat == null || entityId <= 0 || mode == StructureToolMode.None) return null;
+            SeatCommandKind kind = mode switch
+            {
+                StructureToolMode.Sell => SeatCommandKind.SellStructure,
+                StructureToolMode.Power => SeatCommandKind.ToggleStructurePower,
+                StructureToolMode.Repair => SeatCommandKind.ToggleStructureRepair,
+                _ => SeatCommandKind.Stop
+            };
+
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = kind,
+                TargetEntityId = entityId
+            });
+
+            if (ack.Code == CommandResultCode.Ok && mode == StructureToolMode.Sell)
+            {
+                RemoveEntityFromSelection(entityId);
+            }
+
+            SetStatus($"[{ack.Code}] {kind} #{entityId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            RefreshObservationCache();
+            return ack;
+        }
 
         public void SelectSingleEntity(int entityId)
         {
@@ -120,7 +277,7 @@ namespace Cnc.Rendering
             _activeStanceTag = stanceTag;
             if (_selectedIds.Count == 0 || _seat == null)
             {
-                SetStatus($"Stance -> {stanceTag} (select units to apply)", isError: false);
+                SetStatus($"姿态 -> {stanceTag}（框选单位后生效）", isError: false);
                 return;
             }
             var ack = _seat.SubmitCommand(new SeatCommand
@@ -131,33 +288,35 @@ namespace Cnc.Rendering
                 EntityIds = new List<int>(_selectedIds),
                 StanceTag = stanceTag
             });
-            SetStatus($"[{ack.Code}] Stance {stanceTag} ({_selectedIds.Count} units)", ack.Code != CommandResultCode.Ok);
+            SetStatus($"[{ack.Code}] 姿态 {stanceTag} ({_selectedIds.Count} 单位)", ack.Code != CommandResultCode.Ok);
         }
 
         public void BeginBuildPlacement(string structureDefId)
         {
             if (string.IsNullOrEmpty(structureDefId)) return;
+            SetToolMode(StructureToolMode.None, silent: true);
             _attackMoveArmed = false;
             _activeBuildStructureId = structureDefId;
             CancelGhostObjectOnly();
-            SetStatus($"Build Mode: {structureDefId} (LMB Place, RMB/Esc Cancel)", isError: false);
+            SetStatus($"放置建筑：{structureDefId}（左键落地，右键/Esc 取消）", isError: false);
         }
 
         public void ArmAttackMove()
         {
             if (_selectedIds.Count == 0)
             {
-                SetStatus("Select at least 1 unit for Attack-Move.", isError: true);
+                SetStatus("请先选择至少 1 个单位以执行攻击移动。", isError: true);
                 return;
             }
-            CancelPlacementGhost();
+            CancelPlacementGhost(silent: true);
+            SetToolMode(StructureToolMode.None, silent: true);
             _attackMoveArmed = true;
-            SetStatus("[ATTACK-MOVE] RMB on target area (Esc to cancel)", isError: false);
+            SetStatus("[攻击移动] 右键点击目标区域（Esc 取消）", isError: false);
         }
 
         public void IssueStop()
         {
-            if (_selectedIds.Count == 0) return;
+            if (_selectedIds.Count == 0 || _seat == null) return;
             _attackMoveArmed = false;
             var ack = _seat.SubmitCommand(new SeatCommand
             {
@@ -166,14 +325,28 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.Stop,
                 EntityIds = new List<int>(_selectedIds)
             });
-            SetStatus($"[{ack.Code}] Stop ({_selectedIds.Count} units)", ack.Code != CommandResultCode.Ok);
+            SetStatus($"[{ack.Code}] 停止 ({_selectedIds.Count} 单位)", ack.Code != CommandResultCode.Ok);
+        }
+
+        public void IssueMoveOrAttackMoveToWorld(Vector3 worldPos, bool attackMove)
+        {
+            if (_selectedIds.Count == 0 || _seat == null) return;
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = attackMove ? SeatCommandKind.AttackMove : SeatCommandKind.Move,
+                EntityIds = new List<int>(_selectedIds),
+                TargetPosition = new Float3(worldPos.x, worldPos.y, worldPos.z)
+            });
+            SetStatus($"[{ack.Code}] {(attackMove ? "攻击移动" : "移动")} -> ({worldPos.x:F0},{worldPos.z:F0})", ack.Code != CommandResultCode.Ok);
         }
 
         public void TriggerActiveAbility()
         {
-            if (_selectedIds.Count == 0)
+            if (_selectedIds.Count == 0 || _seat == null)
             {
-                SetStatus("Select a unit or structure first.", isError: true);
+                SetStatus("请先选择一个单位或建筑。", isError: true);
                 return;
             }
             var ack = _seat.SubmitCommand(new SeatCommand
@@ -209,7 +382,7 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.ProduceEntity,
                 DefId = entityDefId
             });
-            SetStatus($"[{ack.Code}] Produce {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            SetStatus($"[{ack.Code}] 建造 {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
             RefreshObservationCache();
             return ack;
         }
@@ -228,7 +401,7 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.CancelProduction,
                 DefId = entityDefId
             });
-            SetStatus($"[{ack.Code}] Cancel {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            SetStatus($"[{ack.Code}] 取消 {entityDefId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
             RefreshObservationCache();
             return ack;
         }
@@ -243,7 +416,7 @@ namespace Cnc.Rendering
                 Kind = SeatCommandKind.SetPrimaryBuilding,
                 TargetEntityId = entityId
             });
-            SetStatus($"[{ack.Code}] Primary #{entityId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+            SetStatus($"[{ack.Code}] 主建筑 #{entityId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
             return ack;
         }
 
@@ -274,28 +447,6 @@ namespace Cnc.Rendering
             _lastAckIsError = isError;
         }
 
-        public void Bind(SimulationWorld world, IPlayerSeat seat, Camera cam, DisposableScope scope)
-        {
-            _world = world;
-            _seat = seat;
-            _camera = cam;
-            _scope = scope;
-
-            RefreshObservationCache();
-
-            if (_whitePixel == null && _scope != null)
-            {
-                _whitePixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-                _whitePixel.SetPixel(0, 0, Color.white);
-                _whitePixel.Apply(false, true);
-                _scope.Track(_whitePixel, UnityObjectReleaser.Release);
-
-                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
-                _ghostMaterial = new Material(shader) { name = "CNC_BuildPlacementGhostMat" };
-                _scope.Track(_ghostMaterial, UnityObjectReleaser.Release);
-            }
-        }
-
         public void RefreshObservationCache()
         {
             if (_seat != null)
@@ -308,6 +459,11 @@ namespace Cnc.Rendering
         {
             if (_world == null || _seat == null || _camera == null) return;
 
+            // Z / X / C hotkeys always responsive (even when switching between tool modes!)
+            if (CncInputReader.WasKeyPressed(_keySellMode)) ToggleToolMode(StructureToolMode.Sell);
+            else if (CncInputReader.WasKeyPressed(_keyPowerMode)) ToggleToolMode(StructureToolMode.Power);
+            else if (CncInputReader.WasKeyPressed(_keyRepairMode)) ToggleToolMode(StructureToolMode.Repair);
+
             if (!string.IsNullOrEmpty(_activeBuildStructureId))
             {
                 _attackMoveArmed = false;
@@ -315,9 +471,81 @@ namespace Cnc.Rendering
                 return;
             }
 
+            if (_activeToolMode != StructureToolMode.None)
+            {
+                UpdateStructureToolMode();
+                return;
+            }
+
             HandleHotkeys();
             HandleSelectionInput();
             HandleOrderInput();
+        }
+
+        private void UpdateStructureToolMode()
+        {
+            bool escPressed = CncInputReader.WasKeyPressed(Key.Escape);
+            bool rmbBattlefield = CncInputReader.RightMouseDown && !CncInputReader.IsMouseOverUi();
+            if (escPressed || rmbBattlefield)
+            {
+                if (escPressed) _escapeConsumedFrame = Time.frameCount;
+                SetToolMode(StructureToolMode.None);
+                return;
+            }
+
+            if (CncInputReader.LeftMouseDown && !CncInputReader.IsMouseOverUi())
+            {
+                int structId = FindOwnStructureAtScreenPoint(CncInputReader.MousePosition, 54f);
+                if (structId > 0)
+                {
+                    SubmitStructureToolOnEntity(_activeToolMode, structId);
+                }
+                else
+                {
+                    SetStatus("请左键点击己方建筑（右键/Esc 退出工具模式）", isError: false);
+                }
+            }
+        }
+
+        private int FindOwnStructureAtScreenPoint(Vector2 screenPos, float maxPixelDist)
+        {
+            if (_world == null || _seat == null || _camera == null) return -1;
+
+            // First try exact raycast world proximity
+            Vector3 hitPoint = Vector3.zero;
+            bool hasHit = Physics.Raycast(_camera.ScreenPointToRay(screenPos), out var hit, 1400f);
+            if (hasHit) hitPoint = hit.point;
+
+            int bestId = -1;
+            float bestScore = float.MaxValue;
+            var ents = _world.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var e = ents[i];
+                if (!e.IsAlive || !e.IsStructure || e.OwnerSeatId != _seat.SeatId) continue;
+
+                if (hasHit)
+                {
+                    float r = Mathf.Max(4.0f, e.Spec.FootprintRadiusMeters + 1.8f);
+                    float dWorld = Vector2.Distance(new Vector2(hitPoint.x, hitPoint.z), new Vector2(e.Position.X, e.Position.Z));
+                    if (dWorld <= r && dWorld < bestScore)
+                    {
+                        bestScore = dWorld;
+                        bestId = e.EntityId;
+                        continue;
+                    }
+                }
+
+                Vector3 sp = _camera.WorldToScreenPoint(new Vector3(e.Position.X, e.Position.Y + 1.5f, e.Position.Z));
+                if (sp.z <= 0f) continue;
+                float dPx = Vector2.Distance(new Vector2(sp.x, sp.y), screenPos);
+                if (dPx < maxPixelDist && dPx * 0.2f < bestScore)
+                {
+                    bestScore = dPx * 0.2f;
+                    bestId = e.EntityId;
+                }
+            }
+            return bestId;
         }
 
         private bool HandleTargetedRightClickOrders()
@@ -328,29 +556,24 @@ namespace Cnc.Rendering
                 return false;
             }
 
-            // Cancel armed Attack-Move on Esc
             if (_attackMoveArmed && CncInputReader.WasKeyPressed(Key.Escape))
             {
                 _escapeConsumedFrame = Time.frameCount;
                 _attackMoveArmed = false;
-                SetStatus("Attack-Move cancelled.", isError: false);
+                SetStatus("已取消攻击移动。", isError: false);
                 return true;
             }
 
-            if (!CncInputReader.RightMouseDown || CncInputReader.IsMouseOverUi())
-            {
-                return false;
-            }
+            if (!CncInputReader.RightMouseDown || CncInputReader.IsMouseOverUi()) return false;
 
-            // 1. Ctrl + RMB -> Force-Attack (ground or any entity including friendly/enemy)
             if (CncInputReader.IsCtrlHeld)
             {
                 _attackMoveArmed = false;
                 var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-                if (!Physics.Raycast(ray, out var hit, 1200f)) return true;
+                if (!Physics.Raycast(ray, out var hit, 1400f)) return true;
 
                 int clickedAnyId = FindAnyEntityNearPoint(hit.point, 4.5f);
-                var cmd = new SeatCommand
+                var ack = _seat.SubmitCommand(new SeatCommand
                 {
                     CommandId = $"h_{++_cmdCounter}",
                     SeatId = _seat.SeatId,
@@ -358,30 +581,19 @@ namespace Cnc.Rendering
                     EntityIds = new List<int>(_selectedIds),
                     TargetEntityId = clickedAnyId,
                     TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
-                };
-                var ack = _seat.SubmitCommand(cmd);
-                string targetDesc = clickedAnyId > 0 ? $"Entity #{clickedAnyId}" : $"Ground ({hit.point.x:F0},{hit.point.z:F0})";
-                SetStatus($"[{ack.Code}] Force-Attack {targetDesc} ({_selectedIds.Count} units)", ack.Code != CommandResultCode.Ok);
+                });
+                string targetDesc = clickedAnyId > 0 ? $"目标 #{clickedAnyId}" : $"地面 ({hit.point.x:F0},{hit.point.z:F0})";
+                SetStatus($"[{ack.Code}] 强制攻击 {targetDesc}", ack.Code != CommandResultCode.Ok);
                 return true;
             }
 
-            // 2. A + RMB (armed or held A) -> Attack-Move
-            if (_attackMoveArmed || CncInputReader.IsKeyHeld(Key.A))
+            if (_attackMoveArmed || CncInputReader.IsKeyHeld(_keyAttackMove))
             {
                 _attackMoveArmed = false;
                 var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-                if (!Physics.Raycast(ray, out var hit, 1200f)) return true;
+                if (!Physics.Raycast(ray, out var hit, 1400f)) return true;
 
-                var cmd = new SeatCommand
-                {
-                    CommandId = $"h_{++_cmdCounter}",
-                    SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.AttackMove,
-                    EntityIds = new List<int>(_selectedIds),
-                    TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
-                };
-                var ack = _seat.SubmitCommand(cmd);
-                SetStatus($"[{ack.Code}] Attack-Move ({_selectedIds.Count} units) -> ({hit.point.x:F0},{hit.point.z:F0})", ack.Code != CommandResultCode.Ok);
+                IssueMoveOrAttackMoveToWorld(hit.point, attackMove: true);
                 return true;
             }
 
@@ -412,7 +624,7 @@ namespace Cnc.Rendering
             EnsureGhostObject();
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-            if (Physics.Raycast(ray, out var hit, 1200f))
+            if (Physics.Raycast(ray, out var hit, 1400f))
             {
                 var cell = _world.Map.Terrain.WorldToCell(hit.point.x, hit.point.z);
                 var snapped = _world.Map.Terrain.CellToWorld(cell.X, cell.Y);
@@ -421,19 +633,21 @@ namespace Cnc.Rendering
 
                 _placementGhost.transform.position = new Vector3(_ghostSnappedPos.X, _ghostSnappedPos.Y + 0.5f, _ghostSnappedPos.Z);
 
-                var checkCmd = new SeatCommand
+                var validation = _seat.ValidateCommand(new SeatCommand
                 {
                     CommandId = "ghost_validate",
                     SeatId = _seat.SeatId,
                     Kind = SeatCommandKind.PlaceStructure,
                     DefId = _activeBuildStructureId,
                     TargetPosition = _ghostSnappedPos
-                };
-                var validation = _seat.ValidateCommand(checkCmd);
+                });
                 _ghostIsValid = validation.Code == CommandResultCode.Ok;
-                _ghostMaterial.color = _ghostIsValid
-                    ? new Color(0.15f, 0.95f, 0.35f, 0.65f)
-                    : new Color(0.95f, 0.20f, 0.20f, 0.65f);
+                if (_ghostMaterial != null)
+                {
+                    _ghostMaterial.color = _ghostIsValid
+                        ? new Color(0.15f, 0.95f, 0.35f, 0.65f)
+                        : new Color(0.95f, 0.20f, 0.20f, 0.65f);
+                }
 
                 if (CncInputReader.LeftMouseDown && !CncInputReader.IsMouseOverUi())
                 {
@@ -445,7 +659,7 @@ namespace Cnc.Rendering
                         DefId = _activeBuildStructureId,
                         TargetPosition = _ghostSnappedPos
                     });
-                    SetStatus($"[{ack.Code}] Place {_activeBuildStructureId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+                    SetStatus($"[{ack.Code}] 放置 {_activeBuildStructureId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
                     if (ack.Code == CommandResultCode.Ok)
                     {
                         CancelPlacementGhost(silent: true);
@@ -460,11 +674,8 @@ namespace Cnc.Rendering
             if (_placementGhost != null) return;
             _placementGhost = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _placementGhost.name = "CNC_BuildFootprintGhost";
-            if (_placementGhost.TryGetComponent<Collider>(out var col))
-            {
-                UnityObjectReleaser.Release(col);
-            }
-            if (_placementGhost.TryGetComponent<Renderer>(out var rend))
+            if (_placementGhost.TryGetComponent<Collider>(out var col)) UnityObjectReleaser.Release(col);
+            if (_placementGhost.TryGetComponent<Renderer>(out var rend) && _ghostMaterial != null)
             {
                 rend.sharedMaterial = _ghostMaterial;
             }
@@ -494,15 +705,12 @@ namespace Cnc.Rendering
             bool hadActive = !string.IsNullOrEmpty(_activeBuildStructureId);
             _activeBuildStructureId = null;
             CancelGhostObjectOnly();
-            if (!silent && hadActive)
-            {
-                SetStatus("Placement cancelled.", isError: false);
-            }
+            if (!silent && hadActive) SetStatus("已取消建筑放置。", isError: false);
         }
 
         private void OnDisable()
         {
-            CancelPlacementGhost();
+            CancelPlacementGhost(silent: true);
         }
 
         private void HandleSelectionInput()
@@ -537,7 +745,7 @@ namespace Cnc.Rendering
             float maxY = Mathf.Max(startScreen.y, endScreen.y);
 
             int bestSingleId = -1;
-            float bestSingleDist = 36f;
+            float bestSingleDist = 38f;
 
             var entities = _world.Entities;
             for (int i = 0; i < entities.Count; i++)
@@ -577,15 +785,10 @@ namespace Cnc.Rendering
                 if (isDoubleClick)
                 {
                     _lastSingleClickEntityId = -1;
-                    for (int i = 0; i < entities.Count; i++)
+                    if (_world.TryGetEntity(bestSingleId, out var e) && e.IsAlive &&
+                        e.OwnerSeatId == _seat.SeatId && SimulationWorld.CanBePrimaryBuilding(e.Spec))
                     {
-                        var e = entities[i];
-                        if (e.EntityId == bestSingleId && e.IsAlive && e.OwnerSeatId == _seat.SeatId &&
-                            SimulationWorld.CanBePrimaryBuilding(e.Spec))
-                        {
-                            SubmitSetPrimaryBuilding(bestSingleId);
-                            break;
-                        }
+                        SubmitSetPrimaryBuilding(bestSingleId);
                     }
                 }
                 else
@@ -598,10 +801,8 @@ namespace Cnc.Rendering
             {
                 _lastSingleClickEntityId = -1;
             }
-            if (_selectedIds.Count == 0)
-            {
-                _emptyGroundClickRevision++;
-            }
+
+            if (_selectedIds.Count == 0) _emptyGroundClickRevision++;
             _selectionRevision++;
         }
 
@@ -611,52 +812,32 @@ namespace Cnc.Rendering
             if (!CncInputReader.RightMouseDown || _selectedIds.Count == 0 || CncInputReader.IsMouseOverUi()) return;
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-            if (!Physics.Raycast(ray, out var hit, 1200f)) return;
+            if (!Physics.Raycast(ray, out var hit, 1400f)) return;
 
             int clickedEnemyId = FindEnemyNearPoint(hit.point, 4.5f);
-            SeatCommand cmd;
             if (clickedEnemyId > 0)
             {
-                cmd = new SeatCommand
+                var ack = _seat.SubmitCommand(new SeatCommand
                 {
                     CommandId = $"h_{++_cmdCounter}",
                     SeatId = _seat.SeatId,
                     Kind = SeatCommandKind.AttackTarget,
                     EntityIds = new List<int>(_selectedIds),
                     TargetEntityId = clickedEnemyId
-                };
+                });
+                SetStatus($"[{ack.Code}] 攻击目标 #{clickedEnemyId}", ack.Code != CommandResultCode.Ok);
             }
             else
             {
-                bool attackMove = CncInputReader.IsShiftHeld;
-                cmd = new SeatCommand
-                {
-                    CommandId = $"h_{++_cmdCounter}",
-                    SeatId = _seat.SeatId,
-                    Kind = attackMove ? SeatCommandKind.AttackMove : SeatCommandKind.Move,
-                    EntityIds = new List<int>(_selectedIds),
-                    TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
-                };
+                IssueMoveOrAttackMoveToWorld(hit.point, attackMove: CncInputReader.IsShiftHeld);
             }
-
-            var ack = _seat.SubmitCommand(cmd);
-            _lastAckStatus = $"[{ack.Code}] {cmd.Kind} ({_selectedIds.Count} units) -> {ack.Message}";
         }
 
         private void HandleHotkeys()
         {
-            if (CncInputReader.WasKeyPressed(Key.A) && _selectedIds.Count > 0)
-            {
-                ArmAttackMove();
-            }
-            else if (CncInputReader.WasKeyPressed(Key.S) && _selectedIds.Count > 0)
-            {
-                IssueStop();
-            }
-            else if (CncInputReader.WasKeyPressed(Key.F) && _selectedIds.Count > 0)
-            {
-                TriggerActiveAbility();
-            }
+            if (CncInputReader.WasKeyPressed(_keyAttackMove) && _selectedIds.Count > 0) ArmAttackMove();
+            else if (CncInputReader.WasKeyPressed(_keyStop) && _selectedIds.Count > 0) IssueStop();
+            else if (CncInputReader.WasKeyPressed(_keyDeploy) && _selectedIds.Count > 0) TriggerActiveAbility();
         }
 
         private int FindEnemyNearPoint(Vector3 point, float radius)
@@ -696,87 +877,6 @@ namespace Cnc.Rendering
                 }
             }
             return bestId;
-        }
-
-        private void OnGUI()
-        {
-            if (_world == null || _seat == null || _camera == null || _cachedObservation == null) return;
-
-            var obs = _cachedObservation;
-
-            // 1. Overhead HP bars & Selection brackets
-            for (int i = 0; i < obs.VisibleEntities.Count; i++)
-            {
-                var e = obs.VisibleEntities[i];
-                bool isSelected = _selectedLookup.Contains(e.EntityId);
-                bool isDamaged = e.Hp < e.MaxHp - 0.1f;
-                if (!isSelected && !isDamaged) continue;
-
-                Vector3 sp = _camera.WorldToScreenPoint(new Vector3(e.Position.X, e.Position.Y + 3.2f, e.Position.Z));
-                if (sp.z <= 0f) continue;
-
-                float guiX = sp.x;
-                float guiY = Screen.height - sp.y;
-                float barW = e.IsStructure ? 68f : 44f;
-                float hpRatio = e.MaxHp > 0f ? Mathf.Clamp01(e.Hp / e.MaxHp) : 0f;
-
-                DrawRect(new Rect(guiX - barW * 0.5f - 1f, guiY - 1f, barW + 2f, 7f), new Color(0f, 0f, 0f, 0.8f));
-                Color hpCol = e.OwnerSeatId == _seat.SeatId
-                    ? Color.Lerp(Color.red, new Color(0.2f, 0.95f, 0.35f), hpRatio)
-                    : new Color(0.95f, 0.25f, 0.25f);
-                DrawRect(new Rect(guiX - barW * 0.5f, guiY, barW * hpRatio, 5f), hpCol);
-
-                if (isSelected)
-                {
-                    DrawRect(new Rect(guiX - barW * 0.5f, guiY + 8f, barW, 2f), new Color(0.35f, 0.85f, 1f, 0.95f));
-                }
-            }
-
-            // 2. Overhead "[主要]" Primary Building badge (RA2 style)
-            if (_primaryBadgeStyle == null)
-            {
-                _primaryBadgeStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 11,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter
-                };
-                _primaryBadgeStyle.normal.textColor = new Color(1f, 0.88f, 0.35f, 1f);
-            }
-            var worldEnts = _world.Entities;
-            for (int i = 0; i < worldEnts.Count; i++)
-            {
-                var we = worldEnts[i];
-                if (!we.IsAlive || we.OwnerSeatId != _seat.SeatId || !_world.ShouldShowPrimaryBadge(we)) continue;
-                Vector3 sp = _camera.WorldToScreenPoint(new Vector3(we.Position.X, we.Position.Y + 4.6f, we.Position.Z));
-                if (sp.z <= 0f) continue;
-                float gx = sp.x;
-                float gy = Screen.height - sp.y;
-                Rect pill = new Rect(gx - 22f, gy - 9f, 44f, 17f);
-                DrawRect(pill, new Color(0.05f, 0.06f, 0.08f, 0.82f));
-                DrawRect(new Rect(pill.x, pill.y, pill.width, 1f), new Color(1f, 0.84f, 0.25f, 0.95f));
-                DrawRect(new Rect(pill.x, pill.yMax - 1f, pill.width, 1f), new Color(1f, 0.84f, 0.25f, 0.95f));
-                GUI.Label(pill, "主要", _primaryBadgeStyle);
-            }
-
-            // 3. Box-select marquee
-            if (_isDragging && Vector2.Distance(_dragStartScreen, _dragCurrentScreen) > 8f)
-            {
-                float x = Mathf.Min(_dragStartScreen.x, _dragCurrentScreen.x);
-                float y = Screen.height - Mathf.Max(_dragStartScreen.y, _dragCurrentScreen.y);
-                float w = Mathf.Abs(_dragCurrentScreen.x - _dragStartScreen.x);
-                float h = Mathf.Abs(_dragCurrentScreen.y - _dragStartScreen.y);
-                GUI.Box(new Rect(x, y, w, h), string.Empty);
-            }
-        }
-
-        private void DrawRect(Rect rect, Color color)
-        {
-            if (_whitePixel == null) return;
-            Color prev = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, _whitePixel);
-            GUI.color = prev;
         }
     }
 }

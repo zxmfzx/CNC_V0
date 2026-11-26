@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_temperate_ra2",
+  "defaultStyleId": "ra2_temperate_crisp",
+  "terrainLayers": [
+    {
+      "channel": "R",
+      "materialId": "terrain_tundra_grass"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_farm_furrows"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_gravel_coast"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_mud_road"
+    }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 24.0,
+    "slopeFullDeg": 36.0,
+    "triplanarTileMeters": 14.0
+  },
+  "water": {
+    "shallowColorHex": "#1F6472",
+    "deepColorHex": "#082032",
+    "absorptionDepthMeters": 5.5,
+    "refractionStrength": 0.06,
+    "causticsStrength": 0.3,
+    "foamIntensity": 1.15,
+    "waveHeight": 0.07,
+    "waveScale": 0.28,
+    "waveSpeed": 0.65,
+    "shoreWetHeightMeters": 1.1
+  },
+  "scatterPools": [
+    {
+      "id": "temperate_broadleaf_forest",
+      "modelIds": [
+        "model_nature_tree_broadleaf_tall",
+        "model_nature_tree_broadleaf_wide",
+        "model_nature_tree_fir_mid",
+        "model_nature_tree_fir_young"
+      ],
+      "maxSlopeDeg": 22.0,
+      "minAboveWaterMeters": 2.0,
+      "densityPer100Sqm": 0.24,
+      "scaleRange": [
+        1.0,
+        1.6
+      ],
+      "alignToSlope": 0.1
+    },
+    {
+      "id": "temperate_bushes",
+      "modelIds": [
+        "model_nature_bush_forest_a",
+        "model_nature_bush_forest_b"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.5,
+      "densityPer100Sqm": 0.16,
+      "scaleRange": [
+        0.9,
+        1.45
+      ],
+      "alignToSlope": 0.25
+    },
+    {
+      "id": "temperate_rocks_stumps",
+      "modelIds": [
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low",
+        "model_nature_prop_tree_stump"
+      ],
+      "maxSlopeDeg": 36.0,
+      "minAboveWaterMeters": 1.0,
+      "densityPer100Sqm": 0.07,
+      "scaleRange": [
+        0.8,
+        1.5
+      ],
+      "alignToSlope": 0.35
+    },
+    {
+      "id": "temperate_grass_ferns",
+      "modelIds": [
+        "model_nature_detail_grass_clump",
+        "model_nature_detail_fern_a"
+      ],
+      "maxSlopeDeg": 20.0,
+      "minAboveWaterMeters": 1.8,
+      "densityPer100Sqm": 0.38,
+      "scaleRange": [
+        0.85,
+        1.35
+      ],
+      "alignToSlope": 0.4
+    }
+  ]
+}

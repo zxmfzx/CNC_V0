@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "keybindings",
+  "toolModeBehavior": "CursorToggle",
+  "bindings": {
+    "SellMode": "Z",
+    "TogglePowerMode": "X",
+    "RepairMode": "C",
+    "TabBuildings": "Q",
+    "TabDefenses": "W",
+    "TabInfantry": "E",
+    "TabVehicles": "R",
+    "AttackMove": "A",
+    "Stop": "S",
+    "Deploy": "F",
+    "FocusHome": "Space",
+    "PauseMenu": "Escape",
+    "ToggleLookDev": "F1",
+    "ToggleFog": "F9"
+  }
+}

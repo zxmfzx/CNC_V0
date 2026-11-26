@@ -10,114 +10,107 @@ Shader "CNC/UiCardVeil"
     }
     SubShader
     {
-        Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
+        Tags
+        {
+            "Queue" = "Transparent"
+            "RenderType" = "Transparent"
+            "RenderPipeline" = "UniversalPipeline"
+            "IgnoreProjector" = "True"
+        }
         Cull Off
-        Lighting Off
         ZWrite Off
         ZTest Always
         Blend SrcAlpha OneMinusSrcAlpha
 
         Pass
         {
-            CGPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
-            #include "UnityCG.cginc"
+            Name "UiCardVeil"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            sampler2D _MainTex;
-            float4 _MainTex_ST;
-            fixed4 _VeilColor;
-            fixed4 _EdgeColor;
-            float _Progress;
-            float _Mode;
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+                half4 _VeilColor;
+                half4 _EdgeColor;
+                float _Progress;
+                float _Mode;
+            CBUFFER_END
 
-            struct appdata
+            TEXTURE2D(_MainTex);
+            SAMPLER(sampler_MainTex);
+
+            struct Attributes
             {
-                float4 vertex : POSITION;
-                float2 uv : TEXCOORD0;
+                float4 positionOS : POSITION;
+                float2 uv         : TEXCOORD0;
             };
 
-            struct v2f
+            struct Varyings
             {
-                float4 pos : SV_POSITION;
-                float2 uv : TEXCOORD0;
+                float4 positionCS : SV_POSITION;
+                float2 uv         : TEXCOORD0;
             };
 
-            v2f vert(appdata v)
+            Varyings Vert(Attributes input)
             {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                Varyings o;
+                o.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                o.uv = TRANSFORM_TEX(input.uv, _MainTex);
                 return o;
             }
 
-            fixed4 frag(v2f i) : SV_Target
+            half4 Frag(Varyings input) : SV_Target
             {
                 float p = saturate(_Progress);
                 if (p >= 0.999) discard;
 
-                float2 uv = i.uv;
-                // Sample optional frosted noise/grid texture
-                fixed4 texCol = tex2D(_MainTex, uv);
-
+                half4 texCol = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 float mask = 0.0;
                 float edge = 0.0;
 
                 if (_Mode < 1.5)
                 {
-                    // Radial sweep starting from 12 o'clock (top center: dx=0, dy=+1)
-                    // Note: in Unity IMGUI Graphics.DrawTexture, uv.y=1 is top, uv.y=0 is bottom.
-                    float2 d = uv - float2(0.5, 0.5);
-                    // Clockwise angle from 12 o'clock in [0, 1): atan2(x, y)
+                    float2 d = input.uv - float2(0.5, 0.5);
                     float angCW = atan2(d.x, d.y) / 6.2831853;
                     if (angCW < 0.0) angCW += 1.0;
 
-                    float frac = (_Mode < 0.5) ? angCW : (1.0 - angCW);
-                    // Pixels with frac >= p are STILL covered by the frosted veil; frac < p are revealed!
+                    float fracVal = (_Mode < 0.5) ? angCW : (1.0 - angCW);
                     float aa = 0.0045;
-                    mask = smoothstep(p - aa, p + aa, frac);
-
-                    // Crisp anti-aliased glowing sweep edge right at frac == p (when progress > 0.005)
-                    if (p > 0.005 && _EdgeColor.a > 0.01)
+                    mask = smoothstep(p - aa, p + aa, fracVal);
+                    if (p > 0.005 && _EdgeColor.a > 0.01h)
                     {
-                        float dist = abs(frac - p);
-                        edge = (1.0 - smoothstep(0.0, 0.014, dist)) * step(0.005, p);
+                        edge = (1.0 - smoothstep(0.0, 0.014, abs(fracVal - p))) * step(0.005, p);
                     }
                 }
                 else if (_Mode < 2.5)
                 {
-                    // Mode 2: VerticalTopDown (veil recedes from top toward bottom, or top uncovered down to bottom)
-                    // Top is uv.y = 1, bottom is uv.y = 0 -> fracFromTop = 1.0 - uv.y
-                    float frac = 1.0 - uv.y;
-                    float aa = 0.01;
-                    mask = smoothstep(p - aa, p + aa, frac);
-                    if (p > 0.005 && _EdgeColor.a > 0.01)
+                    float fracVal = 1.0 - input.uv.y;
+                    mask = smoothstep(p - 0.01, p + 0.01, fracVal);
+                    if (p > 0.005 && _EdgeColor.a > 0.01h)
                     {
-                        edge = 1.0 - smoothstep(0.0, 0.025, abs(frac - p));
+                        edge = 1.0 - smoothstep(0.0, 0.025, abs(fracVal - p));
                     }
                 }
                 else
                 {
-                    // Mode 3: VerticalBottomUp (revealed from bottom uv.y=0 upward to top uv.y=1)
-                    float frac = uv.y;
-                    float aa = 0.01;
-                    mask = smoothstep(p - aa, p + aa, frac);
-                    if (p > 0.005 && _EdgeColor.a > 0.01)
+                    float fracVal = input.uv.y;
+                    mask = smoothstep(p - 0.01, p + 0.01, fracVal);
+                    if (p > 0.005 && _EdgeColor.a > 0.01h)
                     {
-                        edge = 1.0 - smoothstep(0.0, 0.025, abs(frac - p));
+                        edge = 1.0 - smoothstep(0.0, 0.025, abs(fracVal - p));
                     }
                 }
 
-                fixed4 veil = fixed4(_VeilColor.rgb * texCol.rgb, _VeilColor.a * texCol.a * mask);
-                fixed4 glow = fixed4(_EdgeColor.rgb, _EdgeColor.a * edge);
-
-                // Composite glow over veil
-                fixed outA = saturate(veil.a + glow.a * (1.0 - veil.a));
-                if (outA < 0.002) discard;
-                fixed3 outRgb = (veil.rgb * veil.a * (1.0 - glow.a) + glow.rgb * glow.a) / max(0.001, outA);
-                return fixed4(outRgb, outA);
+                half4 veil = half4(_VeilColor.rgb * texCol.rgb, _VeilColor.a * texCol.a * (half)mask);
+                half4 glow = half4(_EdgeColor.rgb, _EdgeColor.a * (half)edge);
+                half outA = saturate(veil.a + glow.a * (1.0h - veil.a));
+                if (outA < 0.002h) discard;
+                half3 outRgb = (veil.rgb * veil.a * (1.0h - glow.a) + glow.rgb * glow.a) / max(0.001h, outA);
+                return half4(outRgb, outA);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

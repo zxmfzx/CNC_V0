@@ -25,16 +25,123 @@
       "type": "string"
     },
     "terrainLayers": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BiomeTerrainLayerSpec"
+      }
     },
     "cliff": {
-      "type": "object"
+      "$ref": "#/$defs/BiomeCliffSpec"
     },
     "water": {
-      "type": "object"
+      "$ref": "#/$defs/BiomeWaterSpec"
     },
     "scatterPools": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BiomeScatterPoolSpec"
+      }
+    }
+  },
+  "$defs": {
+    "BiomeCliffSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "materialId": {
+          "type": "string"
+        },
+        "slopeStartDeg": {
+          "type": "number"
+        },
+        "slopeFullDeg": {
+          "type": "number"
+        },
+        "triplanarTileMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "BiomeScatterPoolSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "modelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxSlopeDeg": {
+          "type": "number"
+        },
+        "minAboveWaterMeters": {
+          "type": "number"
+        },
+        "densityPer100Sqm": {
+          "type": "number"
+        },
+        "scaleRange": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "alignToSlope": {
+          "type": "number"
+        }
+      }
+    },
+    "BiomeTerrainLayerSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "type": "string"
+        },
+        "materialId": {
+          "type": "string"
+        }
+      }
+    },
+    "BiomeWaterSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shallowColorHex": {
+          "type": "string"
+        },
+        "deepColorHex": {
+          "type": "string"
+        },
+        "absorptionDepthMeters": {
+          "type": "number"
+        },
+        "refractionStrength": {
+          "type": "number"
+        },
+        "causticsStrength": {
+          "type": "number"
+        },
+        "foamIntensity": {
+          "type": "number"
+        },
+        "waveHeight": {
+          "type": "number"
+        },
+        "waveScale": {
+          "type": "number"
+        },
+        "waveSpeed": {
+          "type": "number"
+        },
+        "shoreWetHeightMeters": {
+          "type": "number"
+        }
+      }
     }
   }
 }

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_boulder",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_boulder_01.glb",
+  "transform": {
+    "uniformScale": 1.35,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": false,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "Boulder": "mat_ph_boulder"
+  }
+}

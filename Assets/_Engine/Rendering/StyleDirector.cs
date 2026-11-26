@@ -23,6 +23,9 @@ namespace Cnc.Rendering
         private readonly Tonemapping _tonemapping;
         private readonly ColorAdjustments _colorAdjustments;
         private readonly WhiteBalance _whiteBalance;
+        private readonly Bloom _bloom;
+        private readonly Cubemap _envCubemap;
+        private const int EnvCubemapSize = 32;
 
         public StyleSpec ActiveStyle { get; private set; }
 
@@ -50,6 +53,18 @@ namespace Cnc.Rendering
             _tonemapping = _volumeProfile.Add<Tonemapping>(overrides: true);
             _colorAdjustments = _volumeProfile.Add<ColorAdjustments>(overrides: true);
             _whiteBalance = _volumeProfile.Add<WhiteBalance>(overrides: true);
+            _bloom = _volumeProfile.Add<Bloom>(overrides: true);
+            _bloom.threshold.value = 1.05f;
+            _bloom.intensity.value = 0.22f;
+            _bloom.scatter.value = 0.65f;
+
+            _envCubemap = new Cubemap(EnvCubemapSize, TextureFormat.RGBAHalf, mipChain: true)
+            {
+                name = "CNC_ProceduralSkyIBL",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+            _scope.Track(_envCubemap, UnityObjectReleaser.Release);
         }
 
         public async Task ApplyStyleAsync(StyleSpec style)
@@ -89,11 +104,17 @@ namespace Cnc.Rendering
             _fillLight.enabled = f.Intensity > 0.001f;
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = CncShaderIds.ParseHex(l.AmbientSkyHex, new Color(0.5f, 0.65f, 0.84f));
-            RenderSettings.ambientEquatorColor = CncShaderIds.ParseHex(l.AmbientEquatorHex, new Color(0.65f, 0.69f, 0.73f));
-            RenderSettings.ambientGroundColor = CncShaderIds.ParseHex(l.AmbientGroundHex, new Color(0.29f, 0.28f, 0.26f));
+            Color skyCol = CncShaderIds.ParseHex(l.AmbientSkyHex, new Color(0.5f, 0.65f, 0.84f));
+            Color eqCol = CncShaderIds.ParseHex(l.AmbientEquatorHex, new Color(0.65f, 0.69f, 0.73f));
+            Color gndCol = CncShaderIds.ParseHex(l.AmbientGroundHex, new Color(0.29f, 0.28f, 0.26f));
+            RenderSettings.ambientSkyColor = skyCol;
+            RenderSettings.ambientEquatorColor = eqCol;
+            RenderSettings.ambientGroundColor = gndCol;
             RenderSettings.reflectionIntensity = Mathf.Clamp(l.IblIntensity, 0f, 2f);
             RenderSettings.sun = _sunLight;
+            UpdateProceduralEnvironmentCubemap(skyCol, eqCol, gndCol, _sunLight.color, -_sunLight.transform.forward);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = _envCubemap;
 
             var cg = style.ColorGrading ?? new StyleColorGradingSpec();
             _tonemapping.mode.value = ParseTonemapper(cg.Tonemapper);
@@ -148,6 +169,48 @@ namespace Cnc.Rendering
             if (string.Equals(name, "Neutral", StringComparison.OrdinalIgnoreCase)) return TonemappingMode.Neutral;
             if (string.Equals(name, "None", StringComparison.OrdinalIgnoreCase)) return TonemappingMode.None;
             return TonemappingMode.ACES;
+        }
+
+        private void UpdateProceduralEnvironmentCubemap(Color sky, Color equator, Color ground, Color sunCol, Vector3 toSunDir)
+        {
+            if (_envCubemap == null) return;
+            Vector3 sunN = toSunDir.sqrMagnitude > 1e-4f ? toSunDir.normalized : new Vector3(0.4f, 0.7f, 0.5f).normalized;
+            var pixels = new Color[EnvCubemapSize * EnvCubemapSize];
+
+            for (int f = 0; f < 6; f++)
+            {
+                var face = (CubemapFace)f;
+                for (int y = 0; y < EnvCubemapSize; y++)
+                {
+                    float v = ((y + 0.5f) / EnvCubemapSize) * 2f - 1f;
+                    for (int x = 0; x < EnvCubemapSize; x++)
+                    {
+                        float u = ((x + 0.5f) / EnvCubemapSize) * 2f - 1f;
+                        Vector3 dir = FaceUVToDir(face, u, v).normalized;
+                        Color env = dir.y >= 0f
+                            ? Color.Lerp(equator * 1.25f, sky * 1.45f, Mathf.Pow(dir.y, 0.6f))
+                            : Color.Lerp(equator * 1.05f, ground * 1.15f, Mathf.Pow(-dir.y, 0.7f));
+                        float sunDot = Mathf.Max(0f, Vector3.Dot(dir, sunN));
+                        env += sunCol * (Mathf.Pow(sunDot, 24f) * 2.2f + Mathf.Pow(sunDot, 4f) * 0.28f);
+                        pixels[y * EnvCubemapSize + x] = env;
+                    }
+                }
+                _envCubemap.SetPixels(pixels, face);
+            }
+            _envCubemap.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+        }
+
+        private static Vector3 FaceUVToDir(CubemapFace face, float u, float v)
+        {
+            return face switch
+            {
+                CubemapFace.PositiveX => new Vector3(1f, -v, -u),
+                CubemapFace.NegativeX => new Vector3(-1f, -v, u),
+                CubemapFace.PositiveY => new Vector3(u, 1f, v),
+                CubemapFace.NegativeY => new Vector3(u, -1f, -v),
+                CubemapFace.PositiveZ => new Vector3(u, -v, 1f),
+                _ => new Vector3(-u, -v, -1f),
+            };
         }
     }
 }

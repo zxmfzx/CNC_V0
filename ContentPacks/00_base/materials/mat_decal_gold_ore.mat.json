@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_decal_gold_ore",
+  "shaderProfile": "Decal",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ra2_gold_decal_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ra2_gold_decal_nrm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#E6CFA0",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.48,
+      0.8
+    ],
+    "metallicRemap": [
+      0.22,
+      0.34
+    ],
+    "aoStrength": 0.72,
+    "alphaCutoff": 0.05
+  }
+}

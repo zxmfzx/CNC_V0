@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 1,
+  "id": "winter_front",
+  "displayName": "雪原农田前线",
+  "biomeId": "biome_winter_snow",
+  "bounds": {
+    "widthMeters": 256.0,
+    "heightMeters": 256.0,
+    "borderMarginMeters": 16.0,
+    "cellSizeMeters": 2.0,
+    "minElevationMeters": 0.0,
+    "maxElevationMeters": 24.0,
+    "waterLevelMeters": 4.0,
+    "hasWater": true,
+    "fordMaxDepthMeters": 0.6,
+    "minNavalDraftMeters": 2.0,
+    "chunkSizeMeters": 32.0
+  },
+  "dataFiles": {
+    "heightmap": "heightmap.bytes",
+    "splatMask": "splat_biomes.png",
+    "navGrid": "nav_static.bytes"
+  },
+  "roads": [
+    {
+      "id": "winter_village_road",
+      "fxId": "decal_asphalt_road",
+      "widthMeters": 6.5,
+      "pointsXZ": [
+        [
+          -74.0,
+          -70.0
+        ],
+        [
+          -22.0,
+          -18.0
+        ],
+        [
+          22.0,
+          18.0
+        ],
+        [
+          74.0,
+          70.0
+        ]
+      ]
+    }
+  ],
+  "placedProps": [
+    {
+      "modelId": "model_prop_ore_drill",
+      "position": [
+        -90.0,
+        0.0,
+        -44.0
+      ],
+      "yawDeg": 30.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_ore_drill",
+      "position": [
+        90.0,
+        0.0,
+        44.0
+      ],
+      "yawDeg": 210.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_pillbox",
+      "position": [
+        -18.0,
+        0.0,
+        -14.0
+      ],
+      "yawDeg": 225.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_sandbag_wall",
+      "position": [
+        -23.5,
+        0.0,
+        -9.5
+      ],
+      "yawDeg": 225.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_czech_hedgehog",
+      "position": [
+        -13.0,
+        0.0,
+        -18.5
+      ],
+      "yawDeg": 30.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_pillbox",
+      "position": [
+        18.0,
+        0.0,
+        14.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.0
+    },
+    {
+      "modelId": "model_prop_sandbag_wall",
+      "position": [
+        12.5,
+        0.0,
+        18.5
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_czech_hedgehog",
+      "position": [
+        23.0,
+        0.0,
+        9.5
+      ],
+      "yawDeg": 30.0,
+      "scale": 1.05
+    },
+    {
+      "modelId": "model_prop_track_ruts",
+      "position": [
+        -48.0,
+        0.0,
+        -44.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_track_ruts",
+      "position": [
+        -34.0,
+        0.0,
+        -30.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_track_ruts",
+      "position": [
+        -12.0,
+        0.0,
+        -10.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_track_ruts",
+      "position": [
+        12.0,
+        0.0,
+        10.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_track_ruts",
+      "position": [
+        34.0,
+        0.0,
+        30.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_track_ruts",
+      "position": [
+        48.0,
+        0.0,
+        44.0
+      ],
+      "yawDeg": 45.0,
+      "scale": 1.2
+    },
+    {
+      "modelId": "model_prop_shell_crater",
+      "position": [
+        -24.0,
+        0.0,
+        -28.0
+      ],
+      "yawDeg": -120.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shell_crater",
+      "position": [
+        24.0,
+        0.0,
+        28.0
+      ],
+      "yawDeg": 120.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shell_crater",
+      "position": [
+        -8.0,
+        0.0,
+        16.0
+      ],
+      "yawDeg": -40.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shell_crater",
+      "position": [
+        8.0,
+        0.0,
+        -16.0
+      ],
+      "yawDeg": 40.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shell_crater",
+      "position": [
+        -42.0,
+        0.0,
+        -24.0
+      ],
+      "yawDeg": -210.0,
+      "scale": 1.1
+    },
+    {
+      "modelId": "model_prop_shell_crater",
+      "position": [
+        42.0,
+        0.0,
+        24.0
+      ],
+      "yawDeg": 210.0,
+      "scale": 1.1
+    }
+  ],
+  "gameplayAnchors": {
+    "spawnPoints": [
+      {
+        "id": "spawn_1",
+        "entityId": "unit_empire_tsunami_tank",
+        "positionXZ": [
+          -74.0,
+          -70.0
+        ],
+        "yawDeg": 45.0,
+        "seatIndex": 1
+      },
+      {
+        "id": "spawn_2",
+        "entityId": "unit_soviet_hammer_tank",
+        "positionXZ": [
+          74.0,
+          70.0
+        ],
+        "yawDeg": 225.0,
+        "seatIndex": 2
+      }
+    ],
+    "resourceNodes": [
+      {
+        "id": "ore_1",
+        "positionXZ": [
+          -90.0,
+          -44.0
+        ]
+      },
+      {
+        "id": "ore_2",
+        "positionXZ": [
+          90.0,
+          44.0
+        ]
+      }
+    ]
+  },
+  "tacticalTopology": {
+    "sectorGrid": "8x8",
+    "namedZones": [
+      {
+        "id": "base_sw",
+        "label": "西南雪原高地",
+        "centerXZ": [
+          -74.0,
+          -70.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      },
+      {
+        "id": "center_crossing",
+        "label": "中央冰河渡口",
+        "centerXZ": [
+          0.0,
+          0.0
+        ],
+        "radius": 24.0,
+        "elevationTag": "Chokepoint"
+      },
+      {
+        "id": "base_ne",
+        "label": "东北雪原高地",
+        "centerXZ": [
+          74.0,
+          70.0
+        ],
+        "radius": 30.0,
+        "elevationTag": "HighGround"
+      }
+    ],
+    "lanes": [
+      {
+        "id": "lane_main",
+        "nodes": [
+          "base_sw",
+          "center_crossing",
+          "base_ne"
+        ],
+        "domain": "Land"
+      }
+    ]
+  }
+}

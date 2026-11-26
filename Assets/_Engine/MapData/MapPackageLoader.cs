@@ -12,26 +12,29 @@ namespace Cnc.MapData
         public NavStaticGrid Nav { get; }
         public TacticalTopologyAnalyzer Topology { get; }
         public string MapFolderRelative { get; }
+        public SynthesizedSplatData SynthesizedSplat { get; }
 
         public LoadedMapPackage(
             MapSpec spec,
             TerrainHeightGrid terrain,
             NavStaticGrid nav,
             TacticalTopologyAnalyzer topology,
-            string mapFolderRelative)
+            string mapFolderRelative,
+            SynthesizedSplatData synthesizedSplat = null)
         {
             Spec = spec ?? throw new ArgumentNullException(nameof(spec));
             Terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
             Nav = nav ?? throw new ArgumentNullException(nameof(nav));
             Topology = topology ?? throw new ArgumentNullException(nameof(topology));
             MapFolderRelative = mapFolderRelative ?? string.Empty;
+            SynthesizedSplat = synthesizedSplat;
         }
     }
 
     /// <summary>
-    /// Pure data-layer loader that reads maps/&lt;map_id&gt;/map.json + binary fields
-    /// from PackFileSystem (supporting cross-pack overlays and extends inheritance)
-    /// and bakes TerrainHeightGrid, NavStaticGrid, and TacticalTopologyAnalyzer.
+    /// Pure data-layer loader that reads maps/&lt;map_id&gt;/map.json from PackFileSystem.
+    /// When MapSpec.Generator.Enabled is true, synthesizes terrain, nav grid, and biome splat purely in C#.
+    /// Otherwise loads binary heightmap.bytes / nav_static.bytes with full 16-bit NavCellFlags support.
     /// </summary>
     public static class MapPackageLoader
     {
@@ -69,11 +72,19 @@ namespace Cnc.MapData
             }
 
             var bounds = spec.Bounds ?? new MapBoundsSpec();
+            var topology = new TacticalTopologyAnalyzer(bounds, spec.TacticalTopology);
+
+            // Parametric synthesis path (100% JSON parameter-driven, instant biome reskinning!)
+            if (spec.Generator != null && spec.Generator.Enabled)
+            {
+                var synth = ParametricMapSynthesizer.Synthesize(spec);
+                return new LoadedMapPackage(spec, synth.Terrain, synth.Nav, topology, mapSubDir, synth.Splat);
+            }
+
             float cellSize = Math.Max(0.25f, bounds.CellSizeMeters);
             int gridW = Math.Max(2, (int)Math.Round(bounds.WidthMeters / cellSize));
             int gridH = Math.Max(2, (int)Math.Round(bounds.HeightMeters / cellSize));
 
-            // 1. Load heightmap.bytes or synthesize flat fallback if absent.
             TerrainHeightGrid terrain;
             string heightRel = CombineVirtual(mapSubDir, spec.DataFiles?.Heightmap ?? "heightmap.bytes");
             if (fs.TryResolvePhysicalPath(heightRel, out string heightAbs))
@@ -86,7 +97,6 @@ namespace Cnc.MapData
                 }
                 else
                 {
-                    // Auto-infer square dimensions if raw bytes differ from bounds/cellSize.
                     int inferredSide = (int)Math.Round(Math.Sqrt(raw.Length / 2.0));
                     if (inferredSide * inferredSide * 2 == raw.Length && inferredSide >= 2)
                     {
@@ -113,16 +123,28 @@ namespace Cnc.MapData
                 terrain = new TerrainHeightGrid(gridW, gridH, new ushort[gridW * gridH], bounds, spec.WaterBodies);
             }
 
-            // 2. Load nav_static.bytes (2 bytes/cell: low byte = NavCellFlags low 8 bits, high byte = surfaceId)
-            // or automatically bake directly from terrain height/slope/water zones.
             NavStaticGrid nav = null;
             string navRel = CombineVirtual(mapSubDir, spec.DataFiles?.NavGrid ?? "nav_static.bytes");
             if (fs.TryResolvePhysicalPath(navRel, out string navAbs))
             {
                 byte[] navRaw = PackFileSystem.ReadBytesShared(navAbs);
                 int cells = terrain.GridWidth * terrain.GridHeight;
-                if (navRaw.Length == cells * 2)
+                if (navRaw.Length == cells * 3)
                 {
+                    // Full 16-bit NavCellFlags + 8-bit surfaceId
+                    var flags = new NavCellFlags[cells];
+                    var surfaces = new byte[cells];
+                    for (int i = 0; i < cells; i++)
+                    {
+                        ushort rawFlags = (ushort)(navRaw[i * 3] | (navRaw[i * 3 + 1] << 8));
+                        flags[i] = (NavCellFlags)rawFlags;
+                        surfaces[i] = navRaw[i * 3 + 2];
+                    }
+                    nav = new NavStaticGrid(terrain.GridWidth, terrain.GridHeight, flags, surfaces);
+                }
+                else if (navRaw.Length == cells * 2)
+                {
+                    // Legacy 2-byte format (low 8-bit flags + surfaceId)
                     var flags = new NavCellFlags[cells];
                     var surfaces = new byte[cells];
                     for (int i = 0; i < cells; i++)
@@ -142,7 +164,7 @@ namespace Cnc.MapData
                     nav.StampRoadCorridor(terrain, spec.Roads[i]);
                 }
             }
-            var topology = new TacticalTopologyAnalyzer(bounds, spec.TacticalTopology);
+
             return new LoadedMapPackage(spec, terrain, nav, topology, mapSubDir);
         }
 

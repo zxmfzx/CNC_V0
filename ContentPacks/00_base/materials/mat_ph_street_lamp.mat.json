@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ph_street_lamp",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_street_lamp_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_street_lamp_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_street_lamp_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#A4AEB8",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.28,
+      0.62
+    ],
+    "metallicRemap": [
+      0.38,
+      0.55
+    ],
+    "aoStrength": 0.68,
+    "alphaCutoff": 0.0
+  }
+}

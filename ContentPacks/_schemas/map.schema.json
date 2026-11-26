@@ -36,25 +36,518 @@
       ]
     },
     "bounds": {
-      "type": "object"
+      "$ref": "#/$defs/MapBoundsSpec"
+    },
+    "generator": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MapGeneratorSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "waterBodies": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MapWaterBodySpec"
+      }
     },
     "dataFiles": {
-      "type": "object"
+      "$ref": "#/$defs/MapDataFilesSpec"
     },
     "roads": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MapRoadSpec"
+      }
     },
     "placedProps": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MapPlacedPropSpec"
+      }
     },
     "gameplayAnchors": {
-      "type": "object"
+      "$ref": "#/$defs/MapGameplayAnchorsSpec"
     },
     "tacticalTopology": {
-      "type": "object"
+      "$ref": "#/$defs/TacticalTopologySpec"
+    }
+  },
+  "$defs": {
+    "MapAnchorSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "entityId": {
+          "type": "string"
+        },
+        "positionXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "yawDeg": {
+          "type": "number"
+        },
+        "seatIndex": {
+          "type": "integer"
+        }
+      }
+    },
+    "MapBoundsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "widthMeters": {
+          "type": "number"
+        },
+        "heightMeters": {
+          "type": "number"
+        },
+        "borderMarginMeters": {
+          "type": "number"
+        },
+        "cellSizeMeters": {
+          "type": "number"
+        },
+        "minElevationMeters": {
+          "type": "number"
+        },
+        "maxElevationMeters": {
+          "type": "number"
+        },
+        "waterLevelMeters": {
+          "type": "number"
+        },
+        "hasWater": {
+          "type": "boolean"
+        },
+        "fordMaxDepthMeters": {
+          "type": "number"
+        },
+        "minNavalDraftMeters": {
+          "type": "number"
+        },
+        "chunkSizeMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "MapDataFilesSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "heightmap": {
+          "type": "string"
+        },
+        "splatMask": {
+          "type": "string"
+        },
+        "navGrid": {
+          "type": "string"
+        }
+      }
+    },
+    "MapGameplayAnchorsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spawnPoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapAnchorSpec"
+          }
+        },
+        "resourceNodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapAnchorSpec"
+          }
+        }
+      }
+    },
+    "MapGeneratorCoastSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "seaFloorMeters": {
+          "type": "number"
+        },
+        "beachElevationDelta": {
+          "type": "number"
+        },
+        "inlandBluffDelta": {
+          "type": "number"
+        },
+        "coastlineOffsetMeters": {
+          "type": "number"
+        },
+        "coastWarpMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "MapGeneratorGroveSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "centerXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "radiusMeters": {
+          "type": "number"
+        },
+        "density": {
+          "type": "number"
+        }
+      }
+    },
+    "MapGeneratorPlateauSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "centerXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "radiusMeters": {
+          "type": "number"
+        },
+        "falloffMeters": {
+          "type": "number"
+        },
+        "heightMeters": {
+          "type": "number"
+        },
+        "blendWeight": {
+          "type": "number"
+        },
+        "warpMeters": {
+          "type": "number"
+        },
+        "scaleX": {
+          "type": "number"
+        },
+        "scaleZ": {
+          "type": "number"
+        }
+      }
+    },
+    "MapGeneratorRiverSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "centerOffsetX": {
+          "type": "number"
+        },
+        "slopeXPerZ": {
+          "type": "number"
+        },
+        "meanderAmpMeters": {
+          "type": "number"
+        },
+        "meanderFreq": {
+          "type": "number"
+        },
+        "bankInnerMeters": {
+          "type": "number"
+        },
+        "bankOuterMeters": {
+          "type": "number"
+        },
+        "riverBedMeters": {
+          "type": "number"
+        },
+        "causewayStartXZ": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          }
+        },
+        "causewayEndXZ": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          }
+        },
+        "causewayWidthMeters": {
+          "type": "number"
+        },
+        "causewayHeightMeters": {
+          "type": "number"
+        },
+        "fordCenterXZ": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          }
+        },
+        "fordRadiusMeters": {
+          "type": "number"
+        },
+        "fordBedMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "MapGeneratorSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "heightmapResolution": {
+          "type": "integer"
+        },
+        "splatResolution": {
+          "type": "integer"
+        },
+        "baseElevationMeters": {
+          "type": "number"
+        },
+        "macroNoiseAmpMeters": {
+          "type": "number"
+        },
+        "mountainStartInlandMeters": {
+          "type": "number"
+        },
+        "mountainPeakBoostMeters": {
+          "type": "number"
+        },
+        "coast": {
+          "$ref": "#/$defs/MapGeneratorCoastSpec"
+        },
+        "river": {
+          "$ref": "#/$defs/MapGeneratorRiverSpec"
+        },
+        "plateaus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapGeneratorPlateauSpec"
+          }
+        },
+        "forestGroves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapGeneratorGroveSpec"
+          }
+        },
+        "convoyRoadSplines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "clearSiteRadiusMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "MapPlacedPropSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "modelId": {
+          "type": "string"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "yawDeg": {
+          "type": "number"
+        },
+        "scale": {
+          "type": "number"
+        }
+      }
+    },
+    "MapRoadSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "fxId": {
+          "type": "string"
+        },
+        "widthMeters": {
+          "type": "number"
+        },
+        "pointsXZ": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "MapWaterBodySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "bounds": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RectF"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waterLevelMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "RectF": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minX": {
+          "type": "number"
+        },
+        "minZ": {
+          "type": "number"
+        },
+        "maxX": {
+          "type": "number"
+        },
+        "maxZ": {
+          "type": "number"
+        },
+        "MinX": {
+          "type": "number"
+        },
+        "MinZ": {
+          "type": "number"
+        },
+        "MaxX": {
+          "type": "number"
+        },
+        "MaxZ": {
+          "type": "number"
+        }
+      }
+    },
+    "TacticalLaneSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "domain": {
+          "type": "string"
+        }
+      }
+    },
+    "TacticalTopologySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sectorGrid": {
+          "type": "string"
+        },
+        "namedZones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TacticalZoneSpec"
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TacticalLaneSpec"
+          }
+        }
+      }
+    },
+    "TacticalZoneSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "centerXZ": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "radius": {
+          "type": "number"
+        },
+        "elevationTag": {
+          "type": "string"
+        }
+      }
     }
   }
 }

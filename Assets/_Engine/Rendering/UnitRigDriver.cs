@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using Cnc.Core;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 namespace Cnc.Rendering
 {
     /// <summary>
     /// Stateless visual rig binder attached to instantiated .glb models.
-    /// Maps ModelSpec semantic sockets (Turret, Barrel, Muzzle, DamageSmoke) and logical animation
-    /// states (Idle, Move, FirePrimary, Die) onto actual GLB hierarchy transforms and legacy Animation clips.
+    /// Uses Unity's modern Playables API (zero legacy Animation component dependency)
+    /// to drive logical states (Idle, Move, FirePrimary, Die) and semantic turret/muzzle/smoke bones.
     /// </summary>
     public sealed class UnitRigDriver : MonoBehaviour
     {
@@ -16,19 +18,48 @@ namespace Cnc.Rendering
         private Transform _turretBone;
         private readonly List<Transform> _muzzles = new List<Transform>(2);
         private readonly List<GameObject> _damageSmokeNodes = new List<GameObject>(2);
-        private Animation _legacyAnimation;
+        private readonly Dictionary<string, AnimationClip> _clipByName = new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
+
+        private Animator _animator;
+        private PlayableGraph _graph;
+        private AnimationPlayableOutput _playableOutput;
+        private bool _graphCreated;
         private string _activeLogicalState = string.Empty;
 
         public Transform TurretBone => _turretBone;
         public IReadOnlyList<Transform> Muzzles => _muzzles;
         public string ActiveLogicalState => _activeLogicalState;
 
-        public void Bind(ModelSpec spec)
+        public void Bind(ModelSpec spec, IReadOnlyList<AnimationClip> externalClips = null)
         {
+            DisposeGraph();
             _spec = spec;
             _muzzles.Clear();
             _damageSmokeNodes.Clear();
-            _legacyAnimation = GetComponentInChildren<Animation>(includeInactive: true);
+            _clipByName.Clear();
+            _activeLogicalState = string.Empty;
+
+            if (externalClips != null)
+            {
+                for (int i = 0; i < externalClips.Count; i++)
+                {
+                    var c = externalClips[i];
+                    if (c != null && !string.IsNullOrEmpty(c.name)) _clipByName[c.name] = c;
+                }
+            }
+
+            _animator = GetComponentInChildren<Animator>(includeInactive: true);
+            if (_animator != null && _animator.runtimeAnimatorController != null)
+            {
+                var clips = _animator.runtimeAnimatorController.animationClips;
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    if (clips[i] != null && !string.IsNullOrEmpty(clips[i].name))
+                    {
+                        _clipByName[clips[i].name] = clips[i];
+                    }
+                }
+            }
 
             if (spec == null) return;
 
@@ -85,18 +116,45 @@ namespace Cnc.Rendering
 
         private void TryPlayMappedAnimation(string logicalState)
         {
-            if (_legacyAnimation == null || _spec?.Animations == null) return;
+            if (_spec?.Animations == null || _clipByName.Count == 0) return;
             if (!_spec.Animations.TryGetValue(logicalState, out var binding) || string.IsNullOrWhiteSpace(binding.Clip))
             {
                 return;
             }
-
-            var state = _legacyAnimation[binding.Clip];
-            if (state != null)
+            if (!_clipByName.TryGetValue(binding.Clip, out var clip) || clip == null)
             {
-                state.wrapMode = binding.Loop ? WrapMode.Loop : WrapMode.Once;
-                _legacyAnimation.CrossFade(binding.Clip, 0.12f);
+                return;
             }
+
+            if (_animator == null)
+            {
+                _animator = gameObject.AddComponent<Animator>();
+            }
+
+            DisposeGraph();
+            _graph = PlayableGraph.Create($"Rig_{name}_{logicalState}");
+            _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+            _playableOutput = AnimationPlayableOutput.Create(_graph, "Animation", _animator);
+            var clipPlayable = AnimationClipPlayable.Create(_graph, clip);
+            clipPlayable.SetApplyFootIK(false);
+            clipPlayable.SetDuration(binding.Loop ? double.PositiveInfinity : clip.length);
+            _playableOutput.SetSourcePlayable(clipPlayable);
+            _graph.Play();
+            _graphCreated = true;
+        }
+
+        private void DisposeGraph()
+        {
+            if (_graphCreated)
+            {
+                if (_graph.IsValid()) _graph.Destroy();
+                _graphCreated = false;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            DisposeGraph();
         }
 
         private static Transform FindMatchingBone(Transform[] all, string targetName)

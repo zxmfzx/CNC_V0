@@ -34,7 +34,10 @@ namespace Cnc.Simulation
         Deploy = 8,
         ForceAttack = 9,
         CancelProduction = 10,
-        SetPrimaryBuilding = 11
+        SetPrimaryBuilding = 11,
+        SellStructure = 12,
+        ToggleStructurePower = 13,
+        ToggleStructureRepair = 14
     }
 
     public sealed class SeatCommand
@@ -78,10 +81,6 @@ namespace Cnc.Simulation
         [JsonProperty("visibleEntities")] public List<ObservedEntity> VisibleEntities { get; init; } = new List<ObservedEntity>();
     }
 
-    /// <summary>
-    /// Symmetric player port shared identically by HumanInputSeat (mouse/keyboard/HUD)
-    /// and Cnc.AgentBridge (DeepSeek/Gemini/External Agent commanders).
-    /// </summary>
     public interface IPlayerSeat
     {
         int SeatId { get; }

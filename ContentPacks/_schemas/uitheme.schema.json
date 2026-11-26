@@ -25,22 +25,533 @@
       "type": "string"
     },
     "colors": {
-      "type": "object"
+      "$ref": "#/$defs/UiThemeColorsSpec"
     },
     "typography": {
-      "type": "object"
+      "$ref": "#/$defs/UiThemeTypographySpec"
     },
     "cardOverlay": {
-      "type": "object"
+      "$ref": "#/$defs/UiThemeCardOverlaySpec"
     },
     "powerMeter": {
-      "type": "object"
+      "$ref": "#/$defs/UiThemePowerMeterSpec"
     },
     "layout": {
-      "type": "object"
+      "$ref": "#/$defs/UiThemeLayoutSpec"
     },
     "textures": {
-      "type": "object"
+      "$ref": "#/$defs/UiThemeTexturesSpec"
+    }
+  },
+  "$defs": {
+    "UiThemeCardOverlaySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "progressMode": {
+          "type": "string",
+          "enum": [
+            "RadialClockwise",
+            "VerticalTopDown",
+            "VerticalBottomUp"
+          ]
+        },
+        "progressBarHeightPx": {
+          "type": "integer"
+        }
+      }
+    },
+    "UiThemeColorsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "panelBgHex": {
+          "type": "string"
+        },
+        "panelTextureOpacity": {
+          "type": "number"
+        },
+        "panelBgAlpha": {
+          "type": "number"
+        },
+        "instrumentBgHex": {
+          "type": "string"
+        },
+        "instrumentBgAlpha": {
+          "type": "number"
+        },
+        "cardBgHex": {
+          "type": "string"
+        },
+        "cardBgAlpha": {
+          "type": "number"
+        },
+        "cardDisabledBgHex": {
+          "type": "string"
+        },
+        "cardDisabledBgAlpha": {
+          "type": "number"
+        },
+        "borderHex": {
+          "type": "string"
+        },
+        "accentHex": {
+          "type": "string"
+        },
+        "buttonHighlightHex": {
+          "type": "string"
+        },
+        "buttonHighlightBorderHex": {
+          "type": "string"
+        },
+        "selectionCardBorderHex": {
+          "type": "string"
+        },
+        "stanceActiveBgHex": {
+          "type": "string"
+        },
+        "stanceActiveBorderHex": {
+          "type": "string"
+        },
+        "fundsTextHex": {
+          "type": "string"
+        },
+        "textHex": {
+          "type": "string"
+        },
+        "mutedTextHex": {
+          "type": "string"
+        },
+        "textShadowHex": {
+          "type": "string"
+        },
+        "textShadowAlpha": {
+          "type": "number"
+        },
+        "powerSupplyHex": {
+          "type": "string"
+        },
+        "powerWarningHex": {
+          "type": "string"
+        },
+        "powerDemandHex": {
+          "type": "string"
+        },
+        "powerSliderHex": {
+          "type": "string"
+        },
+        "hpHighHex": {
+          "type": "string"
+        },
+        "hpMidHex": {
+          "type": "string"
+        },
+        "hpLowHex": {
+          "type": "string"
+        },
+        "hotkeyTextHex": {
+          "type": "string"
+        },
+        "radarFrustumHex": {
+          "type": "string"
+        },
+        "radarFrustumFillAlpha": {
+          "type": "number"
+        },
+        "radarOreHex": {
+          "type": "string"
+        },
+        "radarEnemyHex": {
+          "type": "string"
+        },
+        "radarUnexploredHex": {
+          "type": "string"
+        },
+        "radarWaterHex": {
+          "type": "string"
+        },
+        "radarLandLowHex": {
+          "type": "string"
+        },
+        "radarLandHighHex": {
+          "type": "string"
+        },
+        "radarExploredDimMul": {
+          "type": "number"
+        },
+        "progressVeilHex": {
+          "type": "string"
+        },
+        "progressVeilAlpha": {
+          "type": "number"
+        },
+        "progressEdgeGlowHex": {
+          "type": "string"
+        },
+        "progressEdgeGlowAlpha": {
+          "type": "number"
+        },
+        "progressBarHex": {
+          "type": "string"
+        },
+        "disabledCardTintHex": {
+          "type": "string"
+        },
+        "disabledDimAlpha": {
+          "type": "number"
+        }
+      }
+    },
+    "UiThemeLayoutSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sidebarWidthPx": {
+          "type": "integer"
+        },
+        "radarSizePx": {
+          "type": "integer"
+        },
+        "showTopToolBar": {
+          "type": "boolean"
+        },
+        "cardCols": {
+          "type": "integer"
+        },
+        "cardRows": {
+          "type": "integer"
+        },
+        "cardWidthPx": {
+          "type": "integer"
+        },
+        "cardHeightPx": {
+          "type": "integer"
+        },
+        "cardGapPx": {
+          "type": "integer"
+        },
+        "powerBarWidthPx": {
+          "type": "integer"
+        },
+        "sliceBorderPx": {
+          "type": "integer"
+        },
+        "m2VerticalCapPx": {
+          "type": "integer"
+        },
+        "radarFrameBleedPx": {
+          "type": "integer"
+        },
+        "powerFrameBleedPx": {
+          "type": "integer"
+        },
+        "instrumentFrameBleedPx": {
+          "type": "integer"
+        },
+        "fundsTextLeftPadPx": {
+          "type": "integer"
+        },
+        "showCollapseButton": {
+          "type": "boolean"
+        }
+      }
+    },
+    "UiThemePowerMeterSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tickCount": {
+          "type": "integer"
+        },
+        "tickFillRatio": {
+          "type": "number"
+        },
+        "tickOffAlpha": {
+          "type": "number"
+        },
+        "tightThreshold": {
+          "type": "integer"
+        },
+        "sliderWidthPx": {
+          "type": "integer"
+        },
+        "sliderHeightPx": {
+          "type": "integer"
+        },
+        "barInsetX": {
+          "type": "number"
+        },
+        "barInsetY": {
+          "type": "number"
+        }
+      }
+    },
+    "UiThemeTexturesSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "m1PanelBgUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "m2PanelBgUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "m3PanelBgUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "m4PanelBgUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "windowFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tooltipFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modalFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buttonNormalUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buttonAvailableUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buttonHoverUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buttonActiveUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "radarBgUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "radarFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fundsBgUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "powerBarFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "powerBarFillUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "powerSliderUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "titleBarFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hpBarFillUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "portraitFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "emptySlotUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cardFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cardHoverFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cardSelectedFrameUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "progressVeilUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cursorSellUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cursorPowerUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cursorRepairUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "factionEmblemUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "collapseIconUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "collapseIconOnUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "categoryIconUris": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "categoryIconOnUris": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "toolIconUris": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "skillIconUris": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "auxButtonUris": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "UiThemeTypographySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "numericFontUri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fundsFontSize": {
+          "type": "integer"
+        },
+        "headerFontSize": {
+          "type": "integer"
+        },
+        "countFontSize": {
+          "type": "integer"
+        },
+        "hotkeyFontSize": {
+          "type": "integer"
+        },
+        "tooltipFontSize": {
+          "type": "integer"
+        },
+        "fundsBold": {
+          "type": "boolean"
+        },
+        "headerBold": {
+          "type": "boolean"
+        },
+        "hotkeyBold": {
+          "type": "boolean"
+        },
+        "shadowOffsetPx": {
+          "type": "integer"
+        }
+      }
     }
   }
 }

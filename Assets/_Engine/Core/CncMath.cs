@@ -56,6 +56,12 @@ namespace Cnc.Core
         public Float3 Normalized()
         {
             var len = Length;
+            return len > 1e-6f ? new Float3(X / len, Y / len, Z / len) : Zero;
+        }
+
+        public Float3 NormalizedOrUp()
+        {
+            var len = Length;
             return len > 1e-6f ? new Float3(X / len, Y / len, Z / len) : Up;
         }
 

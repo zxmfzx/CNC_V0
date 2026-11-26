@@ -2,7 +2,75 @@
   "schemaVersion": 1,
   "id": "global_rules",
   "simTickHz": 20,
+  "startingFunds": 5000,
+  "defaultOreNodeValue": 12000.0,
   "extraFactorySpeedBonus": 0.35,
+  "lowPowerSpeedMul": 0.5,
+  "sellRefundRatio": 0.5,
+  "repairHpPerSec": 45.0,
+  "repairCostPerHpRatio": 0.5,
+  "retreatHpRatio": 0.28,
+  "defaultDeathFxId": "fx_cannon_explosion",
+  "productionTabs": [
+    {
+      "id": "Buildings",
+      "displayName": "建筑",
+      "hotkeyAction": "TabBuildings",
+      "isStructureTab": true,
+      "entityCategories": [
+        "Structure"
+      ],
+      "excludedTags": [
+        "Defense"
+      ],
+      "producerTags": [
+        "ConstructionYard"
+      ]
+    },
+    {
+      "id": "Defenses",
+      "displayName": "防御",
+      "hotkeyAction": "TabDefenses",
+      "isStructureTab": true,
+      "entityCategories": [
+        "Structure"
+      ],
+      "requiredTags": [
+        "Defense"
+      ],
+      "producerTags": [
+        "ConstructionYard"
+      ]
+    },
+    {
+      "id": "Infantry",
+      "displayName": "步兵",
+      "hotkeyAction": "TabInfantry",
+      "isStructureTab": false,
+      "entityCategories": [
+        "Infantry"
+      ],
+      "producerTags": [
+        "InfantryFactory"
+      ]
+    },
+    {
+      "id": "Vehicles",
+      "displayName": "载具",
+      "hotkeyAction": "TabVehicles",
+      "isStructureTab": false,
+      "entityCategories": [
+        "Vehicle",
+        "Naval",
+        "Aircraft"
+      ],
+      "producerTags": [
+        "VehicleFactory",
+        "NavalFactory",
+        "AircraftFactory"
+      ]
+    }
+  ],
   "damageArmorMatrix": {
     "SmallArms": {
       "Infantry": 1.0,
@@ -101,11 +169,14 @@
     "elevationThresholdMeters": 3.0
   },
   "cameraControls": {
-    "minHeightMeters": 18.0,
-    "maxHeightMeters": 110.0,
-    "minPitchDeg": 36.0,
-    "maxPitchDeg": 64.0,
-    "panSpeedMetersPerSec": 55.0,
-    "zoomSpeed": 18.0
+    "minHeightMeters": 24.0,
+    "maxHeightMeters": 260.0,
+    "minPitchDeg": 30.0,
+    "maxPitchDeg": 62.0,
+    "fieldOfViewDeg": 26.0,
+    "defaultYawDeg": 45.0,
+    "defaultPitchDeg": 45.0,
+    "panSpeedMetersPerSec": 88.0,
+    "zoomSpeed": 24.0
   }
 }

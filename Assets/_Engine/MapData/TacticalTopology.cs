@@ -37,6 +37,30 @@ namespace Cnc.MapData
             return $"{colLetter}{row + 1}";
         }
 
+        public bool TryGetSectorCenterWorld(string sectorCode, out float worldX, out float worldZ)
+        {
+            worldX = 0f;
+            worldZ = 0f;
+            if (string.IsNullOrWhiteSpace(sectorCode)) return false;
+
+            string trimmed = sectorCode.Trim().ToUpperInvariant();
+            if (trimmed.Length < 2) return false;
+            char colChar = trimmed[0];
+            if (colChar < 'A' || colChar > 'Z') return false;
+            int col = colChar - 'A';
+            if (!int.TryParse(trimmed.Substring(1), out int row1Based)) return false;
+            int row = row1Based - 1;
+            if (col < 0 || col >= _cols || row < 0 || row >= _rows) return false;
+
+            float halfW = _bounds.WidthMeters * 0.5f;
+            float halfH = _bounds.HeightMeters * 0.5f;
+            float u = (col + 0.5f) / _cols;
+            float v = 1f - (row + 0.5f) / _rows;
+            worldX = u * _bounds.WidthMeters - halfW;
+            worldZ = v * _bounds.HeightMeters - halfH;
+            return true;
+        }
+
         public TacticalZoneSpec FindZoneById(string zoneId)
         {
             if (string.IsNullOrWhiteSpace(zoneId) || _topology.NamedZones == null)

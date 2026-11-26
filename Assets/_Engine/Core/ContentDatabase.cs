@@ -11,6 +11,7 @@ namespace Cnc.Core
     {
         public PackFileSystem FileSystem { get; }
         public GlobalRulesSpec GlobalRules { get; }
+        public KeybindingsSpec Keybindings { get; }
         public HouseColorPaletteSpec HouseColors { get; }
         public FrozenRegistry<FactionSpec> Factions { get; }
         public FrozenRegistry<UiThemeSpec> UiThemes { get; }
@@ -26,6 +27,7 @@ namespace Cnc.Core
         private ContentDatabase(
             PackFileSystem fileSystem,
             GlobalRulesSpec globalRules,
+            KeybindingsSpec keybindings,
             HouseColorPaletteSpec houseColors,
             FrozenRegistry<FactionSpec> factions,
             FrozenRegistry<UiThemeSpec> uiThemes,
@@ -40,6 +42,7 @@ namespace Cnc.Core
         {
             FileSystem = fileSystem;
             GlobalRules = globalRules ?? new GlobalRulesSpec();
+            Keybindings = keybindings ?? new KeybindingsSpec();
             HouseColors = houseColors ?? new HouseColorPaletteSpec();
             Factions = factions ?? FrozenRegistry<FactionSpec>.Empty;
             UiThemes = uiThemes ?? FrozenRegistry<UiThemeSpec>.Empty;
@@ -63,6 +66,7 @@ namespace Cnc.Core
             }
 
             var globalRulesReg = LoadRegistry<GlobalRulesSpec>(fileSystem, "configs", "global_rules*.json", diagnostics);
+            var keybindingsReg = LoadRegistry<KeybindingsSpec>(fileSystem, "configs", "keybindings*.json", diagnostics);
             var houseColorReg = LoadRegistry<HouseColorPaletteSpec>(fileSystem, "palettes", "house_colors*.json", diagnostics);
             var factions = LoadRegistry<FactionSpec>(fileSystem, "factions", "*.faction.json", diagnostics);
             var uiThemes = LoadRegistry<UiThemeSpec>(fileSystem, "ui", "*.uitheme.json", diagnostics);
@@ -76,10 +80,11 @@ namespace Cnc.Core
             var entities = LoadRegistry<EntitySpec>(fileSystem, "entities", "*.entity.json", diagnostics);
 
             var globalRules = globalRulesReg.Count > 0 ? globalRulesReg[0] : new GlobalRulesSpec();
+            var keybindings = keybindingsReg.Count > 0 ? keybindingsReg[0] : new KeybindingsSpec();
             var houseColors = houseColorReg.Count > 0 ? houseColorReg[0] : new HouseColorPaletteSpec();
 
             var db = new ContentDatabase(
-                fileSystem, globalRules, houseColors,
+                fileSystem, globalRules, keybindings, houseColors,
                 factions, uiThemes, styles, materials, models, fx, audio, biomes, weapons, entities);
 
             db.ValidateCrossReferences(diagnostics);
@@ -130,6 +135,11 @@ namespace Cnc.Core
                 {
                     diagnostics.Warning(CncErrorCodes.CrossReferenceMissing, owner, $"{field} references missing pack file '{uri}'.");
                 }
+            }
+
+            if (!string.IsNullOrEmpty(GlobalRules?.DefaultDeathFxId) && Fx.Count > 0 && !Fx.ContainsId(GlobalRules.DefaultDeathFxId))
+            {
+                diagnostics.Warning(CncErrorCodes.CrossReferenceMissing, "global_rules", $"defaultDeathFxId references missing fx '{GlobalRules.DefaultDeathFxId}'.");
             }
 
             for (int i = 0; i < Factions.Count; i++)
@@ -337,6 +347,9 @@ namespace Cnc.Core
                 CheckUri(owner, "textures.cardHoverFrameUri", tx.CardHoverFrameUri);
                 CheckUri(owner, "textures.cardSelectedFrameUri", tx.CardSelectedFrameUri);
                 CheckUri(owner, "textures.progressVeilUri", tx.ProgressVeilUri);
+                CheckUri(owner, "textures.cursorSellUri", tx.CursorSellUri);
+                CheckUri(owner, "textures.cursorPowerUri", tx.CursorPowerUri);
+                CheckUri(owner, "textures.cursorRepairUri", tx.CursorRepairUri);
                 CheckUri(owner, "textures.factionEmblemUri", tx.FactionEmblemUri);
                 CheckUri(owner, "textures.collapseIconUri", tx.CollapseIconUri);
                 CheckUri(owner, "textures.collapseIconOnUri", tx.CollapseIconOnUri);

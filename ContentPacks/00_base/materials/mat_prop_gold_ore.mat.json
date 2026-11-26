@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_prop_gold_ore",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/sand_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/sand_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/sand_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#F2C24C",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.24,
+      0.46
+    ],
+    "metallicRemap": [
+      0.42,
+      0.56
+    ],
+    "aoStrength": 0.5,
+    "alphaCutoff": 0.0
+  }
+}

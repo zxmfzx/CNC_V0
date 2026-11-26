@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "ra2_coastal_tactical",
+  "extends": "modern_military_gritty",
+  "displayName": "海岸战术 2.5D",
+  "lighting": {
+    "sunAzimuthDeg": 124.0,
+    "sunElevationDeg": 34.0,
+    "sunColorHex": "#FFF6E6",
+    "sunIntensity": 3.05,
+    "fillLight1": {
+      "azimuthDeg": 304.0,
+      "elevationDeg": 24.0,
+      "colorHex": "#82ACDA",
+      "intensity": 0.22
+    },
+    "ambientSkyHex": "#709ECE",
+    "ambientEquatorHex": "#90A2B4",
+    "ambientGroundHex": "#3A3D3C",
+    "iblIntensity": 0.94,
+    "shadowStrength": 0.86
+  },
+  "colorGrading": {
+    "tonemapper": "ACES",
+    "postExposure": 0.16,
+    "contrast": 22.0,
+    "saturation": 4.0,
+    "whiteBalanceTemp": 0.0
+  },
+  "readability": {
+    "terrainSaturationMul": 0.9,
+    "terrainLumaClamp": [
+      0.16,
+      0.88
+    ],
+    "propSaturationMul": 0.94,
+    "unitSaturationMul": 1.08,
+    "houseColorSaturationMul": 0.96,
+    "unitRimHighlight": 0.04
+  },
+  "atmosphere": {
+    "fogStartMeters": 180.0,
+    "fogEndMeters": 560.0,
+    "fogHeightFalloff": 0.04,
+    "fogColorHex": "#C8DDF0",
+    "cloudShadowScaleMeters": 240.0,
+    "cloudShadowStrength": 0.08,
+    "cloudShadowVelocity": [
+      0.012,
+      0.008
+    ]
+  }
+}

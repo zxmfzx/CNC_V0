@@ -62,6 +62,7 @@ namespace Cnc.Editor
                 CncShaderIds.ShaderDecal,
                 CncShaderIds.ShaderFallbackError,
                 CncShaderIds.ShaderUiCardVeil,
+                "CNC/WorldHealthBarInstanced",
                 "Universal Render Pipeline/Unlit",
                 "Universal Render Pipeline/Lit",
                 "Universal Render Pipeline/Particles/Unlit",
@@ -114,7 +115,10 @@ namespace Cnc.Editor
             {
                 BuildPipelineAndShellScenes();
             }
-            var scene = EditorSceneManager.OpenScene(BattlefieldScenePath, OpenSceneMode.Single);
+            var active = SceneManager.GetActiveScene();
+            var scene = string.Equals(active.path, BattlefieldScenePath, System.StringComparison.OrdinalIgnoreCase)
+                ? active
+                : EditorSceneManager.OpenScene(BattlefieldScenePath, OpenSceneMode.Single);
             BattlefieldBootstrap boot = null;
             var roots = scene.GetRootGameObjects();
             for (int i = 0; i < roots.Length; i++)

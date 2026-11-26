@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_ore_drill",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_ore_drill.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "OreDecal": "mat_decal_gold_ore",
+    "Concrete": "mat_prop_concrete_wall",
+    "Steel": "mat_prop_dark_steel",
+    "GoldOre": "mat_prop_gold_ore"
+  }
+}

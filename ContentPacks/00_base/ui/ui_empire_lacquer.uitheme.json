@@ -76,6 +76,9 @@
     "barInsetY": 9.0
   },
   "layout": {
+    "sidebarWidthPx": 316,
+    "radarSizePx": 296,
+    "showTopToolBar": false,
     "sliceBorderPx": 10,
     "m2VerticalCapPx": 36,
     "radarFrameBleedPx": 8,

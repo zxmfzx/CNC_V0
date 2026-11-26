@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_shrub",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_shrub_02.glb",
+  "transform": {
+    "uniformScale": 1.25,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": false,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "Shrub": "mat_ph_shrub"
+  }
+}

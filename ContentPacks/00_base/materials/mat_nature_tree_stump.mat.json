@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_nature_tree_stump",
+  "shaderProfile": "PropInstanced",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/nature/tree_stump_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/nature/tree_stump_nrm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.75,
+      0.91
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.65,
+    "alphaCutoff": 0.0
+  }
+}

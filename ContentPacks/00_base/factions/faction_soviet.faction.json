@@ -3,6 +3,6 @@
   "id": "faction_soviet",
   "displayName": "Soviet Union",
   "uiThemeId": "ui_soviet_industrial",
-  "startingEntityId": "unit_soviet_hammer_tank",
+  "startingEntityId": "unit_soviet_mcv",
   "defaultColorSlot": 2
 }

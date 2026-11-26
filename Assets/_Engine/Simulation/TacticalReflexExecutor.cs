@@ -20,25 +20,24 @@ namespace Cnc.Simulation
 
     /// <summary>
     /// Local 50ms tactical adjutant bridging high-level human/AI stance intent
-    /// to legal per-tick micro commands (aggressive pursuit, anti-armor focus-fire,
-    /// max-range kiting, harvester raiding, low-HP retreat) and semantic building placement.
+    /// to legal per-tick micro commands (strictly respecting Fog-of-War &amp; stealth).
     /// </summary>
     public static class TacticalReflexExecutor
     {
         public static void ExecuteEntityMicro(
             SimEntity unit,
             WeaponSpec primaryWeapon,
-            IReadOnlyList<SimEntity> nearbyEntities,
+            IReadOnlyList<SimEntity> visibleNearbyEntities,
             Float3 friendlyRetreatAnchor,
-            ITerrainSampler terrain)
+            ITerrainSampler terrain,
+            float retreatHpRatio = 0.28f)
         {
             if (unit == null || !unit.IsAlive || unit.IsStructure || unit.ReflexStance == TacticalReflexStance.Default)
             {
                 return;
             }
 
-            // 1. Low-HP automatic disengagement
-            if (unit.ReflexStance == TacticalReflexStance.RetreatBelowHp && unit.Hp / unit.MaxHp <= 0.30f)
+            if (unit.ReflexStance == TacticalReflexStance.RetreatBelowHp && unit.Hp / Math.Max(1f, unit.MaxHp) <= retreatHpRatio)
             {
                 unit.TargetEntityId = -1;
                 unit.Waypoints.Clear();
@@ -47,7 +46,7 @@ namespace Cnc.Simulation
                 return;
             }
 
-            if (primaryWeapon == null || nearbyEntities == null || nearbyEntities.Count == 0)
+            if (primaryWeapon == null || visibleNearbyEntities == null || visibleNearbyEntities.Count == 0)
             {
                 return;
             }
@@ -58,9 +57,9 @@ namespace Cnc.Simulation
             SimEntity closestThreat = null;
             float closestThreatDist = float.MaxValue;
 
-            for (int i = 0; i < nearbyEntities.Count; i++)
+            for (int i = 0; i < visibleNearbyEntities.Count; i++)
             {
-                var cand = nearbyEntities[i];
+                var cand = visibleNearbyEntities[i];
                 if (!cand.IsAlive || cand.OwnerSeatId == unit.OwnerSeatId || cand.OwnerSeatId == 0) continue;
 
                 float dx = cand.Position.X - unit.Position.X;
@@ -73,22 +72,23 @@ namespace Cnc.Simulation
                     closestThreat = cand;
                 }
 
-                if (dist > maxRange) continue;
+                if (dist > maxRange || dist < primaryWeapon.MinRangeMeters) continue;
 
                 float score = 100f - dist;
                 if (unit.ReflexStance == TacticalReflexStance.Aggressive)
                 {
-                    // Prioritize wounded targets within weapon range to secure kills rapidly.
-                    score += (1f - cand.Hp / cand.MaxHp) * 60f;
+                    score += (1f - cand.Hp / Math.Max(1f, cand.MaxHp)) * 60f;
                 }
                 else if (unit.ReflexStance == TacticalReflexStance.FocusAntiArmor)
                 {
-                    if (string.Equals(cand.Spec.Category, "Vehicle", StringComparison.OrdinalIgnoreCase) ||
-                        cand.Spec.ArmorType.Contains("Armor", StringComparison.OrdinalIgnoreCase))
+                    bool isArmor = string.Equals(cand.Spec.Category, "Vehicle", StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(cand.Spec.ArmorType) &&
+                         cand.Spec.ArmorType.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (isArmor)
                     {
                         score += 200f;
                     }
-                    score += (1f - cand.Hp / cand.MaxHp) * 80f;
+                    score += (1f - cand.Hp / Math.Max(1f, cand.MaxHp)) * 80f;
                 }
                 else if (unit.ReflexStance == TacticalReflexStance.HarassHarvesters)
                 {
@@ -114,14 +114,12 @@ namespace Cnc.Simulation
                      closestThreatDist > maxRange * 0.90f &&
                      unit.WaypointIndex >= unit.Waypoints.Count)
             {
-                // Aggressive pursuit: close distance automatically toward nearby spotted enemy outside weapon range.
                 unit.TargetEntityId = closestThreat.EntityId;
                 unit.Waypoints.Clear();
                 unit.Waypoints.Add(closestThreat.Position);
                 unit.WaypointIndex = 0;
             }
 
-            // 2. Max-range kiting: back away when hostile closes inside 65% of our weapon range.
             if (unit.ReflexStance == TacticalReflexStance.KiteAtMaxRange &&
                 primaryWeapon.CanFireWhileMoving &&
                 closestThreat != null &&
@@ -140,7 +138,9 @@ namespace Cnc.Simulation
                     kiteZ = Math.Max(rect.MinZ, Math.Min(rect.MaxZ, kiteZ));
                 }
 
-                float kiteY = terrain != null ? terrain.SampleHeight(kiteX, kiteZ) : unit.Position.Y;
+                float kiteY = terrain != null
+                    ? GridPathfinder.SampleDomainElevation(terrain, unit.Spec.Locomotor?.Domain ?? "Land", kiteX, kiteZ)
+                    : unit.Position.Y;
                 unit.Waypoints.Clear();
                 unit.Waypoints.Add(new Float3(kiteX, kiteY, kiteZ));
                 unit.WaypointIndex = 0;

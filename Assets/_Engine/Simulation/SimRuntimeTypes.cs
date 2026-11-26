@@ -11,7 +11,10 @@ namespace Cnc.Simulation
         ProjectileImpacted = 3,
         UrgentAlert = 4,
         EntityCrushed = 5,
-        EntityDeployed = 6
+        EntityDeployed = 6,
+        StructureSold = 7,
+        StructurePowerToggled = 8,
+        StructureRepairToggled = 9
     }
 
     public enum PrimaryBuildingCategory
@@ -84,12 +87,14 @@ namespace Cnc.Simulation
         public string DefId { get; }
         public float RemainingSec { get; set; }
         public float TotalSec { get; }
+        public int PaidCost { get; }
 
-        public ProductionQueueItem(string defId, float buildTimeSec)
+        public ProductionQueueItem(string defId, float buildTimeSec, int paidCost = 0)
         {
             DefId = defId;
             TotalSec = buildTimeSec > 0.05f ? buildTimeSec : 0.05f;
             RemainingSec = TotalSec;
+            PaidCost = paidCost;
         }
     }
 
@@ -156,6 +161,11 @@ namespace Cnc.Simulation
         public bool IsAlive => Hp > 0f;
         public float LastDamagedSec { get; set; } = -999f;
 
+        // Structure operations (X power toggle, C repair toggle)
+        public bool IsPowerDisabled { get; set; }
+        public bool IsRepairing { get; set; }
+        public float RepairCostRemainder { get; set; }
+
         public int TargetEntityId { get; set; } = -1;
         public bool ForceAttackActive { get; set; }
         public bool ForceAttackGroundActive { get; set; }
@@ -167,7 +177,9 @@ namespace Cnc.Simulation
         // Harvester runtime fields
         public HarvesterCycleState HarvesterState { get; set; } = HarvesterCycleState.None;
         public float CarriedResources { get; set; }
+        public float UnloadFundsRemainder { get; set; }
         public int AssignedOreNodeIndex { get; set; } = -1;
+        public float HarvesterRepathCooldownSec { get; set; }
 
         public List<Float3> Waypoints { get; } = new List<Float3>();
         public int WaypointIndex { get; set; }

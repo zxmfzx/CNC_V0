@@ -30,6 +30,8 @@ namespace Cnc.Rendering
         private readonly HashSet<int> _activeProjScratch = new HashSet<int>();
         private readonly List<int> _deadProjScratch = new List<int>(16);
         private readonly Material _projectileFallbackMat;
+        private readonly Material _contactShadowMat;
+        private readonly Mesh _contactShadowQuadMesh;
 
         public int ActiveEntityViewCount => _entityViews.Count;
 
@@ -55,6 +57,10 @@ namespace Cnc.Rendering
             var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
             _projectileFallbackMat = new Material(unlit) { name = "CNC_ProjectileTracerMat", color = new Color(1f, 0.85f, 0.35f) };
             _scope.Track(_projectileFallbackMat, UnityObjectReleaser.Release);
+
+            // Soft radial contact shadow shared by all ground units & structures (eliminates floating 3D look in 2.5D iso view).
+            _contactShadowMat = CreateContactShadowMaterial(_scope);
+            _contactShadowQuadMesh = CreateGroundQuadMesh(_scope);
         }
 
         public void ConsumeSimEvents()
@@ -81,9 +87,13 @@ namespace Cnc.Rendering
                         if (!string.IsNullOrEmpty(wpn.FireAudioId)) _ = _fxAudio?.PlayAudioAsync(wpn.FireAudioId, pos);
                     }
                 }
-                else if ((ev.Kind == SimEventKind.EntityDestroyed || ev.Kind == SimEventKind.EntityCrushed) && _world.Database.Fx.Count > 0)
+                else if (ev.Kind == SimEventKind.EntityDestroyed || ev.Kind == SimEventKind.EntityCrushed)
                 {
-                    _fxAudio?.TriggerFx(_world.Database.Fx[0].Id, pos);
+                    string deathFx = _world.Database.GlobalRules?.DefaultDeathFxId;
+                    if (!string.IsNullOrEmpty(deathFx))
+                    {
+                        _fxAudio?.TriggerFx(deathFx, pos);
+                    }
                 }
             }
         }
@@ -220,9 +230,110 @@ namespace Cnc.Rendering
             go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
             go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
 
+            // Grounding contact AO shadow directly underneath hull / foundation (skip Airborne units).
+            if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
+            {
+                AttachContactShadow(go.transform, entity.Spec);
+            }
+
             var rig = go.AddComponent<UnitRigDriver>();
             rig.Bind(modelSpec);
             _entityViews[entity.EntityId] = (go, rig);
+        }
+
+        private void AttachContactShadow(Transform parent, EntitySpec spec)
+        {
+            if (_contactShadowMat == null || _contactShadowQuadMesh == null || spec == null) return;
+            var shadowGo = new GameObject("ContactShadow");
+            shadowGo.transform.SetParent(parent, false);
+            shadowGo.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+
+            float sx, sz;
+            if (string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase) &&
+                spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2)
+            {
+                float cell = _world.Map?.Spec?.Bounds?.CellSizeMeters ?? 4f;
+                sx = Mathf.Max(2.5f, spec.BuildingGridSize[0] * cell * 0.96f);
+                sz = Mathf.Max(2.5f, spec.BuildingGridSize[1] * cell * 0.96f);
+            }
+            else
+            {
+                float r = Mathf.Max(0.8f, spec.FootprintRadiusMeters);
+                sx = r * 2.5f;
+                sz = r * 2.8f;
+            }
+            shadowGo.transform.localScale = new Vector3(sx, 1f, sz);
+
+            var mf = shadowGo.AddComponent<MeshFilter>();
+            mf.sharedMesh = _contactShadowQuadMesh;
+            var mr = shadowGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _contactShadowMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private static Material CreateContactShadowMaterial(DisposableScope scope)
+        {
+            var shader = Shader.Find("Sprites/Default");
+            if (shader == null) return null;
+
+            const int res = 64;
+            var tex = new Texture2D(res, res, TextureFormat.RGBA32, mipChain: false, linear: false)
+            {
+                name = "CNC_ContactShadowRadial",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color32[res * res];
+            for (int y = 0; y < res; y++)
+            {
+                float fy = (y + 0.5f) / res * 2f - 1f;
+                for (int x = 0; x < res; x++)
+                {
+                    float fx = (x + 0.5f) / res * 2f - 1f;
+                    float r = Mathf.Sqrt(fx * fx + fy * fy);
+                    float a = Mathf.Clamp01(1f - Mathf.SmoothStep(0.20f, 1.0f, r));
+                    a = a * a * 0.48f;
+                    px[y * res + x] = new Color32(12, 16, 22, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            scope.Track(tex, UnityObjectReleaser.Release);
+
+            var mat = new Material(shader)
+            {
+                name = "CNC_ContactShadowMat",
+                mainTexture = tex,
+                color = Color.white,
+                renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 50
+            };
+            scope.Track(mat, UnityObjectReleaser.Release);
+            return mat;
+        }
+
+        private static Mesh CreateGroundQuadMesh(DisposableScope scope)
+        {
+            var mesh = new Mesh { name = "CNC_ContactShadowQuad" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f, -0.5f),
+                new Vector3(-0.5f, 0f,  0.5f),
+                new Vector3( 0.5f, 0f,  0.5f)
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f)
+            };
+            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            mesh.RecalculateBounds();
+            scope.Track(mesh, UnityObjectReleaser.Release);
+            return mesh;
         }
 
         private async System.Threading.Tasks.Task SpawnWreckProjectileViewAsync(SimProjectile p, ModelSpec wreckModel)

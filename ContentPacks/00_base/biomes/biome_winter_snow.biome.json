@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_winter_snow",
+  "defaultStyleId": "ra2_winter_clean",
+  "terrainLayers": [
+    {
+      "channel": "R",
+      "materialId": "terrain_snow_alpine"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_snow_furrows"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_snow_path"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_mud_road"
+    }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 25.0,
+    "slopeFullDeg": 37.0,
+    "triplanarTileMeters": 14.0
+  },
+  "water": {
+    "shallowColorHex": "#1B4152",
+    "deepColorHex": "#071520",
+    "absorptionDepthMeters": 4.8,
+    "refractionStrength": 0.05,
+    "causticsStrength": 0.15,
+    "foamIntensity": 1.2,
+    "waveHeight": 0.06,
+    "waveScale": 0.26,
+    "waveSpeed": 0.55,
+    "shoreWetHeightMeters": 1.0
+  },
+  "scatterPools": [
+    {
+      "id": "winter_conifer_taiga",
+      "modelIds": [
+        "model_nature_tree_fir_tall",
+        "model_nature_tree_fir_mid",
+        "model_nature_tree_fir_young"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 2.0,
+      "densityPer100Sqm": 0.2,
+      "scaleRange": [
+        1.05,
+        1.7
+      ],
+      "alignToSlope": 0.08
+    },
+    {
+      "id": "winter_granite_rocks",
+      "modelIds": [
+        "model_nature_rock_moss_large",
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low"
+      ],
+      "maxSlopeDeg": 40.0,
+      "minAboveWaterMeters": 1.0,
+      "densityPer100Sqm": 0.1,
+      "scaleRange": [
+        0.9,
+        1.8
+      ],
+      "alignToSlope": 0.35
+    }
+  ]
+}

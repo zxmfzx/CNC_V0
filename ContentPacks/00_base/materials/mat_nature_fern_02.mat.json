@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_nature_fern_02",
+  "shaderProfile": "PropInstanced",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/nature/fern_02_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/nature/fern_02_nrm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.68,
+      0.84
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.65,
+    "alphaCutoff": 0.36
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ph_mil_crate",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_mil_crate_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_mil_crate_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_mil_crate_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#B2B89C",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.52,
+      0.86
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.72,
+    "alphaCutoff": 0.0
+  }
+}

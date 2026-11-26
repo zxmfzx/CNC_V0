@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_soviet_harvester",
+  "extends": "unit_allied_harvester",
+  "displayName": "Soviet Ore Collector",
+  "factionId": "faction_soviet",
+  "prerequisites": [
+    "struct_soviet_refinery",
+    "struct_soviet_warfactory"
+  ],
+  "aiCard": {
+    "role": "Harvester",
+    "aiUsageHint": "Heavy armored Soviet ore harvester."
+  }
+}

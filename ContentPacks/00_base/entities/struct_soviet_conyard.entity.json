@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_soviet_conyard",
+  "extends": "struct_allied_conyard",
+  "displayName": "Soviet Construction Yard",
+  "factionId": "faction_soviet",
+  "deployIntoEntityId": "unit_soviet_mcv",
+  "aiCard": {
+    "role": "BaseHub",
+    "aiUsageHint": "Soviet primary construction hub providing build radius and baseline power."
+  }
+}

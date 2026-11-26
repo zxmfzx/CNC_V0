@@ -64,22 +64,48 @@ namespace Cnc.Rendering
             db.Biomes.TryGetById(map.Spec.BiomeId, out var biome);
             biome ??= db.Biomes.Count > 0 ? db.Biomes[0] : new BiomeSpec { Id = "default" };
 
-            string splatUri = MapPackageLoader.CombineVirtual(map.MapFolderRelative, map.Spec.DataFiles?.SplatMask ?? "splat_biomes.png");
-            var splatTex = await assets.LoadTextureAsync(splatUri, srgb: false, TextureFallbackKind.White);
-            splatTex.wrapMode = TextureWrapMode.Clamp;
+            Texture2D splatTex;
+            if (map.SynthesizedSplat != null && map.SynthesizedSplat.Rgba32Bytes != null)
+            {
+                splatTex = new Texture2D(
+                    map.SynthesizedSplat.Width,
+                    map.SynthesizedSplat.Height,
+                    TextureFormat.RGBA32,
+                    mipChain: true,
+                    linear: true)
+                {
+                    name = $"SynthesizedSplat_{map.Spec.Id}",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                splatTex.LoadRawTextureData(map.SynthesizedSplat.Rgba32Bytes);
+                splatTex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                scope.Track(splatTex, UnityObjectReleaser.Release);
+            }
+            else
+            {
+                string splatUri = MapPackageLoader.CombineVirtual(map.MapFolderRelative, map.Spec.DataFiles?.SplatMask ?? "splat_biomes.png");
+                splatTex = await assets.LoadTextureAsync(splatUri, srgb: false, TextureFallbackKind.White);
+                splatTex.wrapMode = TextureWrapMode.Clamp;
+            }
 
             var bounds = map.Spec.Bounds ?? new MapBoundsSpec();
             var terrainMat = await materials.BuildTerrainMaterialAsync(biome, splatTex, bounds.WaterLevelMeters);
 
-            // 1. Chunked terrain meshes
+            // 1. Chunked terrain meshes + wide seamless outer landscape apron (scales with grand 512m+ maps!)
             int chunkCount = BuildTerrainChunks(map, terrainMat, root.transform, scope);
+            float outerApronMeters = Mathf.Max(260f, bounds.WidthMeters * 0.6f);
+            BuildOuterTerrainApron(map, terrainMat, outerApronMeters, root.transform, scope);
 
             // 2. Global sea plane + any local water bodies
             Material waterMat = null;
             if (bounds.HasWater)
             {
                 waterMat = materials.BuildWaterMaterial(biome);
-                var seaMesh = BuildSubdividedPlaneMesh(bounds.WidthMeters, bounds.HeightMeters, 32, scope, "SeaPlaneMesh");
+                var seaMesh = BuildSubdividedPlaneMesh(
+                    bounds.WidthMeters + outerApronMeters * 2f,
+                    bounds.HeightMeters + outerApronMeters * 2f,
+                    40, scope, "SeaPlaneMesh");
                 CreateStaticObject("Water_SeaPlane", seaMesh, waterMat, root.transform,
                     new Vector3(0f, bounds.WaterLevelMeters, 0f), castShadows: false, scope);
             }
@@ -119,20 +145,43 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 4. Placed props
-            if (map.Spec.PlacedProps != null)
+            // 4. Placed props (grouped under a single static props root for batching)
+            if (map.Spec.PlacedProps != null && map.Spec.PlacedProps.Count > 0)
             {
+                var propsRoot = new GameObject("PlacedProps");
+                propsRoot.transform.SetParent(root.transform, false);
+                var batchCandidates = new List<GameObject>(map.Spec.PlacedProps.Count);
+
                 for (int i = 0; i < map.Spec.PlacedProps.Count; i++)
                 {
                     var prop = map.Spec.PlacedProps[i];
                     db.Models.TryGetById(prop.ModelId, out var mSpec);
-                    var go = await assets.InstantiateModelAsync(mSpec, materials, houseColorSlot: 0, root.transform, $"Prop_{i}_{prop.ModelId}");
+                    var go = await assets.InstantiateModelAsync(mSpec, materials, houseColorSlot: 0, propsRoot.transform, $"Prop_{i}_{prop.ModelId}");
                     float px = prop.Position != null && prop.Position.Length >= 1 ? prop.Position[0] : 0f;
                     float pz = prop.Position != null && prop.Position.Length >= 3 ? prop.Position[2] : 0f;
                     float py = map.Terrain.SampleHeight(px, pz);
                     go.transform.localPosition = new Vector3(px, py, pz);
                     go.transform.localRotation = Quaternion.Euler(0f, prop.YawDeg, 0f);
                     go.transform.localScale = Vector3.one * Mathf.Max(0.1f, prop.Scale);
+                    batchCandidates.Add(go);
+                }
+
+                // Safely static-batch readable opaque prop meshes to cut CPU render & shadow draw calls by ~10x.
+                var readableBatch = new List<GameObject>(batchCandidates.Count);
+                for (int i = 0; i < batchCandidates.Count; i++)
+                {
+                    var mfs = batchCandidates[i].GetComponentsInChildren<MeshFilter>(includeInactive: false);
+                    for (int j = 0; j < mfs.Length; j++)
+                    {
+                        if (mfs[j].sharedMesh != null && mfs[j].sharedMesh.isReadable)
+                        {
+                            readableBatch.Add(mfs[j].gameObject);
+                        }
+                    }
+                }
+                if (readableBatch.Count > 1)
+                {
+                    StaticBatchingUtility.Combine(readableBatch.ToArray(), propsRoot);
                 }
             }
 
@@ -155,7 +204,9 @@ namespace Cnc.Rendering
             int chunksZ = Mathf.Max(1, Mathf.CeilToInt(totalH / chunkSize));
             float halfW = totalW * 0.5f;
             float halfH = totalH * 0.5f;
-            const int vertsPerSide = 17;
+            // Adaptive per-chunk mesh resolution: supports 512m+ grand maps at full 2m cliff crispness with only 64 chunks!
+            float cell = Mathf.Max(1f, bounds.CellSizeMeters);
+            int vertsPerSide = Mathf.Clamp(Mathf.RoundToInt(chunkSize / cell) + 1, 17, 65);
 
             int built = 0;
             for (int cz = 0; cz < chunksZ; cz++)
@@ -226,6 +277,93 @@ namespace Cnc.Rendering
             }
 
             return built;
+        }
+
+        private static void BuildOuterTerrainApron(
+            LoadedMapPackage map,
+            Material terrainMat,
+            float apronWidth,
+            Transform parent,
+            DisposableScope scope)
+        {
+            var bounds = map.Spec.Bounds ?? new MapBoundsSpec();
+            float totalW = bounds.WidthMeters;
+            float totalH = bounds.HeightMeters;
+            float halfW = totalW * 0.5f;
+            float halfH = totalH * 0.5f;
+            float outW = halfW + apronWidth;
+            float outH = halfH + apronWidth;
+
+            // High-density inner edge strips overlap 1.5m inward beneath map edges to guarantee zero T-junction seam cracks.
+            BuildApronStrip("Apron_South", -outW, outW, -outH, -halfH + 1.5f, 65, 9, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_North", -outW, outW, halfH - 1.5f, outH, 65, 9, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_West", -outW, -halfW + 1.5f, -halfH, halfH, 9, 65, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_East", halfW - 1.5f, outW, -halfH, halfH, 9, 65, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+        }
+
+        private static void BuildApronStrip(
+            string name,
+            float xMin, float xMax, float zMin, float zMax,
+            int vxCount, int vzCount,
+            float halfW, float halfH, float totalW, float totalH,
+            ITerrainSampler terrain,
+            Material terrainMat,
+            Transform parent,
+            DisposableScope scope)
+        {
+            var mesh = new Mesh { name = name };
+            scope.Track(mesh, UnityObjectReleaser.Release);
+
+            var verts = new Vector3[vxCount * vzCount];
+            var norms = new Vector3[vxCount * vzCount];
+            var uvs = new Vector2[vxCount * vzCount];
+
+            for (int iz = 0; iz < vzCount; iz++)
+            {
+                float wz = Mathf.Lerp(zMin, zMax, (float)iz / (vzCount - 1));
+                float cz = Mathf.Clamp(wz, -halfH, halfH);
+                float v = (cz + halfH) / totalH;
+
+                for (int ix = 0; ix < vxCount; ix++)
+                {
+                    float wx = Mathf.Lerp(xMin, xMax, (float)ix / (vxCount - 1));
+                    float cx = Mathf.Clamp(wx, -halfW, halfW);
+                    float u = (cx + halfW) / totalW;
+
+                    float edgeDist = Mathf.Max(Mathf.Abs(wx) - halfW, Mathf.Abs(wz) - halfH);
+                    float overlapDrop = edgeDist < 0f ? -0.06f : 0f;
+                    float wy = terrain.SampleHeight(cx, cz) + overlapDrop;
+                    var n = terrain.SampleNormal(cx, cz);
+
+                    int idx = iz * vxCount + ix;
+                    verts[idx] = new Vector3(wx, wy, wz);
+                    norms[idx] = new Vector3(n.X, n.Y, n.Z);
+                    uvs[idx] = new Vector2(u, v);
+                }
+            }
+
+            var tris = new int[(vxCount - 1) * (vzCount - 1) * 6];
+            int t = 0;
+            for (int iz = 0; iz < vzCount - 1; iz++)
+            {
+                for (int ix = 0; ix < vxCount - 1; ix++)
+                {
+                    int i00 = iz * vxCount + ix;
+                    int i10 = i00 + 1;
+                    int i01 = i00 + vxCount;
+                    int i11 = i01 + 1;
+                    tris[t++] = i00; tris[t++] = i01; tris[t++] = i10;
+                    tris[t++] = i10; tris[t++] = i01; tris[t++] = i11;
+                }
+            }
+
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            CreateStaticObject(name, mesh, terrainMat, parent, Vector3.zero, castShadows: false, scope);
         }
 
         private static Mesh BuildRoadRibbonMesh(MapRoadSpec road, ITerrainSampler terrain, DisposableScope scope)

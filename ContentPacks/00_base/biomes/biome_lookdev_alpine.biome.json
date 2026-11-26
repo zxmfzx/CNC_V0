@@ -40,16 +40,36 @@
   },
   "scatterPools": [
     {
-      "id": "alpine_boulders",
-      "modelIds": [],
-      "maxSlopeDeg": 24.0,
-      "minAboveWaterMeters": 2.5,
-      "densityPer100Sqm": 0.28,
-      "scaleRange": [
-        0.7,
-        1.4
+      "id": "alpine_conifers",
+      "modelIds": [
+        "model_nature_tree_fir_tall",
+        "model_nature_tree_fir_mid",
+        "model_nature_tree_fir_young"
       ],
-      "alignToSlope": 0.25
+      "maxSlopeDeg": 22.0,
+      "minAboveWaterMeters": 2.4,
+      "densityPer100Sqm": 0.2,
+      "scaleRange": [
+        1.0,
+        1.6
+      ],
+      "alignToSlope": 0.1
+    },
+    {
+      "id": "alpine_boulders",
+      "modelIds": [
+        "model_nature_rock_moss_large",
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low"
+      ],
+      "maxSlopeDeg": 34.0,
+      "minAboveWaterMeters": 2.0,
+      "densityPer100Sqm": 0.14,
+      "scaleRange": [
+        0.8,
+        1.5
+      ],
+      "alignToSlope": 0.3
     }
   ]
 }

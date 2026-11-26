@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -5,38 +6,71 @@ using UnityEngine.InputSystem;
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// Null-safe Unity.InputSystem reader shared by RTS Camera, HumanInputSeat, and LookDev tools.
-    /// Eliminates all legacy UnityEngine.Input calls while remaining safe in headless EditMode tests.
-    /// Also tracks IMGUI overlay blocking rects so UI clicks/drags/scrolls never bleed into battlefield input.
+    /// Null-safe Unity.InputSystem reader shared by RTS Camera, HumanInputSeat, Cnc.UI, and Cnc.LookDev.
+    /// Supports both UI Toolkit pointer-picking predicates and rect fallback regions, plus keybindings.json Key parsing.
     /// </summary>
     public static class CncInputReader
     {
         private static readonly Dictionary<string, Rect> s_uiBlockingRects = new Dictionary<string, Rect>(4);
+        private static readonly Dictionary<string, Func<Vector2, bool>> s_uiPointerPredicates =
+            new Dictionary<string, Func<Vector2, bool>>(4);
 
         public static void RegisterUiBlockingRect(string id, Rect guiTopLeftRect)
         {
-            if (!string.IsNullOrEmpty(id))
-            {
-                s_uiBlockingRects[id] = guiTopLeftRect;
-            }
+            if (!string.IsNullOrEmpty(id)) s_uiBlockingRects[id] = guiTopLeftRect;
         }
 
         public static void UnregisterUiBlockingRect(string id)
         {
-            if (!string.IsNullOrEmpty(id))
+            if (!string.IsNullOrEmpty(id)) s_uiBlockingRects.Remove(id);
+        }
+
+        public static void RegisterUiPointerPredicate(string id, Func<Vector2, bool> isScreenPosOverUi)
+        {
+            if (!string.IsNullOrEmpty(id) && isScreenPosOverUi != null)
             {
-                s_uiBlockingRects.Remove(id);
+                s_uiPointerPredicates[id] = isScreenPosOverUi;
             }
+        }
+
+        public static void UnregisterUiPointerPredicate(string id)
+        {
+            if (!string.IsNullOrEmpty(id)) s_uiPointerPredicates.Remove(id);
         }
 
         public static bool IsMouseOverUi()
         {
-            if (s_uiBlockingRects.Count == 0 || Mouse.current == null) return false;
-            Vector2 pos = MousePosition;
-            Vector2 guiPos = new Vector2(pos.x, Screen.height - pos.y);
-            foreach (var kv in s_uiBlockingRects)
+            if (Mouse.current == null) return false;
+            Vector2 screenPos = MousePosition;
+
+            foreach (var kv in s_uiPointerPredicates)
             {
-                if (kv.Value.Contains(guiPos)) return true;
+                if (kv.Value != null && kv.Value(screenPos)) return true;
+            }
+
+            if (s_uiBlockingRects.Count > 0)
+            {
+                Vector2 guiPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
+                foreach (var kv in s_uiBlockingRects)
+                {
+                    if (kv.Value.Contains(guiPos)) return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool TryParseKey(string keyName, out Key key)
+        {
+            key = Key.None;
+            if (string.IsNullOrWhiteSpace(keyName)) return false;
+            string trimmed = keyName.Trim();
+            if (Enum.TryParse(trimmed, ignoreCase: true, out key) && key != Key.None)
+            {
+                return true;
+            }
+            if (trimmed.Length == 1 && trimmed[0] >= '0' && trimmed[0] <= '9')
+            {
+                return Enum.TryParse("Digit" + trimmed, ignoreCase: true, out key) && key != Key.None;
             }
             return false;
         }
@@ -47,8 +81,16 @@ namespace Cnc.Rendering
         public static Vector2 MouseDelta =>
             Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
 
-        public static float ScrollY =>
-            Mouse.current != null ? Mouse.current.scroll.ReadValue().y / 120f : 0f;
+        public static float ScrollY
+        {
+            get
+            {
+                if (Mouse.current == null) return 0f;
+                float raw = Mouse.current.scroll.ReadValue().y;
+                if (Mathf.Abs(raw) < 1e-4f) return 0f;
+                return Mathf.Abs(raw) >= 60f ? (raw / 120f) : raw;
+            }
+        }
 
         public static bool LeftMouseDown =>
             Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
@@ -69,10 +111,10 @@ namespace Cnc.Rendering
             Mouse.current != null && Mouse.current.middleButton.isPressed;
 
         public static bool IsKeyHeld(Key key) =>
-            Keyboard.current != null && Keyboard.current[key].isPressed;
+            key != Key.None && Keyboard.current != null && Keyboard.current[key].isPressed;
 
         public static bool WasKeyPressed(Key key) =>
-            Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
+            key != Key.None && Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
 
         public static bool IsShiftHeld =>
             Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);

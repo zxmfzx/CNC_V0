@@ -8,8 +8,9 @@ Shader "CNC/PropInstancedPbr"
         _BumpScale ("Normal Scale", Float) = 1.0
         _OrmMap ("ORM (R=AO, G=Roughness, B=Metallic)", 2D) = "white" {}
         _RoughnessRemap ("Roughness Remap", Vector) = (0.35,0.92,0,0)
-        _AlphaCutoff ("Alpha Cutoff", Range(0,1)) = 0.4
-        _WindParams ("Wind (Amplitude, Frequency, HeightStart, Unused)", Vector) = (0.08,1.8,0.5,0)
+        _AlphaCutoff ("Alpha Cutoff", Range(0,1)) = 0.36
+        _Cull ("Cull Mode (0=Off, 2=Back)", Float) = 2
+        _WindParams ("Wind (Amplitude, Frequency, HeightStart, Unused)", Vector) = (0.06,1.6,0.6,0)
     }
 
     SubShader
@@ -31,17 +32,31 @@ Shader "CNC/PropInstancedPbr"
             float4 _WindParams;
             half _BumpScale;
             half _AlphaCutoff;
+            float _Cull;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
         TEXTURE2D(_BumpMap);
         TEXTURE2D(_OrmMap);
+
+        inline float3 CncApplyPropWind(float3 posOS)
+        {
+            float amp = _WindParams.x;
+            if (amp <= 1e-4) return posOS;
+            float windWeight = saturate((posOS.y - _WindParams.z) * 0.35);
+            float3 worldOrigin = float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w);
+            float phase = _Time.y * _WindParams.y + worldOrigin.x * 0.23 + worldOrigin.z * 0.29;
+            posOS.x += sin(phase) * amp * windWeight;
+            posOS.z += cos(phase * 0.83) * (amp * 0.55) * windWeight;
+            return posOS;
+        }
         ENDHLSL
 
         Pass
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex Vert
@@ -76,12 +91,7 @@ Shader "CNC/PropInstancedPbr"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
-                float3 posOS = input.positionOS.xyz;
-                float windWeight = saturate(posOS.y - _WindParams.z);
-                float3 worldOrigin = float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w);
-                float sway = sin(_Time.y * _WindParams.y + worldOrigin.x * 0.25 + worldOrigin.z * 0.25) * _WindParams.x * windWeight;
-                posOS.x += sway;
-
+                float3 posOS = CncApplyPropWind(input.positionOS.xyz);
                 VertexPositionInputs posInputs = GetVertexPositionInputs(posOS);
                 VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS, input.tangentOS);
 
@@ -93,7 +103,7 @@ Shader "CNC/PropInstancedPbr"
                 return output;
             }
 
-            half4 Frag(Varyings input) : SV_Target
+            half4 Frag(Varyings input, half facing : VFACE) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv);
@@ -108,15 +118,17 @@ Shader "CNC/PropInstancedPbr"
                 half3 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_CncLinearRepeat, input.uv).rgb;
                 half roughness = lerp((half)_RoughnessRemap.x, (half)_RoughnessRemap.y, orm.g);
                 half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_CncLinearRepeat, input.uv), _BumpScale);
-                float3 bitangentWS = cross(input.normalWS, input.tangentWS.xyz) * input.tangentWS.w;
-                half3 normalWS = normalize(TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangentWS, input.normalWS)));
+
+                float3 nWS = facing < 0.0h ? -input.normalWS : input.normalWS;
+                float3 bitangentWS = cross(nWS, input.tangentWS.xyz) * input.tangentWS.w;
+                half3 normalWS = normalize(TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangentWS, nWS)));
 
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 InputData inputData = CncBuildInputData(input.positionWS, normalWS, shadowCoord);
 
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = albedo;
-                surfaceData.metallic = orm.b * 0.15h;
+                surfaceData.metallic = orm.b * 0.12h;
                 surfaceData.smoothness = saturate(1.0h - roughness);
                 surfaceData.occlusion = orm.r;
                 surfaceData.alpha = 1.0h;
@@ -133,6 +145,7 @@ Shader "CNC/PropInstancedPbr"
         {
             Name "ShadowCaster"
             Tags { "LightMode" = "ShadowCaster" }
+            Cull [_Cull]
             ZWrite On
             ZTest LEqual
             ColorMask 0
@@ -164,7 +177,8 @@ Shader "CNC/PropInstancedPbr"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 posOS = CncApplyPropWind(input.positionOS.xyz);
+                float3 posWS = TransformObjectToWorld(posOS);
                 float3 normWS = TransformObjectToWorldNormal(input.normalOS);
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(posWS, normWS, _LightDirection));
                 o.uv = TRANSFORM_TEX(input.uv, _BaseMap);

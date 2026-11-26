@@ -44,6 +44,9 @@
     "sliderHeightPx": 12
   },
   "layout": {
+    "sidebarWidthPx": 316,
+    "radarSizePx": 296,
+    "showTopToolBar": false,
     "sliceBorderPx": 12,
     "m2VerticalCapPx": 28
   },

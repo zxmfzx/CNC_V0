@@ -25,16 +25,156 @@
       "type": "string"
     },
     "lighting": {
-      "type": "object"
+      "$ref": "#/$defs/StyleLightingSpec"
     },
     "colorGrading": {
-      "type": "object"
+      "$ref": "#/$defs/StyleColorGradingSpec"
     },
     "readability": {
-      "type": "object"
+      "$ref": "#/$defs/StyleReadabilitySpec"
     },
     "atmosphere": {
-      "type": "object"
+      "$ref": "#/$defs/StyleAtmosphereSpec"
+    }
+  },
+  "$defs": {
+    "FillLightSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "azimuthDeg": {
+          "type": "number"
+        },
+        "elevationDeg": {
+          "type": "number"
+        },
+        "colorHex": {
+          "type": "string"
+        },
+        "intensity": {
+          "type": "number"
+        }
+      }
+    },
+    "StyleAtmosphereSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fogStartMeters": {
+          "type": "number"
+        },
+        "fogEndMeters": {
+          "type": "number"
+        },
+        "fogHeightFalloff": {
+          "type": "number"
+        },
+        "fogColorHex": {
+          "type": "string"
+        },
+        "cloudShadowTexture": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cloudShadowScaleMeters": {
+          "type": "number"
+        },
+        "cloudShadowStrength": {
+          "type": "number"
+        },
+        "cloudShadowVelocity": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "StyleColorGradingSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tonemapper": {
+          "type": "string"
+        },
+        "postExposure": {
+          "type": "number"
+        },
+        "contrast": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "whiteBalanceTemp": {
+          "type": "number"
+        }
+      }
+    },
+    "StyleLightingSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sunAzimuthDeg": {
+          "type": "number"
+        },
+        "sunElevationDeg": {
+          "type": "number"
+        },
+        "sunColorHex": {
+          "type": "string"
+        },
+        "sunIntensity": {
+          "type": "number"
+        },
+        "fillLight1": {
+          "$ref": "#/$defs/FillLightSpec"
+        },
+        "ambientSkyHex": {
+          "type": "string"
+        },
+        "ambientEquatorHex": {
+          "type": "string"
+        },
+        "ambientGroundHex": {
+          "type": "string"
+        },
+        "iblIntensity": {
+          "type": "number"
+        },
+        "shadowStrength": {
+          "type": "number"
+        }
+      }
+    },
+    "StyleReadabilitySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terrainSaturationMul": {
+          "type": "number"
+        },
+        "terrainLumaClamp": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "propSaturationMul": {
+          "type": "number"
+        },
+        "unitSaturationMul": {
+          "type": "number"
+        },
+        "houseColorSaturationMul": {
+          "type": "number"
+        },
+        "unitRimHighlight": {
+          "type": "number"
+        }
+      }
     }
   }
 }

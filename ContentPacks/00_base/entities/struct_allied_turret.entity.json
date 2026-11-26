@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_allied_turret",
+  "extends": "struct_empire_defender_vx",
+  "displayName": "Allied Multigunner Turret",
+  "factionId": "faction_allies",
+  "prerequisites": [
+    "struct_allied_powerplant"
+  ],
+  "aiCard": {
+    "role": "BaseDefense",
+    "aiUsageHint": "Allied perimeter base defense turret."
+  }
+}

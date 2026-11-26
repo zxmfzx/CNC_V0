@@ -165,6 +165,10 @@ namespace Cnc.AgentBridge
                     cz = z.CenterXZ[1];
                 }
             }
+            else if (!string.IsNullOrWhiteSpace(req.Sector))
+            {
+                _world.Map.Topology.TryGetSectorCenterWorld(req.Sector, out cx, out cz);
+            }
 
             float radius = Math.Max(10f, req.RadiusMeters);
             float r2 = radius * radius;

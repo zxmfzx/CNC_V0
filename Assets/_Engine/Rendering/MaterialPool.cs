@@ -7,18 +7,22 @@ using UnityEngine;
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// Shared Material pool keyed by (MaterialId, HouseColorSlot) to preserve 100% URP SRP Batcher
-    /// without MaterialPropertyBlock fragmentation. Supports &lt;2ms in-place scalar hot-reload updates.
+    /// Shared Material pool keyed by (MaterialId, HouseColorSlot, Instanced) with in-flight Task deduplication
+    /// to preserve 100% URP SRP Batcher without MaterialPropertyBlock fragmentation or instancing mutation.
     /// </summary>
     public sealed class MaterialPool
     {
+        private static readonly int WindParamsId = Shader.PropertyToID("_WindParams");
+
         private ContentDatabase _db;
         private readonly AssetProvider _assets;
         private readonly DisposableScope _scope;
         private readonly DiagnosticSink _diagnostics;
 
-        private readonly Dictionary<(string MatId, int HouseSlot), Material> _unitMaterials =
-            new Dictionary<(string, int), Material>();
+        private readonly Dictionary<(string MatId, int HouseSlot, bool Instanced), Material> _unitMaterials =
+            new Dictionary<(string, int, bool), Material>();
+        private readonly Dictionary<(string MatId, int HouseSlot, bool Instanced), Task<Material>> _inFlightMaterials =
+            new Dictionary<(string, int, bool), Task<Material>>();
 
         public Material ErrorFallbackMaterial { get; }
         public int PooledUnitMaterialCount => _unitMaterials.Count;
@@ -44,55 +48,86 @@ namespace Cnc.Rendering
             if (newDb != null) _db = newDb;
         }
 
-        public async Task<Material> GetOrCreateUnitMaterialAsync(string materialId, int houseColorSlot)
+        public Task<Material> GetOrCreateUnitMaterialAsync(string materialId, int houseColorSlot)
+        {
+            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: false);
+        }
+
+        public Task<Material> GetOrCreatePropInstancedMaterialAsync(string materialId, int houseColorSlot = 0)
+        {
+            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: true);
+        }
+
+        private Task<Material> GetOrCreatePooledMaterialAsync(string materialId, int houseColorSlot, bool forceInstancing)
         {
             if (string.IsNullOrWhiteSpace(materialId))
             {
                 _diagnostics?.Error(CncErrorCodes.MaterialMissing, "null", "Requested empty materialId. Returning error fallback.");
-                return ErrorFallbackMaterial;
-            }
-
-            var key = (materialId.ToLowerInvariant(), houseColorSlot);
-            if (_unitMaterials.TryGetValue(key, out var existing) && existing != null)
-            {
-                return existing;
+                return Task.FromResult(ErrorFallbackMaterial);
             }
 
             if (!_db.Materials.TryGetById(materialId, out var spec))
             {
-                _diagnostics?.Error(
-                    CncErrorCodes.MaterialMissing,
-                    materialId,
-                    $"Material '{materialId}' not found in ContentDatabase. Returning checker fallback.");
-                return ErrorFallbackMaterial;
+                _diagnostics?.Error(CncErrorCodes.MaterialMissing, materialId, $"Material '{materialId}' not found in ContentDatabase.");
+                return Task.FromResult(ErrorFallbackMaterial);
             }
 
-            string shaderName = ResolveShaderName(spec.ShaderProfile);
-            var shader = Shader.Find(shaderName);
-            if (shader == null)
+            bool wantInstanced = forceInstancing || string.Equals(spec.ShaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase);
+            var key = (materialId.ToLowerInvariant(), houseColorSlot, wantInstanced);
+
+            if (_unitMaterials.TryGetValue(key, out var existing) && existing != null)
             {
-                _diagnostics?.Error(
-                    CncErrorCodes.MaterialMissing,
-                    materialId,
-                    $"Shader '{shaderName}' not found. Returning checker fallback.");
-                return ErrorFallbackMaterial;
+                return Task.FromResult(existing);
             }
 
-            var mat = new Material(shader)
+            if (_inFlightMaterials.TryGetValue(key, out var pending))
             {
-                name = $"{spec.Id}_House{houseColorSlot}",
-                enableInstancing = string.Equals(spec.ShaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase)
-            };
-            _scope.Track(mat, UnityObjectReleaser.Release);
+                return pending;
+            }
 
-            await ApplyUnitOrPropSpecToMaterialAsync(mat, spec, houseColorSlot);
-            _unitMaterials[key] = mat;
-            return mat;
+            var task = CreatePooledMaterialCoreAsync(spec, houseColorSlot, wantInstanced, key);
+            _inFlightMaterials[key] = task;
+            return task;
         }
 
-        /// <summary>
-        /// Updates cached pooled materials in-place (&lt;2ms) when a mat.json scalar parameter changes via LookDev or HotReload.
-        /// </summary>
+        private async Task<Material> CreatePooledMaterialCoreAsync(
+            MaterialSpec spec,
+            int houseColorSlot,
+            bool wantInstanced,
+            (string MatId, int HouseSlot, bool Instanced) key)
+        {
+            try
+            {
+                string shaderName = wantInstanced && !string.Equals(spec.ShaderProfile, "Decal", StringComparison.OrdinalIgnoreCase)
+                    ? CncShaderIds.ShaderPropInstanced
+                    : ResolveShaderName(spec.ShaderProfile);
+
+                var shader = Shader.Find(shaderName);
+                if (shader == null)
+                {
+                    _diagnostics?.Error(CncErrorCodes.MaterialMissing, spec.Id, $"Shader '{shaderName}' not found.");
+                    return ErrorFallbackMaterial;
+                }
+
+                var mat = new Material(shader)
+                {
+                    name = wantInstanced ? $"{spec.Id}_Inst" : $"{spec.Id}_House{houseColorSlot}",
+                    enableInstancing = wantInstanced
+                };
+                _scope.Track(mat, UnityObjectReleaser.Release);
+
+                await ApplyUnitOrPropSpecToMaterialAsync(mat, spec, houseColorSlot);
+                if (_scope.IsDisposed) return ErrorFallbackMaterial;
+
+                _unitMaterials[key] = mat;
+                return mat;
+            }
+            finally
+            {
+                _inFlightMaterials.Remove(key);
+            }
+        }
+
         public void RefreshScalarsInPlace(MaterialSpec updatedSpec)
         {
             if (updatedSpec == null || string.IsNullOrEmpty(updatedSpec.Id)) return;
@@ -149,6 +184,7 @@ namespace Cnc.Rendering
                 mat.SetTexture(CncShaderIds.LayerNormal[i], nrm);
                 mat.SetTexture(CncShaderIds.LayerOrm[i], orm);
                 mat.SetTexture(CncShaderIds.LayerHeight[i], hgt);
+                mat.SetColor(CncShaderIds.LayerTint[i], CncShaderIds.ParseHex(layerSpec?.Pbr?.AlbedoTintHex, Color.white));
 
                 if (layerSpec != null)
                 {
@@ -180,7 +216,6 @@ namespace Cnc.Rendering
                 }
             }
 
-            // Cliff triplanar layer
             MaterialSpec cliffSpec = null;
             if (biome.Cliff != null && !string.IsNullOrEmpty(biome.Cliff.MaterialId))
             {
@@ -212,10 +247,7 @@ namespace Cnc.Rendering
         public Material BuildWaterMaterial(BiomeSpec biome)
         {
             var shader = Shader.Find(CncShaderIds.ShaderWater);
-            if (shader == null)
-            {
-                return ErrorFallbackMaterial;
-            }
+            if (shader == null) return ErrorFallbackMaterial;
 
             var mat = new Material(shader) { name = $"Water_{biome?.Id ?? "Default"}" };
             _scope.Track(mat, UnityObjectReleaser.Release);
@@ -246,13 +278,9 @@ namespace Cnc.Rendering
                 mat.SetTexture(CncShaderIds.EmissiveMap, await LoadSlotOrFallbackAsync(t?.Emissive, TextureFallbackKind.Black));
 
             if (string.Equals(spec.Workflow, "SpecRemap", StringComparison.OrdinalIgnoreCase))
-            {
                 mat.EnableKeyword("_WORKFLOW_SPEC_REMAP");
-            }
             else
-            {
                 mat.DisableKeyword("_WORKFLOW_SPEC_REMAP");
-            }
 
             ApplyScalarProperties(mat, spec, houseColorSlot);
         }
@@ -267,8 +295,6 @@ namespace Cnc.Rendering
                 mat.SetColor(CncShaderIds.HouseColorPrimary, primary);
                 mat.SetColor(CncShaderIds.HouseColorAccent, accent);
 
-                // When an untextured graybox material has no houseMask texture yet,
-                // blend a subtle faction tint into BaseColor so Allied/Soviet/Empire units read unmistakably.
                 bool hasHouseMask = spec.Textures?.HouseMask != null && !string.IsNullOrWhiteSpace(spec.Textures.HouseMask.Uri);
                 if (!hasHouseMask && houseColorSlot > 0)
                 {
@@ -291,11 +317,30 @@ namespace Cnc.Rendering
             if (mat.HasProperty(CncShaderIds.MetallicRemap) && pbr.MetallicRemap != null && pbr.MetallicRemap.Length >= 2)
                 mat.SetVector(CncShaderIds.MetallicRemap, new Vector4(pbr.MetallicRemap[0], pbr.MetallicRemap[1], 0f, 0f));
 
+            if (mat.HasProperty(CncShaderIds.EdgeFeather))
+            {
+                float feather = pbr.AlphaCutoff > 0.001f ? 0.0f : 0.18f;
+                mat.SetFloat(CncShaderIds.EdgeFeather, feather);
+            }
             if (mat.HasProperty(CncShaderIds.AlphaCutoff))
             {
                 mat.SetFloat(CncShaderIds.AlphaCutoff, pbr.AlphaCutoff);
-                if (pbr.AlphaCutoff > 0.001f) mat.EnableKeyword("_ALPHATEST_ON");
+                bool alphaClip = pbr.AlphaCutoff > 0.001f;
+                if (alphaClip) mat.EnableKeyword("_ALPHATEST_ON");
                 else mat.DisableKeyword("_ALPHATEST_ON");
+
+                if (mat.HasProperty(CncShaderIds.Cull))
+                {
+                    mat.SetFloat(CncShaderIds.Cull, alphaClip ? 0f : 2f);
+                }
+                if (mat.HasProperty(WindParamsId))
+                {
+                    bool isRock = spec.Id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  spec.Id.IndexOf("stump", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (isRock) mat.SetVector(WindParamsId, new Vector4(0f, 0f, 10f, 0f));
+                    else if (alphaClip) mat.SetVector(WindParamsId, new Vector4(0.08f, 1.7f, 0.35f, 0f));
+                    else mat.SetVector(WindParamsId, new Vector4(0.025f, 1.4f, 0.8f, 0f));
+                }
             }
         }
 
@@ -334,8 +379,6 @@ namespace Cnc.Rendering
                 return CncShaderIds.ShaderPropInstanced;
             if (string.Equals(shaderProfile, "Decal", StringComparison.OrdinalIgnoreCase))
                 return CncShaderIds.ShaderDecal;
-            if (string.Equals(shaderProfile, "TerrainLayer", StringComparison.OrdinalIgnoreCase))
-                return CncShaderIds.ShaderUnitBuilding;
             return CncShaderIds.ShaderUnitBuilding;
         }
     }

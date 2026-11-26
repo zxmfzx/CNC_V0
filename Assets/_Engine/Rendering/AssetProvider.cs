@@ -21,22 +21,66 @@ namespace Cnc.Rendering
     }
 
     /// <summary>
-    /// Stateless external asset loader for KTX2 (GPU-compressed BC7/BC5 transcode), linear/sRGB controlled PNGs
-    /// (with makeNoLongerReadable: true to release CPU mirrors), and glTFast .glb prototype caching.
-    /// Every dynamic resource is owned by a DisposableScope to guarantee zero GPU memory leaks.
-    /// Missing or corrupt files always fall back to visible checker placeholders with structured error codes.
+    /// Cached submesh &amp; material descriptor extracted from a .glb model for zero-GameObject GPU Instancing.
+    /// </summary>
+    public sealed class ModelSubmeshBatchPart
+    {
+        public Mesh Mesh { get; }
+        public int SubmeshIndex { get; }
+        public Material Material { get; }
+        public Matrix4x4 LocalMatrix { get; }
+        public Bounds LocalBounds { get; }
+        public bool CastShadows { get; }
+        public bool ReceiveShadows { get; }
+
+        public ModelSubmeshBatchPart(
+            Mesh mesh,
+            int submeshIndex,
+            Material material,
+            Matrix4x4 localMatrix,
+            Bounds localBounds,
+            bool castShadows,
+            bool receiveShadows)
+        {
+            Mesh = mesh;
+            SubmeshIndex = submeshIndex;
+            Material = material;
+            LocalMatrix = localMatrix;
+            LocalBounds = localBounds;
+            CastShadows = castShadows;
+            ReceiveShadows = receiveShadows;
+        }
+    }
+
+    /// <summary>
+    /// Stateless external asset loader with in-flight Task deduplication for KTX2, sRGB/linear PNGs,
+    /// .glb prototype caching, and multi-submesh instancing prototype extraction.
     /// </summary>
     public sealed class AssetProvider : IDisposable
     {
         private readonly PackFileSystem _fs;
         private readonly DiagnosticSink _diagnostics;
         private readonly DisposableScope _scope;
+
         private readonly Dictionary<(string Uri, bool Srgb), Texture2D> _textureCache =
             new Dictionary<(string, bool), Texture2D>();
+        private readonly Dictionary<(string Uri, bool Srgb), Task<Texture2D>> _inFlightTextures =
+            new Dictionary<(string, bool), Task<Texture2D>>();
+
         private readonly Dictionary<string, GltfImport> _gltfPrototypeCache =
             new Dictionary<string, GltfImport>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Task<GltfImport>> _inFlightGltfs =
+            new Dictionary<string, Task<GltfImport>>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly Dictionary<string, List<ModelSubmeshBatchPart>> _instancedModelCache =
+            new Dictionary<string, List<ModelSubmeshBatchPart>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Task<List<ModelSubmeshBatchPart>>> _inFlightInstancedModels =
+            new Dictionary<string, Task<List<ModelSubmeshBatchPart>>>(StringComparer.OrdinalIgnoreCase);
+
         private readonly Dictionary<string, Font> _fontCache =
             new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Texture2D> _cursorCache =
+            new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
         public Texture2D WhiteTex { get; }
         public Texture2D BlackTex { get; }
@@ -64,7 +108,8 @@ namespace Cnc.Rendering
         public Font TryLoadFont(string packUri)
         {
             if (string.IsNullOrWhiteSpace(packUri)) return null;
-            string key = PackFileSystem.NormalizeRelativePath(packUri).ToLowerInvariant();
+            if (!PackFileSystem.TryNormalizeRelativePath(packUri, out string norm) || string.IsNullOrEmpty(norm)) return null;
+            string key = norm.ToLowerInvariant();
             if (_fontCache.TryGetValue(key, out var cached)) return cached;
             if (!_fs.TryResolvePhysicalPath(packUri, out string physicalPath)) return null;
             try
@@ -73,6 +118,39 @@ namespace Cnc.Rendering
                 _scope.Track(font, UnityObjectReleaser.Release);
                 _fontCache[key] = font;
                 return font;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public Texture2D TryLoadCursorTexture(string packUri)
+        {
+            if (string.IsNullOrWhiteSpace(packUri)) return null;
+            if (!PackFileSystem.TryNormalizeRelativePath(packUri, out string norm) || string.IsNullOrEmpty(norm)) return null;
+            string key = norm.ToLowerInvariant();
+            if (_cursorCache.TryGetValue(key, out var cached) && cached != null) return cached;
+            if (!_fs.TryResolvePhysicalPath(packUri, out string physicalPath)) return null;
+            try
+            {
+                byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
+                // Unity Cursor.SetCursor requires CPU-readable RGBA32 texture with mipChain = false.
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false, linear: false)
+                {
+                    name = $"Cursor_{Path.GetFileName(physicalPath)}",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                if (!ImageConversion.LoadImage(tex, bytes, markNonReadable: false))
+                {
+                    UnityObjectReleaser.Release(tex);
+                    return null;
+                }
+                tex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+                _scope.Track(tex, UnityObjectReleaser.Release);
+                _cursorCache[key] = tex;
+                return tex;
             }
             catch
             {
@@ -93,57 +171,81 @@ namespace Cnc.Rendering
             };
         }
 
-        public async Task<Texture2D> LoadTextureAsync(
+        public Task<Texture2D> LoadTextureAsync(
             string packUri,
             bool srgb,
             TextureFallbackKind fallbackKind = TextureFallbackKind.ErrorChecker)
         {
             if (string.IsNullOrWhiteSpace(packUri))
             {
-                return GetFallbackTexture(fallbackKind);
+                return Task.FromResult(GetFallbackTexture(fallbackKind));
             }
 
-            string normalized = PackFileSystem.NormalizeRelativePath(packUri);
+            if (!PackFileSystem.TryNormalizeRelativePath(packUri, out string normalized) || string.IsNullOrEmpty(normalized))
+            {
+                _diagnostics?.Error(CncErrorCodes.TextureMissing, packUri, $"Rejected unsafe texture URI '{packUri}'.");
+                return Task.FromResult(GetFallbackTexture(fallbackKind));
+            }
+
             var key = (normalized.ToLowerInvariant(), srgb);
             if (_textureCache.TryGetValue(key, out var cached) && cached != null)
             {
-                return cached;
+                return Task.FromResult(cached);
             }
 
-            if (!_fs.TryResolvePhysicalPath(packUri, out string physicalPath))
+            if (_inFlightTextures.TryGetValue(key, out var pending))
             {
-                _diagnostics?.Error(
-                    CncErrorCodes.TextureMissing,
-                    packUri,
-                    $"Texture URI '{packUri}' could not be resolved in any mounted ContentPack. Falling back to {fallbackKind}.");
-                return GetFallbackTexture(fallbackKind);
+                return pending;
             }
 
+            var task = LoadTextureCoreAsync(packUri, normalized, key, srgb, fallbackKind);
+            _inFlightTextures[key] = task;
+            return task;
+        }
+
+        private async Task<Texture2D> LoadTextureCoreAsync(
+            string packUri,
+            string normalized,
+            (string Uri, bool Srgb) key,
+            bool srgb,
+            TextureFallbackKind fallbackKind)
+        {
             try
             {
-                Texture2D loaded;
-                if (physicalPath.EndsWith(".ktx2", StringComparison.OrdinalIgnoreCase))
+                if (!_fs.TryResolvePhysicalPath(packUri, out string physicalPath))
                 {
-                    loaded = await LoadKtx2Async(physicalPath, srgb);
+                    _diagnostics?.Error(
+                        CncErrorCodes.TextureMissing,
+                        packUri,
+                        $"Texture URI '{packUri}' could not be resolved in any mounted ContentPack. Falling back to {fallbackKind}.");
+                    return GetFallbackTexture(fallbackKind);
                 }
-                else
+
+                Texture2D loaded = physicalPath.EndsWith(".ktx2", StringComparison.OrdinalIgnoreCase)
+                    ? await LoadKtx2Async(physicalPath, srgb)
+                    : LoadStandardImage(physicalPath, srgb);
+
+                if (_scope.IsDisposed)
                 {
-                    loaded = LoadStandardImage(physicalPath, srgb);
+                    if (loaded != null) UnityObjectReleaser.Release(loaded);
+                    return GetFallbackTexture(fallbackKind);
                 }
 
                 if (loaded == null)
                 {
-                    _diagnostics?.Error(
-                        CncErrorCodes.TextureMissing,
-                        physicalPath,
-                        "Decoded texture was null. Using fallback texture.");
+                    _diagnostics?.Error(CncErrorCodes.TextureMissing, physicalPath, "Decoded texture was null.");
                     return GetFallbackTexture(fallbackKind);
                 }
 
+                bool isUiTex = normalized.StartsWith("ui/", StringComparison.OrdinalIgnoreCase);
                 loaded.name = Path.GetFileName(physicalPath);
-                loaded.wrapMode = TextureWrapMode.Repeat;
+                loaded.wrapMode = isUiTex ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                 loaded.filterMode = FilterMode.Trilinear;
-                loaded.anisoLevel = 8;
+                loaded.anisoLevel = isUiTex ? 1 : 9;
+                if (!isUiTex)
+                {
+                    loaded.mipMapBias = -0.06f;
+                }
 
                 _scope.Track(loaded, UnityObjectReleaser.Release);
                 _textureCache[key] = loaded;
@@ -151,11 +253,194 @@ namespace Cnc.Rendering
             }
             catch (Exception ex)
             {
-                _diagnostics?.Error(
-                    CncErrorCodes.TextureMissing,
-                    physicalPath,
-                    $"Failed to load texture '{packUri}': {ex.Message}");
+                _diagnostics?.Error(CncErrorCodes.TextureMissing, packUri, $"Failed to load texture '{packUri}': {ex.Message}");
                 return GetFallbackTexture(fallbackKind);
+            }
+            finally
+            {
+                _inFlightTextures.Remove(key);
+            }
+        }
+
+        private Task<GltfImport> LoadGltfPrototypeAsync(string meshUri)
+        {
+            if (!PackFileSystem.TryNormalizeRelativePath(meshUri, out string normalizedUri) || string.IsNullOrEmpty(normalizedUri))
+            {
+                return Task.FromResult<GltfImport>(null);
+            }
+
+            if (_gltfPrototypeCache.TryGetValue(normalizedUri, out var cached) && cached != null)
+            {
+                return Task.FromResult(cached);
+            }
+
+            if (_inFlightGltfs.TryGetValue(normalizedUri, out var pending))
+            {
+                return pending;
+            }
+
+            var task = LoadGltfPrototypeCoreAsync(meshUri, normalizedUri);
+            _inFlightGltfs[normalizedUri] = task;
+            return task;
+        }
+
+        private async Task<GltfImport> LoadGltfPrototypeCoreAsync(string meshUri, string normalizedUri)
+        {
+            try
+            {
+                if (!_fs.TryResolvePhysicalPath(meshUri, out string physicalPath))
+                {
+                    _diagnostics?.Error(CncErrorCodes.MeshMissing, meshUri, $"Model mesh '{meshUri}' not found in ContentPacks.");
+                    return null;
+                }
+
+                byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
+                var gltf = new GltfImport();
+                bool ok = await gltf.Load(bytes, new Uri(physicalPath));
+                if (_scope.IsDisposed)
+                {
+                    gltf.Dispose();
+                    return null;
+                }
+
+                if (!ok)
+                {
+                    gltf.Dispose();
+                    _diagnostics?.Error(CncErrorCodes.MeshMissing, physicalPath, "glTFast failed to load GLB binary.");
+                    return null;
+                }
+
+                _scope.Track(gltf);
+                _gltfPrototypeCache[normalizedUri] = gltf;
+                return gltf;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.Error(CncErrorCodes.MeshMissing, meshUri, $"Exception loading GLB: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                _inFlightGltfs.Remove(normalizedUri);
+            }
+        }
+
+        /// <summary>
+        /// Extracts cached multi-submesh Mesh + instancing-enabled Material descriptors from a .glb ModelSpec
+        /// for zero-GameObject GPU Instancing (trees, bushes, ferns, grass, rocks).
+        /// </summary>
+        public Task<List<ModelSubmeshBatchPart>> LoadInstancedModelPartsAsync(
+            ModelSpec spec,
+            MaterialPool materialPool,
+            int houseColorSlot = 0)
+        {
+            if (spec == null || string.IsNullOrWhiteSpace(spec.MeshUri))
+            {
+                return Task.FromResult<List<ModelSubmeshBatchPart>>(null);
+            }
+
+            string cacheKey = $"{spec.Id.ToLowerInvariant()}:{houseColorSlot}";
+            if (_instancedModelCache.TryGetValue(cacheKey, out var cached))
+            {
+                return Task.FromResult(cached);
+            }
+
+            if (_inFlightInstancedModels.TryGetValue(cacheKey, out var pending))
+            {
+                return pending;
+            }
+
+            var task = LoadInstancedModelPartsCoreAsync(spec, materialPool, houseColorSlot, cacheKey);
+            _inFlightInstancedModels[cacheKey] = task;
+            return task;
+        }
+
+        private async Task<List<ModelSubmeshBatchPart>> LoadInstancedModelPartsCoreAsync(
+            ModelSpec spec,
+            MaterialPool materialPool,
+            int houseColorSlot,
+            string cacheKey)
+        {
+            GameObject tempRoot = null;
+            try
+            {
+                var gltf = await LoadGltfPrototypeAsync(spec.MeshUri);
+                if (gltf == null || _scope.IsDisposed) return null;
+
+                tempRoot = new GameObject($"__InstProto_{spec.Id}");
+                tempRoot.SetActive(false);
+
+                var meshPivot = new GameObject("VisualRoot");
+                meshPivot.transform.SetParent(tempRoot.transform, false);
+                ApplyModelTransform(meshPivot.transform, spec.Transform);
+
+                bool instantiated = await gltf.InstantiateMainSceneAsync(meshPivot.transform);
+                if (!instantiated || _scope.IsDisposed || tempRoot == null)
+                {
+                    return null;
+                }
+
+                bool castShadows = spec.Rendering == null || spec.Rendering.CastShadows;
+                bool receiveShadows = spec.Rendering == null || spec.Rendering.ReceiveShadows;
+                string defaultSlotMatId = ResolveDefaultSlotMaterialId(spec.MaterialSlots);
+
+                var parts = new List<ModelSubmeshBatchPart>(4);
+                var filters = meshPivot.GetComponentsInChildren<MeshFilter>(includeInactive: true);
+                Matrix4x4 rootInv = tempRoot.transform.worldToLocalMatrix;
+
+                for (int i = 0; i < filters.Length; i++)
+                {
+                    var mf = filters[i];
+                    var mesh = mf.sharedMesh;
+                    if (mesh == null || mesh.vertexCount == 0) continue;
+
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    var sharedMats = mr != null ? mr.sharedMaterials : Array.Empty<Material>();
+                    Matrix4x4 localMtx = rootInv * mf.transform.localToWorldMatrix;
+
+                    int subCount = Math.Max(1, mesh.subMeshCount);
+                    for (int s = 0; s < subCount; s++)
+                    {
+                        Material origMat = s < sharedMats.Length ? sharedMats[s] : null;
+                        string matSlotName = origMat != null ? origMat.name : mf.name;
+                        string targetMatId = spec.MaterialSlots != null && spec.MaterialSlots.Count > 0
+                            ? ResolveSlotMaterialId(spec.MaterialSlots, matSlotName, mf.name, defaultSlotMatId)
+                            : null;
+
+                        Material instMat = null;
+                        if (!string.IsNullOrEmpty(targetMatId) && materialPool != null)
+                        {
+                            instMat = await materialPool.GetOrCreatePropInstancedMaterialAsync(targetMatId, houseColorSlot);
+                        }
+                        else if (origMat != null)
+                        {
+                            instMat = new Material(origMat) { enableInstancing = true };
+                            _scope.Track(instMat, UnityObjectReleaser.Release);
+                        }
+
+                        if (instMat != null)
+                        {
+                            parts.Add(new ModelSubmeshBatchPart(
+                                mesh, s, instMat, localMtx, mesh.bounds, castShadows, receiveShadows));
+                        }
+                    }
+                }
+
+                if (parts.Count > 0 && !_scope.IsDisposed)
+                {
+                    _instancedModelCache[cacheKey] = parts;
+                }
+                return parts;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.Error(CncErrorCodes.MeshMissing, spec.Id, $"Failed extracting instanced submeshes: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                if (tempRoot != null) UnityObjectReleaser.Release(tempRoot);
+                _inFlightInstancedModels.Remove(cacheKey);
             }
         }
 
@@ -180,47 +465,16 @@ namespace Cnc.Rendering
                 return root;
             }
 
-            string normalizedUri = PackFileSystem.NormalizeRelativePath(spec.MeshUri);
-            if (!_gltfPrototypeCache.TryGetValue(normalizedUri, out var gltf))
+            var gltf = await LoadGltfPrototypeAsync(spec.MeshUri);
+            if (_scope.IsDisposed || root == null)
             {
-                if (!_fs.TryResolvePhysicalPath(spec.MeshUri, out string physicalPath))
-                {
-                    _diagnostics?.Error(
-                        CncErrorCodes.MeshMissing,
-                        spec.MeshUri,
-                        $"Model mesh '{spec.MeshUri}' not found in ContentPacks. Using checker placeholder.");
-                    AttachFallbackPlaceholder(root.transform, materialPool);
-                    return root;
-                }
-
-                try
-                {
-                    byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
-                    gltf = new GltfImport();
-                    bool ok = await gltf.Load(bytes, new Uri(physicalPath));
-                    if (_scope.IsDisposed || root == null)
-                    {
-                        gltf.Dispose();
-                        if (root != null) UnityObjectReleaser.Release(root);
-                        return null;
-                    }
-                    if (!ok)
-                    {
-                        gltf.Dispose();
-                        _diagnostics?.Error(CncErrorCodes.MeshMissing, physicalPath, "glTFast failed to load GLB binary.");
-                        AttachFallbackPlaceholder(root.transform, materialPool);
-                        return root;
-                    }
-
-                    _scope.Track(gltf);
-                    _gltfPrototypeCache[normalizedUri] = gltf;
-                }
-                catch (Exception ex)
-                {
-                    _diagnostics?.Error(CncErrorCodes.MeshMissing, physicalPath, $"Exception loading GLB: {ex.Message}");
-                    AttachFallbackPlaceholder(root.transform, materialPool);
-                    return root;
-                }
+                if (root != null) UnityObjectReleaser.Release(root);
+                return null;
+            }
+            if (gltf == null)
+            {
+                AttachFallbackPlaceholder(root.transform, materialPool);
+                return root;
             }
 
             var meshPivot = new GameObject("VisualRoot");
@@ -239,24 +493,24 @@ namespace Cnc.Rendering
                 return root;
             }
 
-            // Apply pure visual transform calibration from model.json.
-            if (spec.Transform != null)
-            {
-                float s = spec.Transform.UniformScale > 1e-4f ? spec.Transform.UniformScale : 1f;
-                meshPivot.transform.localScale = Vector3.one * s;
-                meshPivot.transform.localRotation = Quaternion.Euler(0f, spec.Transform.YawOffsetDeg, 0f);
-                if (spec.Transform.PivotOffset != null && spec.Transform.PivotOffset.Length >= 3)
-                {
-                    meshPivot.transform.localPosition = new Vector3(
-                        spec.Transform.PivotOffset[0],
-                        spec.Transform.PivotOffset[1],
-                        spec.Transform.PivotOffset[2]);
-                }
-            }
-
-            // Bind SRP-Batcher pooled materials by materialSlots & apply rendering flags.
+            ApplyModelTransform(meshPivot.transform, spec.Transform);
             await BindModelMaterialsAsync(meshPivot, spec, materialPool, houseColorSlot);
             return root;
+        }
+
+        private static void ApplyModelTransform(Transform pivot, ModelTransformSpec transformSpec)
+        {
+            if (transformSpec == null) return;
+            float s = transformSpec.UniformScale > 1e-4f ? transformSpec.UniformScale : 1f;
+            pivot.localScale = Vector3.one * s;
+            pivot.localRotation = Quaternion.Euler(0f, transformSpec.YawOffsetDeg, 0f);
+            if (transformSpec.PivotOffset != null && transformSpec.PivotOffset.Length >= 3)
+            {
+                pivot.localPosition = new Vector3(
+                    transformSpec.PivotOffset[0],
+                    transformSpec.PivotOffset[1],
+                    transformSpec.PivotOffset[2]);
+            }
         }
 
         private static async Task BindModelMaterialsAsync(
@@ -265,23 +519,12 @@ namespace Cnc.Rendering
             MaterialPool materialPool,
             int houseColorSlot)
         {
-            if (materialPool == null)
-            {
-                return;
-            }
+            if (materialPool == null) return;
 
             var renderers = visualRoot.GetComponentsInChildren<Renderer>(includeInactive: true);
             bool castShadows = spec.Rendering == null || spec.Rendering.CastShadows;
             bool receiveShadows = spec.Rendering == null || spec.Rendering.ReceiveShadows;
-
-            string defaultSlotMatId = null;
-            if (spec.MaterialSlots != null)
-            {
-                if (!spec.MaterialSlots.TryGetValue("*", out defaultSlotMatId))
-                {
-                    spec.MaterialSlots.TryGetValue("Default", out defaultSlotMatId);
-                }
-            }
+            string defaultSlotMatId = ResolveDefaultSlotMaterialId(spec.MaterialSlots);
 
             for (int r = 0; r < renderers.Length; r++)
             {
@@ -291,10 +534,7 @@ namespace Cnc.Rendering
                     : UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = receiveShadows;
 
-                if (spec.MaterialSlots == null || spec.MaterialSlots.Count == 0)
-                {
-                    continue;
-                }
+                if (spec.MaterialSlots == null || spec.MaterialSlots.Count == 0) continue;
 
                 var currentMats = renderer.sharedMaterials;
                 var replaced = new Material[currentMats.Length];
@@ -320,6 +560,14 @@ namespace Cnc.Rendering
                     renderer.sharedMaterials = replaced;
                 }
             }
+        }
+
+        private static string ResolveDefaultSlotMaterialId(Dictionary<string, string> slots)
+        {
+            if (slots == null) return null;
+            if (slots.TryGetValue("*", out var star)) return star;
+            if (slots.TryGetValue("Default", out var def)) return def;
+            return null;
         }
 
         private static string ResolveSlotMaterialId(
@@ -374,8 +622,6 @@ namespace Cnc.Rendering
                 return null;
             }
 
-            // Generate mipmaps, apply fast GPU DXT block compression on sRGB color/UI textures (4x-8x less VRAM),
-            // and immediately discard the CPU-side duplicate pixel buffer.
             if (srgb && tex.width >= 64 && tex.height >= 64 && (tex.width % 4 == 0) && (tex.height % 4 == 0))
             {
                 tex.Apply(updateMipmaps: true, makeNoLongerReadable: false);
@@ -391,10 +637,7 @@ namespace Cnc.Rendering
 
         private Texture2D CreateSolidTexture(Color32 color, bool linear, string texName)
         {
-            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false, linear: linear)
-            {
-                name = texName
-            };
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false, linear: linear) { name = texName };
             tex.SetPixels32(new[] { color, color, color, color });
             tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
             _scope.Track(tex, UnityObjectReleaser.Release);
@@ -460,7 +703,13 @@ namespace Cnc.Rendering
         public void Dispose()
         {
             _textureCache.Clear();
+            _inFlightTextures.Clear();
             _gltfPrototypeCache.Clear();
+            _inFlightGltfs.Clear();
+            _instancedModelCache.Clear();
+            _inFlightInstancedModels.Clear();
+            _fontCache.Clear();
+            _cursorCache.Clear();
         }
     }
 }

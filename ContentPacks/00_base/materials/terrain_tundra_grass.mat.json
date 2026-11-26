@@ -22,23 +22,23 @@
     }
   },
   "pbr": {
-    "albedoTintHex": "#FFFFFF",
-    "normalScale": 1.05,
+    "albedoTintHex": "#96B670",
+    "normalScale": 1.28,
     "roughnessRemap": [
-      0.45,
-      0.92
+      0.66,
+      0.95
     ],
     "metallicRemap": [
       0.0,
       0.0
     ],
     "aoStrength": 0.88,
-    "wetnessSmoothness": 0.74
+    "wetnessSmoothness": 0.82
   },
   "mapping": {
-    "tileMeters": 14.0,
+    "tileMeters": 9.0,
     "antiTilingRotateDeg": 37.0,
-    "antiTilingBlend": 0.45,
-    "heightBlendSharpness": 0.22
+    "antiTilingBlend": 0.14,
+    "heightBlendSharpness": 0.14
   }
 }

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "ra2_desert_sun",
+  "extends": "modern_tactical_bright",
+  "displayName": "荒漠烈日 2.5D",
+  "lighting": {
+    "sunAzimuthDeg": 44.0,
+    "sunElevationDeg": 37.0,
+    "sunColorHex": "#FFEED2",
+    "sunIntensity": 2.45,
+    "fillLight1": {
+      "azimuthDeg": 224.0,
+      "elevationDeg": 26.0,
+      "colorHex": "#8CA2BD",
+      "intensity": 0.3
+    },
+    "ambientSkyHex": "#7E9EC2",
+    "ambientEquatorHex": "#B8A992",
+    "ambientGroundHex": "#5C4E3C",
+    "iblIntensity": 0.82,
+    "shadowStrength": 0.86
+  },
+  "colorGrading": {
+    "tonemapper": "ACES",
+    "postExposure": 0.04,
+    "contrast": 18.0,
+    "saturation": -2.0,
+    "whiteBalanceTemp": 9.0
+  },
+  "readability": {
+    "terrainSaturationMul": 0.78,
+    "terrainLumaClamp": [
+      0.14,
+      0.8
+    ],
+    "propSaturationMul": 0.84,
+    "unitSaturationMul": 1.05,
+    "houseColorSaturationMul": 0.95,
+    "unitRimHighlight": 0.04
+  },
+  "atmosphere": {
+    "fogStartMeters": 160.0,
+    "fogEndMeters": 500.0,
+    "fogHeightFalloff": 0.04,
+    "fogColorHex": "#D4C7B2",
+    "cloudShadowScaleMeters": 260.0,
+    "cloudShadowStrength": 0.14,
+    "cloudShadowVelocity": [
+      0.011,
+      0.007
+    ]
+  }
+}

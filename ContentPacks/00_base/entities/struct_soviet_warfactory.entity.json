@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_soviet_warfactory",
+  "extends": "struct_empire_warfactory",
+  "displayName": "Soviet War Factory",
+  "factionId": "faction_soviet",
+  "prerequisites": [
+    "struct_soviet_refinery"
+  ],
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "Constructs Hammer Tanks and Soviet armored vehicles."
+  }
+}

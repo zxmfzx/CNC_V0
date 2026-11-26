@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ph_barrel",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_barrel_01_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_barrel_01_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_barrel_01_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#8E9684",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.38,
+      0.72
+    ],
+    "metallicRemap": [
+      0.28,
+      0.45
+    ],
+    "aoStrength": 0.7,
+    "alphaCutoff": 0.0
+  }
+}

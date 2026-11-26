@@ -3,6 +3,6 @@
   "id": "faction_allies",
   "displayName": "Allied Forces",
   "uiThemeId": "ui_allied_tactical",
-  "startingEntityId": "unit_allied_guardian_tank",
+  "startingEntityId": "unit_allied_mcv",
   "defaultColorSlot": 1
 }

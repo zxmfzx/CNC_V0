@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_sandbag_wall",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_sandbag_wall.glb",
+  "transform": {
+    "uniformScale": 1.05,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": false,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "Sandbag": "mat_mil_sandbag"
+  }
+}

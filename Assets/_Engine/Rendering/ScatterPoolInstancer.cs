@@ -9,16 +9,20 @@ using UnityEngine.Rendering;
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// Deterministic GPU-instanced scatter renderer driven by BiomeSpec.ScatterPools.
-    /// Performs frustum-culled batch submission (up to 1023 matrices/call) for thousands of rocks/trees
-    /// with zero GameObject overhead per instance.
+    /// True multi-submesh .glb GPU-instanced scatter renderer driven 100% by BiomeSpec.ScatterPools
+    /// and optional parametric ForestGroves (zero PrimitiveType.Cube placeholders, zero GameObjects per tree).
+    /// Renders real CC0 multi-material Bark + Foliage trees, bushes, ferns, grass clumps, and mossy rocks
+    /// with frustum-culled GPU instancing receiving Fog-of-War, cloud shadows, and vertex wind sway.
     /// </summary>
     public sealed class ScatterPoolInstancer : MonoBehaviour
     {
         private sealed class InstancedBatchGroup
         {
             public Mesh Mesh;
+            public int SubmeshIndex;
             public Material Material;
+            public bool CastShadows;
+            public bool ReceiveShadows;
             public Bounds[] InstanceBounds;
             public Matrix4x4[] AllMatrices;
             public Matrix4x4[] VisibleScratch;
@@ -48,62 +52,128 @@ namespace Cnc.Rendering
 
             var playable = map.Terrain.PlayableBounds;
             float areaSqm = Mathf.Max(1f, playable.Width * playable.Height);
+            var groves = map.Spec.Generator?.ForestGroves;
+            bool hasGroves = groves != null && groves.Count > 0;
 
             for (int p = 0; p < biome.ScatterPools.Count; p++)
             {
                 var pool = biome.ScatterPools[p];
-                if (pool.DensityPer100Sqm <= 0.001f) continue;
+                if (pool == null || pool.DensityPer100Sqm <= 0.001f || pool.ModelIds == null || pool.ModelIds.Count == 0)
+                {
+                    continue;
+                }
 
-                Mesh protoMesh = BuildProceduralRockPropMesh(scope, $"ScatterProp_{pool.Id}");
-                Material propMat = await ResolveScatterMaterialAsync(pool, db, materials, scope);
+                // Resolve every real .glb model variant in pool.ModelIds
+                var variants = new List<List<ModelSubmeshBatchPart>>(pool.ModelIds.Count);
+                for (int m = 0; m < pool.ModelIds.Count; m++)
+                {
+                    if (!db.Models.TryGetById(pool.ModelIds[m], out var mSpec)) continue;
+                    var parts = await assets.LoadInstancedModelPartsAsync(mSpec, materials, houseColorSlot: 0);
+                    if (parts != null && parts.Count > 0)
+                    {
+                        variants.Add(parts);
+                    }
+                }
+                if (variants.Count == 0) continue;
 
-                int targetCount = Mathf.Clamp(Mathf.RoundToInt((areaSqm / 100f) * pool.DensityPer100Sqm), 0, 4096);
-                var rng = new System.Random(pool.Id.GetHashCode() ^ map.Spec.Id.GetHashCode());
-                var matrices = new List<Matrix4x4>(targetCount);
-                var boundsList = new List<Bounds>(targetCount);
+                // Per-variant lists of world TRS transforms
+                var variantTransforms = new List<Matrix4x4>[variants.Count];
+                for (int v = 0; v < variants.Count; v++) variantTransforms[v] = new List<Matrix4x4>(128);
+
+                int targetCount = Mathf.Clamp(Mathf.RoundToInt((areaSqm / 100f) * pool.DensityPer100Sqm), 0, 2048);
+                int seed = StableHash(pool.Id) ^ StableHash(map.Spec.Id);
+                var rng = new System.Random(seed);
 
                 float minS = pool.ScaleRange != null && pool.ScaleRange.Length >= 2 ? pool.ScaleRange[0] : 0.85f;
                 float maxS = pool.ScaleRange != null && pool.ScaleRange.Length >= 2 ? pool.ScaleRange[1] : 1.35f;
 
-                for (int i = 0; i < targetCount * 2 && matrices.Count < targetCount; i++)
+                bool isForestBiased = hasGroves && IsVegetationPool(pool);
+                int placed = 0;
+
+                if (isForestBiased)
                 {
-                    float wx = Mathf.Lerp(playable.MinX, playable.MaxX, (float)rng.NextDouble());
-                    float wz = Mathf.Lerp(playable.MinZ, playable.MaxZ, (float)rng.NextDouble());
+                    // Cluster trees/bushes/ferns organically inside parametric ForestGroves!
+                    int perGrove = Math.Max(4, targetCount / Math.Max(1, groves.Count));
+                    for (int g = 0; g < groves.Count && placed < targetCount; g++)
+                    {
+                        var grove = groves[g];
+                        if (grove?.CenterXZ == null || grove.CenterXZ.Length < 2) continue;
+                        int groveQuota = Math.Max(2, Mathf.RoundToInt(perGrove * Mathf.Clamp(grove.Density, 0.35f, 1.4f)));
+                        float spread = Mathf.Max(8f, grove.RadiusMeters);
 
-                    float slope = map.Terrain.SampleSlopeDeg(wx, wz);
-                    if (slope > pool.MaxSlopeDeg) continue;
+                        for (int attempt = 0; attempt < groveQuota * 2 && placed < targetCount; attempt++)
+                        {
+                            double ang = rng.NextDouble() * Math.PI * 2.0;
+                            float rad = (float)Math.Sqrt(rng.NextDouble()) * spread;
+                            float wx = Mathf.Clamp(grove.CenterXZ[0] + Mathf.Cos((float)ang) * rad, playable.MinX + 4f, playable.MaxX - 4f);
+                            float wz = Mathf.Clamp(grove.CenterXZ[1] + Mathf.Sin((float)ang) * rad, playable.MinZ + 4f, playable.MaxZ - 4f);
 
-                    float h = map.Terrain.SampleHeight(wx, wz);
-                    float water = map.Terrain.SampleWaterLevel(wx, wz);
-                    if (!float.IsNegativeInfinity(water) && (h - water) < pool.MinAboveWaterMeters) continue;
+                            if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
 
-                    var cell = map.Terrain.WorldToCell(wx, wz);
-                    if (string.Equals(map.Nav.GetSurfaceTag(cell.X, cell.Y), "Road", StringComparison.OrdinalIgnoreCase))
-                        continue;
+                            int vIdx = rng.Next(0, variants.Count);
+                            float scale = Mathf.Lerp(minS, maxS, (float)rng.NextDouble());
+                            float yaw = (float)rng.NextDouble() * 360f;
+                            Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, normal);
+                            Quaternion rot = Quaternion.Slerp(Quaternion.identity, slopeRot, Mathf.Clamp01(pool.AlignToSlope)) *
+                                             Quaternion.Euler(0f, yaw, 0f);
 
-                    float scale = Mathf.Lerp(minS, maxS, (float)rng.NextDouble());
-                    float yaw = (float)rng.NextDouble() * 360f;
-                    var n = map.Terrain.SampleNormal(wx, wz);
-                    Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, new Vector3(n.X, n.Y, n.Z));
-                    Quaternion rot = Quaternion.Slerp(Quaternion.identity, slopeRot, Mathf.Clamp01(pool.AlignToSlope)) *
-                                     Quaternion.Euler(0f, yaw, 0f);
+                            variantTransforms[vIdx].Add(Matrix4x4.TRS(new Vector3(wx, h, wz), rot, Vector3.one * scale));
+                            placed++;
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < targetCount * 3 && placed < targetCount; i++)
+                    {
+                        float wx = Mathf.Lerp(playable.MinX + 4f, playable.MaxX - 4f, (float)rng.NextDouble());
+                        float wz = Mathf.Lerp(playable.MinZ + 4f, playable.MaxZ - 4f, (float)rng.NextDouble());
+                        if (!TryValidatePlacement(wx, wz, pool, map, out float h, out Vector3 normal)) continue;
 
-                    var pos = new Vector3(wx, h, wz);
-                    matrices.Add(Matrix4x4.TRS(pos, rot, Vector3.one * scale));
-                    boundsList.Add(new Bounds(pos + Vector3.up * scale, Vector3.one * (scale * 2.5f)));
+                        int vIdx = rng.Next(0, variants.Count);
+                        float scale = Mathf.Lerp(minS, maxS, (float)rng.NextDouble());
+                        float yaw = (float)rng.NextDouble() * 360f;
+                        Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, normal);
+                        Quaternion rot = Quaternion.Slerp(Quaternion.identity, slopeRot, Mathf.Clamp01(pool.AlignToSlope)) *
+                                         Quaternion.Euler(0f, yaw, 0f);
+
+                        variantTransforms[vIdx].Add(Matrix4x4.TRS(new Vector3(wx, h, wz), rot, Vector3.one * scale));
+                        placed++;
+                    }
                 }
 
-                if (matrices.Count > 0)
+                // Expand each variant's placed instances across ALL of its submeshes (e.g., Bark + Foliage)!
+                for (int v = 0; v < variants.Count; v++)
                 {
-                    _groups.Add(new InstancedBatchGroup
+                    var instances = variantTransforms[v];
+                    if (instances.Count == 0) continue;
+                    var parts = variants[v];
+                    for (int partIdx = 0; partIdx < parts.Count; partIdx++)
                     {
-                        Mesh = protoMesh,
-                        Material = propMat,
-                        AllMatrices = matrices.ToArray(),
-                        InstanceBounds = boundsList.ToArray(),
-                        VisibleScratch = new Matrix4x4[Math.Min(1023, matrices.Count)]
-                    });
-                    TotalInstanceCount += matrices.Count;
+                        var part = parts[partIdx];
+                        var finalMatrices = new Matrix4x4[instances.Count];
+                        var boundsArr = new Bounds[instances.Count];
+
+                        for (int k = 0; k < instances.Count; k++)
+                        {
+                            Matrix4x4 m = instances[k] * part.LocalMatrix;
+                            finalMatrices[k] = m;
+                            boundsArr[k] = TransformBounds(part.LocalBounds, m);
+                        }
+
+                        _groups.Add(new InstancedBatchGroup
+                        {
+                            Mesh = part.Mesh,
+                            SubmeshIndex = part.SubmeshIndex,
+                            Material = part.Material,
+                            CastShadows = part.CastShadows,
+                            ReceiveShadows = part.ReceiveShadows,
+                            AllMatrices = finalMatrices,
+                            InstanceBounds = boundsArr,
+                            VisibleScratch = new Matrix4x4[Math.Min(1023, finalMatrices.Length)]
+                        });
+                    }
+                    TotalInstanceCount += instances.Count;
                 }
             }
         }
@@ -126,6 +196,7 @@ namespace Cnc.Rendering
                 var grp = _groups[g];
                 if (grp.Mesh == null || grp.Material == null) continue;
 
+                var castMode = grp.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 int batchCount = 0;
                 for (int i = 0; i < grp.AllMatrices.Length; i++)
                 {
@@ -139,60 +210,121 @@ namespace Cnc.Rendering
 
                     if (batchCount == 1023)
                     {
-                        Graphics.DrawMeshInstanced(grp.Mesh, 0, grp.Material, grp.VisibleScratch, batchCount,
-                            null, ShadowCastingMode.On, receiveShadows: true);
+                        Graphics.DrawMeshInstanced(grp.Mesh, grp.SubmeshIndex, grp.Material, grp.VisibleScratch, batchCount,
+                            null, castMode, grp.ReceiveShadows);
                         batchCount = 0;
                     }
                 }
 
                 if (batchCount > 0)
                 {
-                    Graphics.DrawMeshInstanced(grp.Mesh, 0, grp.Material, grp.VisibleScratch, batchCount,
-                        null, ShadowCastingMode.On, receiveShadows: true);
+                    Graphics.DrawMeshInstanced(grp.Mesh, grp.SubmeshIndex, grp.Material, grp.VisibleScratch, batchCount,
+                        null, castMode, grp.ReceiveShadows);
                 }
             }
 
             LastRenderedCount = totalRendered;
         }
 
-        private static async Task<Material> ResolveScatterMaterialAsync(
+        private static bool TryValidatePlacement(
+            float wx,
+            float wz,
             BiomeScatterPoolSpec pool,
-            ContentDatabase db,
-            MaterialPool materials,
-            DisposableScope scope)
+            LoadedMapPackage map,
+            out float height,
+            out Vector3 normal)
         {
-            if (pool.ModelIds != null && pool.ModelIds.Count > 0 &&
-                db.Models.TryGetById(pool.ModelIds[0], out var mSpec) &&
-                mSpec.MaterialSlots != null)
+            height = 0f;
+            normal = Vector3.up;
+
+            float slope = map.Terrain.SampleSlopeDeg(wx, wz);
+            if (slope > pool.MaxSlopeDeg) return false;
+
+            height = map.Terrain.SampleHeight(wx, wz);
+            float water = map.Terrain.SampleWaterLevel(wx, wz);
+            if (!float.IsNegativeInfinity(water) && (height - water) < pool.MinAboveWaterMeters) return false;
+
+            var cell = map.Terrain.WorldToCell(wx, wz);
+            if (string.Equals(map.Nav.GetSurfaceTag(cell.X, cell.Y), "Road", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var kvp in mSpec.MaterialSlots)
+                return false;
+            }
+
+            // Keep spawn points, resource nodes, and river causeway/ford clear of trees & boulders.
+            float clearSpawnR = Mathf.Max(22f, map.Spec.Generator?.ClearSiteRadiusMeters ?? 28f);
+            var spawns = map.Spec.GameplayAnchors?.SpawnPoints;
+            if (spawns != null)
+            {
+                for (int i = 0; i < spawns.Count; i++)
                 {
-                    var pooled = await materials.GetOrCreateUnitMaterialAsync(kvp.Value, houseColorSlot: 0);
-                    pooled.enableInstancing = true;
-                    return pooled;
+                    var p = spawns[i].PositionXZ;
+                    if (p != null && p.Length >= 2)
+                    {
+                        float dx = wx - p[0], dz = wz - p[1];
+                        if (dx * dx + dz * dz < clearSpawnR * clearSpawnR) return false;
+                    }
                 }
             }
 
-            var shader = Shader.Find(CncShaderIds.ShaderPropInstanced) ?? Shader.Find(CncShaderIds.ShaderUnitBuilding);
-            var fallback = new Material(shader)
+            var ores = map.Spec.GameplayAnchors?.ResourceNodes;
+            if (ores != null)
             {
-                name = $"ScatterMat_{pool.Id}",
-                enableInstancing = true
-            };
-            fallback.SetColor(CncShaderIds.BaseColor, new Color(0.42f, 0.46f, 0.40f, 1f));
-            scope.Track(fallback, UnityObjectReleaser.Release);
-            return fallback;
+                for (int i = 0; i < ores.Count; i++)
+                {
+                    var p = ores[i].PositionXZ;
+                    if (p != null && p.Length >= 2)
+                    {
+                        float dx = wx - p[0], dz = wz - p[1];
+                        if (dx * dx + dz * dz < 16f * 16f) return false;
+                    }
+                }
+            }
+
+            var n = map.Terrain.SampleNormal(wx, wz);
+            normal = new Vector3(n.X, n.Y, n.Z).normalized;
+            return true;
         }
 
-        private static Mesh BuildProceduralRockPropMesh(DisposableScope scope, string name)
+        private static bool IsVegetationPool(BiomeScatterPoolSpec pool)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            var shared = go.GetComponent<MeshFilter>().sharedMesh;
-            var copy = Instantiate(shared);
-            copy.name = name;
-            UnityObjectReleaser.Release(go);
-            scope.Track(copy, UnityObjectReleaser.Release);
-            return copy;
+            string id = pool.Id ?? string.Empty;
+            if (id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                id.IndexOf("boulder", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return false;
+            }
+            return id.IndexOf("tree", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("forest", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("conifer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("taiga", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("bush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("detail", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("fern", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static Bounds TransformBounds(Bounds localBounds, Matrix4x4 m)
+        {
+            Vector3 center = m.MultiplyPoint3x4(localBounds.center);
+            Vector3 ext = localBounds.extents;
+            Vector3 axisX = m.MultiplyVector(new Vector3(ext.x, 0f, 0f));
+            Vector3 axisY = m.MultiplyVector(new Vector3(0f, ext.y, 0f));
+            Vector3 axisZ = m.MultiplyVector(new Vector3(0f, 0f, ext.z));
+            Vector3 worldExt = new Vector3(
+                Mathf.Abs(axisX.x) + Mathf.Abs(axisY.x) + Mathf.Abs(axisZ.x),
+                Mathf.Abs(axisX.y) + Mathf.Abs(axisY.y) + Mathf.Abs(axisZ.y),
+                Mathf.Abs(axisX.z) + Mathf.Abs(axisY.z) + Mathf.Abs(axisZ.z));
+            return new Bounds(center, worldExt * 2f);
+        }
+
+        private static int StableHash(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 17;
+            unchecked
+            {
+                int h = 23;
+                for (int i = 0; i < s.Length; i++) h = h * 31 + s[i];
+                return h;
+            }
         }
     }
 }

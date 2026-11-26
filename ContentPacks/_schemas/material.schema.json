@@ -22,27 +22,166 @@
       ]
     },
     "shaderProfile": {
-      "enum": [
-        "UnitBuilding",
-        "TerrainLayer",
-        "PropInstanced",
-        "Decal"
-      ]
+      "type": "string"
     },
     "workflow": {
-      "enum": [
-        "StandardOrm",
-        "SpecRemap"
-      ]
+      "type": "string"
     },
     "textures": {
-      "type": "object"
+      "$ref": "#/$defs/MaterialTexturesSpec"
     },
     "pbr": {
-      "type": "object"
+      "$ref": "#/$defs/MaterialPbrSpec"
     },
     "mapping": {
-      "type": "object"
+      "$ref": "#/$defs/MaterialMappingSpec"
+    }
+  },
+  "$defs": {
+    "MaterialMappingSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tileMeters": {
+          "type": "number"
+        },
+        "antiTilingRotateDeg": {
+          "type": "number"
+        },
+        "antiTilingBlend": {
+          "type": "number"
+        },
+        "heightBlendSharpness": {
+          "type": "number"
+        }
+      }
+    },
+    "MaterialPbrSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "albedoTintHex": {
+          "type": "string"
+        },
+        "emissiveTintHex": {
+          "type": "string"
+        },
+        "emissiveIntensity": {
+          "type": "number"
+        },
+        "normalScale": {
+          "type": "number"
+        },
+        "roughnessRemap": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "metallicRemap": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "aoStrength": {
+          "type": "number"
+        },
+        "wetnessSmoothness": {
+          "type": "number"
+        },
+        "alphaCutoff": {
+          "type": "number"
+        }
+      }
+    },
+    "MaterialTexturesSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "albedo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "normal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "orm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "specular": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "houseMask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "emissive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureSlotSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "TextureSlotSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "srgb": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

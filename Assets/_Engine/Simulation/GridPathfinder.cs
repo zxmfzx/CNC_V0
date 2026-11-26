@@ -6,14 +6,98 @@ using Cnc.MapData;
 namespace Cnc.Simulation
 {
     /// <summary>
-    /// Bounded 8-directional A* grid pathfinder operating on NavStaticGrid.
-    /// Supports Land, Naval, Amphibious, and Air (direct flight) movement domains.
+    /// Zero-GC-churn 8-directional A* grid pathfinder using a binary min-heap and generation-stamped flat buffers.
     /// </summary>
     public static class GridPathfinder
     {
         private static readonly int[] Dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
         private static readonly int[] Dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
         private static readonly float[] StepCost = { 1f, 1f, 1f, 1f, 1.4142135f, 1.4142135f, 1.4142135f, 1.4142135f };
+
+        private sealed class PathfinderScratch
+        {
+            public float[] GScore = Array.Empty<float>();
+            public int[] CameFrom = Array.Empty<int>();
+            public int[] SeenGen = Array.Empty<int>();
+            public int[] ClosedGen = Array.Empty<int>();
+            public int Generation;
+
+            public int[] HeapNodes = new int[256];
+            public float[] HeapF = new float[256];
+            public int HeapCount;
+
+            public void EnsureCapacity(int totalCells)
+            {
+                if (GScore.Length < totalCells)
+                {
+                    GScore = new float[totalCells];
+                    CameFrom = new int[totalCells];
+                    SeenGen = new int[totalCells];
+                    ClosedGen = new int[totalCells];
+                    Generation = 0;
+                }
+
+                Generation++;
+                if (Generation == int.MaxValue)
+                {
+                    Array.Clear(SeenGen, 0, SeenGen.Length);
+                    Array.Clear(ClosedGen, 0, ClosedGen.Length);
+                    Generation = 1;
+                }
+                HeapCount = 0;
+            }
+
+            public void HeapPush(int nodeIdx, float fScore)
+            {
+                if (HeapCount >= HeapNodes.Length)
+                {
+                    int newLen = HeapNodes.Length * 2;
+                    Array.Resize(ref HeapNodes, newLen);
+                    Array.Resize(ref HeapF, newLen);
+                }
+
+                int i = HeapCount++;
+                HeapNodes[i] = nodeIdx;
+                HeapF[i] = fScore;
+
+                while (i > 0)
+                {
+                    int parent = (i - 1) >> 1;
+                    if (HeapF[parent] <= HeapF[i]) break;
+                    (HeapNodes[parent], HeapNodes[i]) = (HeapNodes[i], HeapNodes[parent]);
+                    (HeapF[parent], HeapF[i]) = (HeapF[i], HeapF[parent]);
+                    i = parent;
+                }
+            }
+
+            public int HeapPop()
+            {
+                int root = HeapNodes[0];
+                HeapCount--;
+                if (HeapCount > 0)
+                {
+                    HeapNodes[0] = HeapNodes[HeapCount];
+                    HeapF[0] = HeapF[HeapCount];
+
+                    int i = 0;
+                    while (true)
+                    {
+                        int left = (i << 1) + 1;
+                        if (left >= HeapCount) break;
+                        int right = left + 1;
+                        int smallest = (right < HeapCount && HeapF[right] < HeapF[left]) ? right : left;
+                        if (HeapF[i] <= HeapF[smallest]) break;
+                        (HeapNodes[i], HeapNodes[smallest]) = (HeapNodes[smallest], HeapNodes[i]);
+                        (HeapF[i], HeapF[smallest]) = (HeapF[smallest], HeapF[i]);
+                        i = smallest;
+                    }
+                }
+                return root;
+            }
+        }
+
+        [ThreadStatic]
+        private static PathfinderScratch t_scratch;
 
         public static List<Float3> FindPath(
             ITerrainSampler terrain,
@@ -41,42 +125,39 @@ namespace Cnc.Simulation
 
             if (start.Equals(goal))
             {
-                result.Add(new Float3(goalWorld.X, terrain.SampleHeight(goalWorld.X, goalWorld.Z), goalWorld.Z));
+                float y = SampleDomainElevation(terrain, domain, goalWorld.X, goalWorld.Z);
+                result.Add(new Float3(goalWorld.X, y, goalWorld.Z));
                 return result;
             }
 
             int width = nav.Width;
             int height = nav.Height;
             int total = width * height;
+            if (total <= 0) return result;
+
             int startIdx = start.Y * width + start.X;
             int goalIdx = goal.Y * width + goal.X;
 
-            var gScore = new Dictionary<int, float>(256) { [startIdx] = 0f };
-            var cameFrom = new Dictionary<int, int>(256);
-            var closed = new HashSet<int>();
-            var open = new List<(int Idx, float F)>(128) { (startIdx, Heuristic(start.X, start.Y, goal.X, goal.Y)) };
+            var s = t_scratch ?? (t_scratch = new PathfinderScratch());
+            s.EnsureCapacity(total);
+            int gen = s.Generation;
+
+            s.SeenGen[startIdx] = gen;
+            s.GScore[startIdx] = 0f;
+            s.CameFrom[startIdx] = -1;
+
+            float startH = Heuristic(start.X, start.Y, goal.X, goal.Y);
+            s.HeapPush(startIdx, startH);
 
             int bestClosestIdx = startIdx;
-            float bestClosestH = Heuristic(start.X, start.Y, goal.X, goal.Y);
+            float bestClosestH = startH;
             int visited = 0;
 
-            while (open.Count > 0 && visited < maxVisitedNodes)
+            while (s.HeapCount > 0 && visited < maxVisitedNodes)
             {
-                int bestOpenPos = 0;
-                float bestF = open[0].F;
-                for (int i = 1; i < open.Count; i++)
-                {
-                    if (open[i].F < bestF)
-                    {
-                        bestF = open[i].F;
-                        bestOpenPos = i;
-                    }
-                }
-
-                int current = open[bestOpenPos].Idx;
-                open.RemoveAt(bestOpenPos);
-
-                if (!closed.Add(current)) continue;
+                int current = s.HeapPop();
+                if (s.ClosedGen[current] == gen) continue;
+                s.ClosedGen[current] = gen;
                 visited++;
 
                 if (current == goalIdx)
@@ -94,7 +175,7 @@ namespace Cnc.Simulation
                     bestClosestIdx = current;
                 }
 
-                float curG = gScore[current];
+                float curG = s.GScore[current];
                 for (int dir = 0; dir < 8; dir++)
                 {
                     int nx = cx + Dx[dir];
@@ -102,22 +183,22 @@ namespace Cnc.Simulation
                     if (nx < 0 || nx >= width || nz < 0 || nz >= height) continue;
 
                     int nIdx = nz * width + nx;
-                    if (closed.Contains(nIdx)) continue;
+                    if (s.ClosedGen[nIdx] == gen) continue;
                     if (!nav.IsPassable(nx, nz, domain)) continue;
 
-                    // Prevent diagonal corner-cutting across impassable cells.
                     if (dir >= 4 && (!nav.IsPassable(cx + Dx[dir], cz, domain) || !nav.IsPassable(cx, cz + Dz[dir], domain)))
                     {
                         continue;
                     }
 
                     float tentativeG = curG + StepCost[dir];
-                    if (!gScore.TryGetValue(nIdx, out float prevG) || tentativeG < prevG)
+                    if (s.SeenGen[nIdx] != gen || tentativeG < s.GScore[nIdx])
                     {
-                        gScore[nIdx] = tentativeG;
-                        cameFrom[nIdx] = current;
+                        s.SeenGen[nIdx] = gen;
+                        s.GScore[nIdx] = tentativeG;
+                        s.CameFrom[nIdx] = current;
                         float f = tentativeG + Heuristic(nx, nz, goal.X, goal.Y);
-                        open.Add((nIdx, f));
+                        s.HeapPush(nIdx, f);
                     }
                 }
             }
@@ -130,20 +211,36 @@ namespace Cnc.Simulation
             var cellPath = new List<Int2>();
             int trace = bestClosestIdx;
             int safety = total;
-            while (trace != startIdx && safety-- > 0)
+            while (trace != startIdx && trace >= 0 && safety-- > 0)
             {
                 cellPath.Add(new Int2(trace % width, trace / width));
-                if (!cameFrom.TryGetValue(trace, out trace)) break;
+                trace = s.CameFrom[trace];
             }
 
             cellPath.Reverse();
             for (int i = 0; i < cellPath.Count; i++)
             {
                 var wp2 = terrain.CellToWorld(cellPath[i].X, cellPath[i].Y);
-                result.Add(new Float3(wp2.X, terrain.SampleHeight(wp2.X, wp2.Y), wp2.Y));
+                float y = SampleDomainElevation(terrain, domain, wp2.X, wp2.Y);
+                result.Add(new Float3(wp2.X, y, wp2.Y));
             }
 
             return result;
+        }
+
+        public static float SampleDomainElevation(ITerrainSampler terrain, string domain, float wx, float wz)
+        {
+            float groundY = terrain.SampleHeight(wx, wz);
+            if (string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(domain, "Amphibious", StringComparison.OrdinalIgnoreCase))
+            {
+                float waterY = terrain.SampleWaterLevel(wx, wz);
+                if (!float.IsNegativeInfinity(waterY))
+                {
+                    return Math.Max(groundY, waterY);
+                }
+            }
+            return groundY;
         }
 
         private static float Heuristic(int x0, int z0, int x1, int z1)

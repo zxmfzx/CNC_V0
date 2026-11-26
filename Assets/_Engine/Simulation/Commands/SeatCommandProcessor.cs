@@ -1,0 +1,541 @@
+using System;
+using Cnc.Core;
+
+namespace Cnc.Simulation
+{
+    internal sealed class SeatCommandProcessor
+    {
+        private readonly SimulationWorld _world;
+
+        public SeatCommandProcessor(SimulationWorld world)
+        {
+            _world = world;
+        }
+
+        public CommandAck Validate(SeatRuntime seat, SeatCommand cmd)
+        {
+            if (cmd == null)
+            {
+                return _world.MakeAck(string.Empty, seat.SeatId, CommandResultCode.InvalidTarget, "Command is null.");
+            }
+
+            if (cmd.SeatId != seat.SeatId)
+            {
+                return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.UnauthorizedSeat, "SeatId mismatch.");
+            }
+
+            var db = _world.Database;
+            var map = _world.Map;
+
+            switch (cmd.Kind)
+            {
+                case SeatCommandKind.ProduceEntity:
+                    if (!db.Entities.TryGetById(cmd.DefId, out var prodDef))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
+                    }
+                    if (!IsFactionCompatible(seat.FactionId, prodDef.FactionId))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.UnauthorizedSeat,
+                            $"Entity '{prodDef.Id}' belongs to faction '{prodDef.FactionId}', not '{seat.FactionId}'.");
+                    }
+                    bool isStructProd = string.Equals(prodDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                    if (isStructProd)
+                    {
+                        if (SimulationWorld.IsConstructionYard(prodDef))
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                                $"Construction Yard '{prodDef.Id}' cannot be built directly; deploy an MCV instead.");
+                        }
+                        if (_world.CountBuildHubs(seat.SeatId) <= 0)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
+                                "Deploy an MCV into a Construction Yard before constructing structures.");
+                        }
+                        bool isDefense = SimulationWorld.IsDefenseStructure(prodDef);
+                        var activeSlot = seat.GetStructureSlot(isDefense);
+                        if (activeSlot != null)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.CooldownActive,
+                                activeSlot.IsReady
+                                    ? $"Structure '{activeSlot.DefId}' is ready to place."
+                                    : $"Already constructing '{activeSlot.DefId}'.");
+                        }
+                    }
+                    if (seat.Funds < prodDef.Cost)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds,
+                            $"Need {prodDef.Cost}, have {seat.Funds}.");
+                    }
+                    if (!_world.SeatHasPrerequisites(seat.SeatId, prodDef.Prerequisites))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
+                            $"Missing prerequisite for '{prodDef.Id}'.");
+                    }
+                    if (!isStructProd && _world.FindStrictProducerForSeat(seat.SeatId, prodDef) == null)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
+                            $"No production facility available for '{prodDef.Id}'.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.PlaceStructure:
+                    if (!db.Entities.TryGetById(cmd.DefId, out var def))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
+                    }
+                    if (!string.Equals(def.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Entity '{def.Id}' is not a Structure.");
+                    }
+                    if (SimulationWorld.IsConstructionYard(def))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                            $"Construction Yard '{def.Id}' must be deployed from an MCV.");
+                    }
+                    if (!IsFactionCompatible(seat.FactionId, def.FactionId))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.UnauthorizedSeat,
+                            $"Structure '{def.Id}' does not belong to faction '{seat.FactionId}'.");
+                    }
+                    bool placeIsDefense = SimulationWorld.IsDefenseStructure(def);
+                    var readySlot = seat.GetStructureSlot(placeIsDefense);
+                    bool consumingReadySlot = readySlot != null && readySlot.IsReady &&
+                        string.Equals(readySlot.DefId, def.Id, StringComparison.OrdinalIgnoreCase);
+                    if (!consumingReadySlot)
+                    {
+                        if (seat.Funds < def.Cost)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds,
+                                $"Need {def.Cost}, have {seat.Funds}.");
+                        }
+                        if (!_world.SeatHasPrerequisites(seat.SeatId, def.Prerequisites))
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
+                                $"Missing prerequisite for '{def.Id}'.");
+                        }
+                    }
+                    {
+                        SimulationWorld.GetStructureGridSize(def, out int fw, out int fh);
+                        bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                        Float3 placePos = cmd.TargetPosition;
+
+                        if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
+                        {
+                            if (!TacticalReflexExecutor.TrySolveSemanticPlacement(map.Terrain, map.Nav, map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out placePos))
+                            {
+                                return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
+                                    $"No legal placement in zone '{cmd.SemanticZoneId}'.");
+                            }
+                        }
+                        else
+                        {
+                            var cell = map.Terrain.WorldToCell(placePos.X, placePos.Z);
+                            if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
+                            {
+                                return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
+                                    "Target footprint is occupied, steep, or unbuildable.");
+                            }
+                        }
+
+                        if (!_world.IsWithinBuildRadius(seat.SeatId, placePos))
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.OutOfBuildRadius,
+                                "Target location is outside friendly Construction Yard build radius.");
+                        }
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.CancelProduction:
+                    if (!db.Entities.TryGetById(cmd.DefId, out var cancelDef))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
+                    }
+                    if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var slot = seat.GetStructureSlot(SimulationWorld.IsDefenseStructure(cancelDef));
+                        if (slot == null || !string.Equals(slot.DefId, cancelDef.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"No active build for '{cancelDef.Id}'.");
+                        }
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+                    }
+                    if (!_world.HasQueuedUnit(seat.SeatId, cancelDef.Id))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"No queued unit for '{cancelDef.Id}'.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.Deploy:
+                case SeatCommandKind.UseAbility:
+                    if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No unit or structure selected.");
+                    }
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_world.TryGetEntity(cmd.EntityIds[i], out var actor) || !actor.IsAlive || actor.OwnerSeatId != seat.SeatId)
+                            continue;
+                        if (!string.IsNullOrWhiteSpace(actor.Spec.DeployIntoEntityId) &&
+                            db.Entities.TryGetById(actor.Spec.DeployIntoEntityId, out var targetDef))
+                        {
+                            bool targetIsStruct = string.Equals(targetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                            if (targetIsStruct)
+                            {
+                                SimulationWorld.GetStructureGridSize(targetDef, out int fw, out int fh);
+                                bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                                var cell = map.Terrain.WorldToCell(actor.Position.X, actor.Position.Z);
+                                if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
+                                {
+                                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
+                                        "Cannot deploy here: ground blocked or uneven.");
+                                }
+                            }
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, targetIsStruct ? "Deploy OK" : "Pack OK");
+                        }
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                        "Selected entity has no active ability or deploy/pack form.");
+
+                case SeatCommandKind.Move:
+                case SeatCommandKind.AttackMove:
+                case SeatCommandKind.AttackTarget:
+                case SeatCommandKind.ForceAttack:
+                case SeatCommandKind.Stop:
+                    if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No entities selected.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.SetReflexStance:
+                    if (cmd.EntityIds == null || cmd.EntityIds.Count == 0)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "No entities selected.");
+                    }
+                    if (string.IsNullOrWhiteSpace(cmd.StanceTag) ||
+                        !Enum.TryParse<TacticalReflexStance>(cmd.StanceTag, ignoreCase: true, out _))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, $"Unknown reflex stance '{cmd.StanceTag}'.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.SetPrimaryBuilding:
+                    int primaryId = ResolveSingleTargetId(cmd);
+                    if (!_world.TryGetEntity(primaryId, out var primaryCand) || !primaryCand.IsAlive || primaryCand.OwnerSeatId != seat.SeatId)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, "Target building or MCV not found.");
+                    }
+                    if (!SimulationWorld.CanBePrimaryBuilding(primaryCand.Spec))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                            $"'{primaryCand.Spec.DisplayName}' cannot be set as Primary Building.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.SellStructure:
+                    int sellId = ResolveSingleTargetId(cmd);
+                    if (!_world.TryGetEntity(sellId, out var sellTarget) || !sellTarget.IsAlive ||
+                        sellTarget.OwnerSeatId != seat.SeatId || !sellTarget.IsStructure)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget,
+                            "Target must be an owned living structure to sell.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.ToggleStructurePower:
+                    int pwrId = ResolveSingleTargetId(cmd);
+                    if (!_world.TryGetEntity(pwrId, out var pwrTarget) || !pwrTarget.IsAlive ||
+                        pwrTarget.OwnerSeatId != seat.SeatId || !pwrTarget.IsStructure)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget,
+                            "Target must be an owned living structure to toggle power.");
+                    }
+                    if (pwrTarget.Spec.PowerDelta >= 0)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget,
+                            $"'{pwrTarget.Spec.DisplayName}' does not consume power and cannot be powered down.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.ToggleStructureRepair:
+                    int repId = ResolveSingleTargetId(cmd);
+                    if (!_world.TryGetEntity(repId, out var repTarget) || !repTarget.IsAlive ||
+                        repTarget.OwnerSeatId != seat.SeatId || !repTarget.IsStructure)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget,
+                            "Target must be an owned living structure to repair.");
+                    }
+                    if (!repTarget.IsRepairing && repTarget.Hp >= repTarget.MaxHp - 0.1f)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget,
+                            $"'{repTarget.Spec.DisplayName}' is already at full health.");
+                    }
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                default:
+                    return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, $"Unsupported command '{cmd.Kind}'.");
+            }
+        }
+
+        public CommandAck Execute(SeatRuntime seat, SeatCommand cmd)
+        {
+            var ack = Validate(seat, cmd);
+            if (ack.Code != CommandResultCode.Ok)
+            {
+                return ack;
+            }
+
+            var db = _world.Database;
+            var map = _world.Map;
+
+            switch (cmd.Kind)
+            {
+                case SeatCommandKind.Move:
+                case SeatCommandKind.AttackMove:
+                    Float3 dest = _world.ResolveDestination(cmd);
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId || ent.IsStructure)
+                            continue;
+                        ent.ForceAttackActive = false;
+                        ent.ForceAttackGroundActive = false;
+                        _world.SetEntityMoveGoal(ent, dest, cmd.Kind == SeatCommandKind.AttackMove);
+                    }
+                    break;
+
+                case SeatCommandKind.AttackTarget:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
+                            continue;
+                        ent.TargetEntityId = cmd.TargetEntityId;
+                        ent.ForceAttackActive = false;
+                        ent.ForceAttackGroundActive = false;
+                        ent.AttackMoveActive = false;
+                    }
+                    break;
+
+                case SeatCommandKind.ForceAttack:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
+                            continue;
+                        ent.Waypoints.Clear();
+                        ent.AttackMoveActive = false;
+                        ent.ForceAttackActive = true;
+                        if (cmd.TargetEntityId > 0 && cmd.TargetEntityId != ent.EntityId)
+                        {
+                            ent.TargetEntityId = cmd.TargetEntityId;
+                            ent.ForceAttackGroundActive = false;
+                        }
+                        else
+                        {
+                            ent.TargetEntityId = -1;
+                            ent.ForceAttackGroundActive = true;
+                            ent.ForceAttackGroundPosition = cmd.TargetPosition;
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.Stop:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
+                            continue;
+                        ent.Waypoints.Clear();
+                        ent.TargetEntityId = -1;
+                        ent.ForceAttackActive = false;
+                        ent.ForceAttackGroundActive = false;
+                        ent.AttackMoveActive = false;
+                    }
+                    break;
+
+                case SeatCommandKind.ProduceEntity:
+                    if (db.Entities.TryGetById(cmd.DefId, out var prodDef))
+                    {
+                        seat.Funds -= prodDef.Cost;
+                        if (string.Equals(prodDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool isDef = SimulationWorld.IsDefenseStructure(prodDef);
+                            seat.SetStructureSlot(isDef, new StructureBuildSlot(prodDef.Id, prodDef.BuildTimeSec, prodDef.Cost));
+                        }
+                        else
+                        {
+                            SimEntity factory = _world.FindStrictProducerForSeat(seat.SeatId, prodDef);
+                            if (factory != null)
+                            {
+                                factory.ProductionQueue.Enqueue(new ProductionQueueItem(prodDef.Id, prodDef.BuildTimeSec, prodDef.Cost));
+                            }
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.PlaceStructure:
+                    if (db.Entities.TryGetById(cmd.DefId, out var structDef))
+                    {
+                        Float3 pos = cmd.TargetPosition;
+                        if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
+                        {
+                            SimulationWorld.GetStructureGridSize(structDef, out int fw, out int fh);
+                            bool onWater = string.Equals(structDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                            TacticalReflexExecutor.TrySolveSemanticPlacement(map.Terrain, map.Nav, map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out pos);
+                        }
+                        bool isDef = SimulationWorld.IsDefenseStructure(structDef);
+                        var ready = seat.GetStructureSlot(isDef);
+                        if (ready != null && ready.IsReady && string.Equals(ready.DefId, structDef.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            seat.SetStructureSlot(isDef, null);
+                        }
+                        else
+                        {
+                            seat.Funds -= structDef.Cost;
+                        }
+                        _world.SpawnEntity(structDef.Id, seat.SeatId, pos);
+                    }
+                    break;
+
+                case SeatCommandKind.CancelProduction:
+                    if (db.Entities.TryGetById(cmd.DefId, out var cancelDef))
+                    {
+                        if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool isDef = SimulationWorld.IsDefenseStructure(cancelDef);
+                            var slot = seat.GetStructureSlot(isDef);
+                            if (slot != null && string.Equals(slot.DefId, cancelDef.Id, StringComparison.OrdinalIgnoreCase))
+                            {
+                                seat.Funds += slot.PaidCost;
+                                seat.SetStructureSlot(isDef, null);
+                            }
+                        }
+                        else if (_world.CancelLastQueuedUnit(seat.SeatId, cancelDef.Id, out int refundedCost))
+                        {
+                            seat.Funds += refundedCost > 0 ? refundedCost : cancelDef.Cost;
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.Deploy:
+                case SeatCommandKind.UseAbility:
+                    for (int i = 0; i < cmd.EntityIds.Count; i++)
+                    {
+                        if (!_world.TryGetEntity(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
+                            continue;
+                        if (string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId)) continue;
+
+                        float hpRatio = deployer.MaxHp > 0f ? deployer.Hp / deployer.MaxHp : 1f;
+                        string targetId = deployer.Spec.DeployIntoEntityId;
+                        Float3 deployPos = deployer.Position;
+                        float yaw = deployer.YawDeg;
+                        int preservedOrder = deployer.CreatedOrder;
+                        var oldPrimaryCat = SimulationWorld.ResolvePrimaryCategory(deployer.Spec);
+                        bool wasPrimary = oldPrimaryCat != PrimaryBuildingCategory.None &&
+                            seat.GetPrimaryEntityId(oldPrimaryCat) == deployer.EntityId;
+
+                        _world.RemoveEntityImmediate(deployer);
+                        var spawned = _world.SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
+                        if (spawned != null)
+                        {
+                            spawned.Hp = Math.Max(1f, spawned.MaxHp * hpRatio);
+                            spawned.CreatedOrder = preservedOrder;
+                            if (wasPrimary && SimulationWorld.ResolvePrimaryCategory(spawned.Spec) == oldPrimaryCat)
+                            {
+                                seat.SetPrimaryEntityId(oldPrimaryCat, spawned.EntityId);
+                            }
+                            _world.EmitEvent(new SimEvent(SimEventKind.EntityDeployed, _world.WorldTick, seat.SeatId, spawned.EntityId, -1, targetId, deployPos));
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.SetPrimaryBuilding:
+                    int setPrimaryId = ResolveSingleTargetId(cmd);
+                    if (_world.TryGetEntity(setPrimaryId, out var newPrimary) && newPrimary.IsAlive && newPrimary.OwnerSeatId == seat.SeatId)
+                    {
+                        var cat = SimulationWorld.ResolvePrimaryCategory(newPrimary.Spec);
+                        if (cat != PrimaryBuildingCategory.None)
+                        {
+                            var oldPrimary = _world.GetPrimaryBuilding(seat.SeatId, cat);
+                            seat.SetPrimaryEntityId(cat, newPrimary.EntityId);
+                            seat.MarkExplicitPrimary(cat);
+
+                            if (oldPrimary != null && oldPrimary.EntityId != newPrimary.EntityId && oldPrimary.ProductionQueue.Count > 0)
+                            {
+                                while (oldPrimary.ProductionQueue.Count > 0)
+                                {
+                                    newPrimary.ProductionQueue.Enqueue(oldPrimary.ProductionQueue.Dequeue());
+                                }
+                            }
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.SetReflexStance:
+                    if (Enum.TryParse<TacticalReflexStance>(cmd.StanceTag, ignoreCase: true, out var stance))
+                    {
+                        for (int i = 0; i < cmd.EntityIds.Count; i++)
+                        {
+                            if (_world.TryGetEntity(cmd.EntityIds[i], out var ent) && ent.OwnerSeatId == seat.SeatId)
+                            {
+                                ent.ReflexStance = stance;
+                            }
+                        }
+                    }
+                    break;
+
+                case SeatCommandKind.SellStructure:
+                    int sellId = ResolveSingleTargetId(cmd);
+                    if (_world.TryGetEntity(sellId, out var sellEnt) && sellEnt.IsAlive && sellEnt.OwnerSeatId == seat.SeatId && sellEnt.IsStructure)
+                    {
+                        float refundRatio = Math.Max(0f, Math.Min(1f, db.GlobalRules?.SellRefundRatio ?? 0.50f));
+                        float hpRatio = Math.Max(0.1f, Math.Min(1f, sellEnt.Hp / Math.Max(1f, sellEnt.MaxHp)));
+                        int refund = sellEnt.Spec.Cost > 0 ? Math.Max(1, (int)Math.Round(sellEnt.Spec.Cost * refundRatio * hpRatio)) : 0;
+                        Float3 soldPos = sellEnt.Position;
+                        string soldDefId = sellEnt.Spec.Id;
+                        seat.Funds += refund;
+                        _world.RemoveEntityImmediate(sellEnt);
+                        _world.EmitEvent(new SimEvent(SimEventKind.StructureSold, _world.WorldTick, seat.SeatId, sellId, -1, soldDefId, soldPos));
+                        _world.RefreshAllSeatFog();
+                    }
+                    break;
+
+                case SeatCommandKind.ToggleStructurePower:
+                    int pwrId = ResolveSingleTargetId(cmd);
+                    if (_world.TryGetEntity(pwrId, out var pwrEnt) && pwrEnt.IsAlive && pwrEnt.OwnerSeatId == seat.SeatId && pwrEnt.IsStructure)
+                    {
+                        pwrEnt.IsPowerDisabled = !pwrEnt.IsPowerDisabled;
+                        seat.RecalculatePower(_world.Entities);
+                        _world.EmitEvent(new SimEvent(SimEventKind.StructurePowerToggled, _world.WorldTick, seat.SeatId, pwrEnt.EntityId, -1,
+                            pwrEnt.IsPowerDisabled ? "OFF" : "ON", pwrEnt.Position));
+                    }
+                    break;
+
+                case SeatCommandKind.ToggleStructureRepair:
+                    int repId = ResolveSingleTargetId(cmd);
+                    if (_world.TryGetEntity(repId, out var repEnt) && repEnt.IsAlive && repEnt.OwnerSeatId == seat.SeatId && repEnt.IsStructure)
+                    {
+                        repEnt.IsRepairing = !repEnt.IsRepairing;
+                        _world.EmitEvent(new SimEvent(SimEventKind.StructureRepairToggled, _world.WorldTick, seat.SeatId, repEnt.EntityId, -1,
+                            repEnt.IsRepairing ? "ON" : "OFF", repEnt.Position));
+                    }
+                    break;
+            }
+
+            return ack;
+        }
+
+        private static int ResolveSingleTargetId(SeatCommand cmd)
+        {
+            if (cmd.TargetEntityId > 0) return cmd.TargetEntityId;
+            return cmd.EntityIds != null && cmd.EntityIds.Count > 0 ? cmd.EntityIds[0] : -1;
+        }
+
+        private static bool IsFactionCompatible(string seatFactionId, string entityFactionId)
+        {
+            if (string.IsNullOrWhiteSpace(seatFactionId) || string.IsNullOrWhiteSpace(entityFactionId))
+            {
+                return true;
+            }
+            return string.Equals(seatFactionId, entityFactionId, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

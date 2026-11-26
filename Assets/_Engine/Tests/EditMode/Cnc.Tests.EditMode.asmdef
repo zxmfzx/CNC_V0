@@ -8,7 +8,9 @@
     "Cnc.MapData",
     "Cnc.Simulation",
     "Cnc.AgentBridge",
-    "Cnc.Rendering"
+    "Cnc.Rendering",
+    "Cnc.UI",
+    "Cnc.LookDev"
   ],
   "includePlatforms": [
     "Editor"

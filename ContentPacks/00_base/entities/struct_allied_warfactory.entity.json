@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_allied_warfactory",
+  "extends": "struct_empire_warfactory",
+  "displayName": "Allied Armor Facility",
+  "factionId": "faction_allies",
+  "prerequisites": [
+    "struct_allied_refinery"
+  ],
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "Constructs Allied armored vehicles and harvesters."
+  }
+}

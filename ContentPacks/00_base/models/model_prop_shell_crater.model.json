@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_shell_crater",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_shell_crater.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": false,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "CraterDecal": "mat_decal_shell_crater"
+  }
+}

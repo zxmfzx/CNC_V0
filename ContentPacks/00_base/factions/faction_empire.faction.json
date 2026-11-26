@@ -3,6 +3,6 @@
   "id": "faction_empire",
   "displayName": "Empire of the Rising Sun",
   "uiThemeId": "ui_empire_lacquer",
-  "startingEntityId": "unit_empire_king_oni",
+  "startingEntityId": "unit_empire_mcv",
   "defaultColorSlot": 3
 }

@@ -1,0 +1,20 @@
+{
+  "name": "Cnc.UI",
+  "rootNamespace": "Cnc.UI",
+  "references": [
+    "Cnc.Core",
+    "Cnc.MapData",
+    "Cnc.Simulation",
+    "Cnc.Rendering",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

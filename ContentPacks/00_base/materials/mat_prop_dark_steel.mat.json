@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_prop_dark_steel",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_barrier_02_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_barrier_02_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_barrier_02_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#8C96A2",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.28,
+      0.56
+    ],
+    "metallicRemap": [
+      0.48,
+      0.6
+    ],
+    "aoStrength": 0.65,
+    "alphaCutoff": 0.0
+  }
+}

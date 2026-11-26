@@ -24,20 +24,181 @@
     "simTickHz": {
       "type": "integer"
     },
+    "startingFunds": {
+      "type": "integer"
+    },
+    "defaultOreNodeValue": {
+      "type": "number"
+    },
     "extraFactorySpeedBonus": {
       "type": "number"
     },
+    "lowPowerSpeedMul": {
+      "type": "number"
+    },
+    "sellRefundRatio": {
+      "type": "number"
+    },
+    "repairHpPerSec": {
+      "type": "number"
+    },
+    "repairCostPerHpRatio": {
+      "type": "number"
+    },
+    "retreatHpRatio": {
+      "type": "number"
+    },
+    "defaultDeathFxId": {
+      "type": "string"
+    },
+    "productionTabs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProductionTabSpec"
+      }
+    },
     "damageArmorMatrix": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      }
     },
     "surfaceRules": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SurfaceRuleSpec"
+      }
     },
     "elevationRules": {
-      "type": "object"
+      "$ref": "#/$defs/ElevationCombatRulesSpec"
     },
     "cameraControls": {
-      "type": "object"
+      "$ref": "#/$defs/CameraControlRulesSpec"
+    }
+  },
+  "$defs": {
+    "CameraControlRulesSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minHeightMeters": {
+          "type": "number"
+        },
+        "maxHeightMeters": {
+          "type": "number"
+        },
+        "minPitchDeg": {
+          "type": "number"
+        },
+        "maxPitchDeg": {
+          "type": "number"
+        },
+        "fieldOfViewDeg": {
+          "type": "number"
+        },
+        "defaultYawDeg": {
+          "type": "number"
+        },
+        "defaultPitchDeg": {
+          "type": "number"
+        },
+        "panSpeedMetersPerSec": {
+          "type": "number"
+        },
+        "zoomSpeed": {
+          "type": "number"
+        }
+      }
+    },
+    "ElevationCombatRulesSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "highGroundRangeBonusMeters": {
+          "type": "number"
+        },
+        "highGroundDamageMul": {
+          "type": "number"
+        },
+        "lowToHighDamageMul": {
+          "type": "number"
+        },
+        "elevationThresholdMeters": {
+          "type": "number"
+        }
+      }
+    },
+    "ProductionTabSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "hotkeyAction": {
+          "type": "string"
+        },
+        "isStructureTab": {
+          "type": "boolean"
+        },
+        "entityCategories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "excludedTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "producerTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "SurfaceRuleSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "surfaceTag": {
+          "type": "string"
+        },
+        "speedMulByDomain": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "hazardDps": {
+          "type": "number"
+        },
+        "hazardDamageType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "coverDamageMul": {
+          "type": "number"
+        }
+      }
     }
   }
 }

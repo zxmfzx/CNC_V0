@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_desert_cracked",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/desert_cracked_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/desert_cracked_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/desert_cracked_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/desert_cracked_hgt.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.15,
+    "roughnessRemap": [
+      0.56,
+      0.94
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.85,
+    "wetnessSmoothness": 0.8
+  },
+  "mapping": {
+    "tileMeters": 12.0,
+    "antiTilingRotateDeg": 37.0,
+    "antiTilingBlend": 0.35,
+    "heightBlendSharpness": 0.18
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_tech_derrick",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_tech_derrick.glb",
+  "transform": {
+    "uniformScale": 1.05,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "Soil": "mat_prop_earth_skirt",
+    "Concrete": "mat_prop_concrete_wall",
+    "ConcreteTrim": "mat_prop_concrete_trim",
+    "Steel": "mat_prop_dark_steel"
+  }
+}

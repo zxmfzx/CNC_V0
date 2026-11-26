@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_nature_grass_clump",
+  "shaderProfile": "PropInstanced",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/nature/grass_clump_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/nature/grass_clump_nrm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.72,
+      0.88
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.65,
+    "alphaCutoff": 0.36
+  }
+}

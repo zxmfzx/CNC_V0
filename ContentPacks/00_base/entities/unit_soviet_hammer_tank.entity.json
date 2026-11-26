@@ -6,6 +6,9 @@
   "factionId": "faction_soviet",
   "modelId": "model_soviet_hammer_tank",
   "cost": 1000,
+  "prerequisites": [
+    "struct_soviet_warfactory"
+  ],
   "maxHp": 540.0,
   "armorType": "HeavyArmor",
   "locomotor": {

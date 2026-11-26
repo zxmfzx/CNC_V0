@@ -79,10 +79,11 @@ namespace Cnc.LookDev
 
         private ITacticalStreamChannel CreateChannel()
         {
+            var logger = new UnityCncLogger();
             switch (transportMode)
             {
                 case AiTransportMode.TcpJsonlServer:
-                    var tcp = new TcpJsonlStreamChannel(tcpPort);
+                    var tcp = new TcpJsonlStreamChannel(tcpPort, logger);
                     tcp.StartListening();
                     return tcp;
 
@@ -94,7 +95,7 @@ namespace Cnc.LookDev
                         EndpointUrl = llmEndpointUrl,
                         ModelName = llmModelName,
                         ApiKey = key
-                    });
+                    }, logger);
 
                 default:
                     return new LoopbackTacticalChannel("Loopback_SkirmishAI");

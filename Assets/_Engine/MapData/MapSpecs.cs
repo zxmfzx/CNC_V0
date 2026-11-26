@@ -96,6 +96,79 @@ namespace Cnc.MapData
         [JsonProperty("lanes")] public List<TacticalLaneSpec> Lanes { get; init; } = new List<TacticalLaneSpec>();
     }
 
+    #region Parametric Map Generator Specs
+
+    public sealed class MapGeneratorCoastSpec
+    {
+        [JsonProperty("enabled")] public bool Enabled { get; init; } = false;
+        [JsonProperty("seaFloorMeters")] public float SeaFloorMeters { get; init; } = 0.8f;
+        [JsonProperty("beachElevationDelta")] public float BeachElevationDelta { get; init; } = 4.8f;
+        [JsonProperty("inlandBluffDelta")] public float InlandBluffDelta { get; init; } = 4.6f;
+        [JsonProperty("coastlineOffsetMeters")] public float CoastlineOffsetMeters { get; init; } = -115f;
+        [JsonProperty("coastWarpMeters")] public float CoastWarpMeters { get; init; } = 40f;
+    }
+
+    public sealed class MapGeneratorRiverSpec
+    {
+        [JsonProperty("enabled")] public bool Enabled { get; init; } = false;
+        [JsonProperty("centerOffsetX")] public float CenterOffsetX { get; init; } = -16f;
+        [JsonProperty("slopeXPerZ")] public float SlopeXPerZ { get; init; } = 0.46f;
+        [JsonProperty("meanderAmpMeters")] public float MeanderAmpMeters { get; init; } = 26f;
+        [JsonProperty("meanderFreq")] public float MeanderFreq { get; init; } = 0.019f;
+        [JsonProperty("bankInnerMeters")] public float BankInnerMeters { get; init; } = 10f;
+        [JsonProperty("bankOuterMeters")] public float BankOuterMeters { get; init; } = 30f;
+        [JsonProperty("riverBedMeters")] public float RiverBedMeters { get; init; } = 1.6f;
+        [JsonProperty("causewayStartXZ")] public float[] CausewayStartXZ { get; init; }
+        [JsonProperty("causewayEndXZ")] public float[] CausewayEndXZ { get; init; }
+        [JsonProperty("causewayWidthMeters")] public float CausewayWidthMeters { get; init; } = 9.0f;
+        [JsonProperty("causewayHeightMeters")] public float CausewayHeightMeters { get; init; } = 8.9f;
+        [JsonProperty("fordCenterXZ")] public float[] FordCenterXZ { get; init; }
+        [JsonProperty("fordRadiusMeters")] public float FordRadiusMeters { get; init; } = 22f;
+        [JsonProperty("fordBedMeters")] public float FordBedMeters { get; init; } = 4.22f;
+    }
+
+    public sealed class MapGeneratorPlateauSpec
+    {
+        [JsonProperty("id")] public string Id { get; init; } = string.Empty;
+        [JsonProperty("centerXZ")] public float[] CenterXZ { get; init; } = new[] { 0f, 0f };
+        [JsonProperty("radiusMeters")] public float RadiusMeters { get; init; } = 34f;
+        [JsonProperty("falloffMeters")] public float FalloffMeters { get; init; } = 24f;
+        [JsonProperty("heightMeters")] public float HeightMeters { get; init; } = 13.0f;
+        [JsonProperty("blendWeight")] public float BlendWeight { get; init; } = 1.0f;
+        [JsonProperty("warpMeters")] public float WarpMeters { get; init; } = 24f;
+        [JsonProperty("scaleX")] public float ScaleX { get; init; } = 1.0f;
+        [JsonProperty("scaleZ")] public float ScaleZ { get; init; } = 1.0f;
+    }
+
+    public sealed class MapGeneratorGroveSpec
+    {
+        [JsonProperty("centerXZ")] public float[] CenterXZ { get; init; } = new[] { 0f, 0f };
+        [JsonProperty("radiusMeters")] public float RadiusMeters { get; init; } = 28f;
+        [JsonProperty("density")] public float Density { get; init; } = 1.0f;
+    }
+
+    public sealed class MapGeneratorSpec
+    {
+        [JsonProperty("enabled")] public bool Enabled { get; init; } = true;
+        // "CoastalRiverMountain" | "SymmetricValley" | "AridBasin" | "FrozenFront"
+        [JsonProperty("archetype")] public string Archetype { get; init; } = "CoastalRiverMountain";
+        [JsonProperty("seed")] public int Seed { get; init; } = 20261126;
+        [JsonProperty("heightmapResolution")] public int HeightmapResolution { get; init; } = 257;
+        [JsonProperty("splatResolution")] public int SplatResolution { get; init; } = 512;
+        [JsonProperty("baseElevationMeters")] public float BaseElevationMeters { get; init; } = 9.5f;
+        [JsonProperty("macroNoiseAmpMeters")] public float MacroNoiseAmpMeters { get; init; } = 2.6f;
+        [JsonProperty("mountainStartInlandMeters")] public float MountainStartInlandMeters { get; init; } = 68f;
+        [JsonProperty("mountainPeakBoostMeters")] public float MountainPeakBoostMeters { get; init; } = 22.0f;
+        [JsonProperty("coast")] public MapGeneratorCoastSpec Coast { get; init; } = new MapGeneratorCoastSpec();
+        [JsonProperty("river")] public MapGeneratorRiverSpec River { get; init; } = new MapGeneratorRiverSpec();
+        [JsonProperty("plateaus")] public List<MapGeneratorPlateauSpec> Plateaus { get; init; } = new List<MapGeneratorPlateauSpec>();
+        [JsonProperty("forestGroves")] public List<MapGeneratorGroveSpec> ForestGroves { get; init; } = new List<MapGeneratorGroveSpec>();
+        [JsonProperty("convoyRoadSplines")] public List<List<float[]>> ConvoyRoadSplines { get; init; } = new List<List<float[]>>();
+        [JsonProperty("clearSiteRadiusMeters")] public float ClearSiteRadiusMeters { get; init; } = 30f;
+    }
+
+    #endregion
+
     public sealed class MapSpec : IIdentifiableSpec
     {
         [JsonProperty("schemaVersion")] public int SchemaVersion { get; init; } = 1;
@@ -105,6 +178,7 @@ namespace Cnc.MapData
         [JsonProperty("biomeId")] public string BiomeId { get; init; } = string.Empty;
         [JsonProperty("styleOverrideId")] public string StyleOverrideId { get; init; }
         [JsonProperty("bounds")] public MapBoundsSpec Bounds { get; init; } = new MapBoundsSpec();
+        [JsonProperty("generator")] public MapGeneratorSpec Generator { get; init; }
         [JsonProperty("waterBodies")] public List<MapWaterBodySpec> WaterBodies { get; init; } = new List<MapWaterBodySpec>();
         [JsonProperty("dataFiles")] public MapDataFilesSpec DataFiles { get; init; } = new MapDataFilesSpec();
         [JsonProperty("roads")] public List<MapRoadSpec> Roads { get; init; } = new List<MapRoadSpec>();

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_allied_barracks",
+  "extends": "struct_empire_barracks",
+  "displayName": "Allied Boot Camp",
+  "factionId": "faction_allies",
+  "prerequisites": [
+    "struct_allied_powerplant"
+  ],
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "Trains Allied infantry squads."
+  }
+}

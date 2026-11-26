@@ -22,7 +22,8 @@ namespace Cnc.Tests.EditMode
                 CncShaderIds.ShaderPropInstanced,
                 CncShaderIds.ShaderDecal,
                 CncShaderIds.ShaderFallbackError,
-                CncShaderIds.ShaderUiCardVeil
+                CncShaderIds.ShaderUiCardVeil,
+                CncShaderIds.ShaderWorldHealthBar
             };
 
             foreach (string name in shaderNames)

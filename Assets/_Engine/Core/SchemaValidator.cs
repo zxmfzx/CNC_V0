@@ -17,7 +17,8 @@ namespace Cnc.Core
         private static readonly JsonSerializerSettings StrictSettings = new JsonSerializerSettings
         {
             MissingMemberHandling = MissingMemberHandling.Ignore,
-            NullValueHandling = NullValueHandling.Include
+            NullValueHandling = NullValueHandling.Include,
+            MaxDepth = PackFileSystem.MaxJsonDepth
         };
 
         private static readonly Dictionary<Type, HashSet<string>> KnownKeysCache = new Dictionary<Type, HashSet<string>>();
@@ -83,9 +84,10 @@ namespace Cnc.Core
             JObject obj,
             string source,
             string pathPrefix,
-            DiagnosticSink diagnostics)
+            DiagnosticSink diagnostics,
+            int depth = 0)
         {
-            if (diagnostics == null || targetType == null || obj == null)
+            if (diagnostics == null || targetType == null || obj == null || depth > PackFileSystem.MaxJsonDepth)
             {
                 return;
             }
@@ -118,7 +120,7 @@ namespace Cnc.Core
                     Type memberType = GetMemberType(targetType, prop.Name);
                     if (memberType != null && memberType.IsClass && memberType != typeof(string) && !IsDictionaryType(memberType))
                     {
-                        AuditUnknownKeys(memberType, nestedObj, source, fullPath, diagnostics);
+                        AuditUnknownKeys(memberType, nestedObj, source, fullPath, diagnostics, depth + 1);
                     }
                 }
                 else if (prop.Value is JArray nestedArr)
@@ -131,7 +133,7 @@ namespace Cnc.Core
                         {
                             if (nestedArr[i] is JObject itemObj)
                             {
-                                AuditUnknownKeys(elemType, itemObj, source, $"{fullPath}[{i}]", diagnostics);
+                                AuditUnknownKeys(elemType, itemObj, source, $"{fullPath}[{i}]", diagnostics, depth + 1);
                             }
                         }
                     }

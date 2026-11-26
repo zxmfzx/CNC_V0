@@ -28,11 +28,13 @@
       "type": "string"
     },
     "category": {
+      "type": "string",
       "enum": [
         "Infantry",
         "Vehicle",
         "Aircraft",
         "Ship",
+        "Naval",
         "Structure"
       ]
     },
@@ -79,9 +81,13 @@
       ]
     },
     "harvester": {
-      "type": [
-        "object",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EntityHarvesterSpec"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "prerequisites": {
@@ -97,7 +103,7 @@
       "type": "string"
     },
     "directionalArmor": {
-      "type": "object"
+      "$ref": "#/$defs/DirectionalArmorSpec"
     },
     "footprintRadiusMeters": {
       "type": "number"
@@ -121,7 +127,7 @@
       "type": "boolean"
     },
     "locomotor": {
-      "type": "object"
+      "$ref": "#/$defs/EntityLocomotorSpec"
     },
     "weaponIds": {
       "type": "array",
@@ -130,10 +136,114 @@
       }
     },
     "spawnOnDeath": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EntitySpawnOnDeathSpec"
+      }
     },
     "aiCard": {
-      "type": "object"
+      "$ref": "#/$defs/EntityAiCardSpec"
+    }
+  },
+  "$defs": {
+    "DirectionalArmorSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frontMul": {
+          "type": "number"
+        },
+        "sideMul": {
+          "type": "number"
+        },
+        "rearMul": {
+          "type": "number"
+        }
+      }
+    },
+    "EntityAiCardSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "counters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "weakTo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "aiUsageHint": {
+          "type": "string"
+        }
+      }
+    },
+    "EntityHarvesterSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "carryCapacity": {
+          "type": "number"
+        },
+        "harvestRatePerSec": {
+          "type": "number"
+        },
+        "unloadRatePerSec": {
+          "type": "number"
+        }
+      }
+    },
+    "EntityLocomotorSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": [
+            "Land",
+            "Amphibious",
+            "Naval",
+            "Air"
+          ]
+        },
+        "maxSpeed": {
+          "type": "number"
+        },
+        "turnRateDeg": {
+          "type": "number"
+        },
+        "crushLevel": {
+          "type": "integer"
+        },
+        "crushableLevel": {
+          "type": "integer"
+        }
+      }
+    },
+    "EntitySpawnOnDeathSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entityOrProjectileId": {
+          "type": "string"
+        },
+        "weaponId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inheritVelocity": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

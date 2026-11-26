@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "modern_tactical_bright",
-  "displayName": "Modern Tactical Bright PBR",
+  "displayName": "现代明亮写实",
   "lighting": {
     "sunAzimuthDeg": 38.0,
     "sunElevationDeg": 48.0,

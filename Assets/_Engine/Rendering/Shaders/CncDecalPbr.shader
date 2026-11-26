@@ -6,8 +6,9 @@ Shader "CNC/DecalPbr"
         _BaseColor ("Tint", Color) = (1,1,1,1)
         _BumpMap ("Decal Normal", 2D) = "bump" {}
         _BumpScale ("Normal Scale", Float) = 1.0
-        _EdgeFeather ("Edge Feather (UV X)", Range(0.01,0.5)) = 0.18
+        _EdgeFeather ("Edge Feather (UV X)", Range(0.0,0.5)) = 0.18
         _Roughness ("Roughness", Range(0.05,1.0)) = 0.72
+        _MetallicRemap ("Metallic Remap (Min,Max)", Vector) = (0.0,0.0,0,0)
     }
 
     SubShader
@@ -25,6 +26,7 @@ Shader "CNC/DecalPbr"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
+            float4 _MetallicRemap;
             half _BumpScale;
             half _EdgeFeather;
             half _Roughness;
@@ -79,9 +81,9 @@ Shader "CNC/DecalPbr"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv) * _BaseColor;
+                half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearClamp, input.uv) * _BaseColor;
                 half edgeX = min(input.uv.x, 1.0h - input.uv.x);
-                half feather = smoothstep(0.0h, _EdgeFeather, edgeX);
+                half feather = _EdgeFeather > 0.005h ? smoothstep(0.0h, _EdgeFeather, edgeX) : 1.0h;
                 half alpha = tex.a * feather;
 
                 half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_CncLinearRepeat, input.uv), _BumpScale);
@@ -91,6 +93,7 @@ Shader "CNC/DecalPbr"
                 InputData inputData = CncBuildInputData(input.positionWS, normalWS, TransformWorldToShadowCoord(input.positionWS));
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = CncAdjustSaturation(tex.rgb, _CncReadabilityParams.x > 0.01 ? (half)_CncReadabilityParams.x : 1.0h);
+                surfaceData.metallic = saturate((half)_MetallicRemap.y);
                 surfaceData.smoothness = 1.0h - _Roughness;
                 surfaceData.occlusion = 1.0h;
                 surfaceData.alpha = alpha;
