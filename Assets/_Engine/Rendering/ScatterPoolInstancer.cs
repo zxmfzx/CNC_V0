@@ -270,10 +270,12 @@ namespace Cnc.Rendering
 
         public void SetCullCamera(Camera cam) => _cullCamera = cam;
 
-        private void LateUpdate()
+        private void LateUpdate() => SubmitInstancedBatches(null);
+
+        public void SubmitInstancedBatches(Camera targetCamera = null)
         {
             if (_groups.Count == 0) return;
-            var cam = _cullCamera != null ? _cullCamera : Camera.main;
+            var cam = targetCamera != null ? targetCamera : (_cullCamera != null ? _cullCamera : Camera.main);
             bool hasFrustum = cam != null;
             if (hasFrustum)
             {
@@ -301,7 +303,7 @@ namespace Cnc.Rendering
                     if (batchCount == 1023)
                     {
                         Graphics.DrawMeshInstanced(grp.Mesh, grp.SubmeshIndex, grp.Material, grp.VisibleScratch, batchCount,
-                            null, castMode, grp.ReceiveShadows);
+                            null, castMode, grp.ReceiveShadows, 0, targetCamera);
                         batchCount = 0;
                     }
                 }
@@ -309,7 +311,7 @@ namespace Cnc.Rendering
                 if (batchCount > 0)
                 {
                     Graphics.DrawMeshInstanced(grp.Mesh, grp.SubmeshIndex, grp.Material, grp.VisibleScratch, batchCount,
-                        null, castMode, grp.ReceiveShadows);
+                        null, castMode, grp.ReceiveShadows, 0, targetCamera);
                 }
             }
 
@@ -410,6 +412,7 @@ namespace Cnc.Rendering
                    id.IndexOf("forest", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("conifer", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("taiga", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("oasis", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("bush", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("detail", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("fern", StringComparison.OrdinalIgnoreCase) >= 0;

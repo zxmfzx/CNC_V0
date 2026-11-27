@@ -5,32 +5,33 @@
   "workflow": "StandardOrm",
   "textures": {
     "albedo": {
-      "uri": "pack://textures/terrain/sand_alb.png",
+      "uri": "pack://textures/props/ph_boulder_01_alb.png",
       "srgb": true
     },
     "normal": {
-      "uri": "pack://textures/terrain/sand_nrm.png",
+      "uri": "pack://textures/props/ph_boulder_01_nrm.png",
       "srgb": false
     },
     "orm": {
-      "uri": "pack://textures/terrain/sand_orm.png",
+      "uri": "pack://textures/props/ph_boulder_01_orm.png",
       "srgb": false
     }
   },
   "pbr": {
-    "albedoTintHex": "#FFDF38",
-    "normalScale": 1.15,
+    "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#FFCA38",
+    "normalScale": 1.2,
     "roughnessRemap": [
-      0.12,
-      0.24
+      0.2,
+      0.38
     ],
     "metallicRemap": [
-      0.18,
-      0.30
+      0.42,
+      0.64
     ],
-    "aoStrength": 0.20,
-    "emissiveTintHex": "#8A5C00",
-    "emissiveIntensity": 0.50,
+    "aoStrength": 0.62,
+    "emissiveTintHex": "#D98A00",
+    "emissiveIntensity": 0.08,
     "alphaCutoff": 0.0
   }
 }

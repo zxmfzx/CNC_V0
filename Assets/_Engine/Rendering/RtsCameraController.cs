@@ -24,6 +24,8 @@ namespace Cnc.Rendering
         private float _smoothFocusY;
         private float _focusYVelocity;
         private bool _hasSmoothFocusY;
+        private bool _isMiddlePanDragging;
+        private Vector3 _grabAnchorWorldXZ;
         private float _height = 80f;
         private float _pitchDeg = 48f;
         private float _yawDeg = 0f;
@@ -109,6 +111,13 @@ namespace Cnc.Rendering
             ApplyTransform(instantFocusY: true);
         }
 
+        public void SetView(Vector3 worldXZ, float heightMeters)
+        {
+            _focusXZ = new Vector3(worldXZ.x, 0f, worldXZ.z);
+            _height = Mathf.Clamp(heightMeters, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+            ApplyTransform(instantFocusY: true);
+        }
+
         private void Update()
         {
             if (_camera == null) return;
@@ -147,22 +156,35 @@ namespace Cnc.Rendering
             }
 
             // 3. Middle Mouse Drag:
-            //    - Plain MMB Drag: smooth tactical camera pan (like arrow keys / classic RTS grab-pan)
+            //    - Plain MMB Drag: 1:1 ray-plane ground-anchor canvas grab pan
             //    - Alt + MMB Drag: rotate camera yaw
-            if (CncInputReader.MiddleMouseHeld && !CncInputReader.IsMouseOverUi())
+            if (CncInputReader.MiddleMouseHeld && CncInputReader.IsAltHeld)
             {
-                Vector2 delta = CncInputReader.MouseDelta;
-                if (CncInputReader.IsAltHeld)
+                _isMiddlePanDragging = false;
+                if (!CncInputReader.IsMouseOverUi())
                 {
-                    _yawDeg += delta.x * AltMiddleYawSensitivity;
+                    _yawDeg += CncInputReader.MouseDelta.x * AltMiddleYawSensitivity;
                 }
-                else if (delta.sqrMagnitude > 0.0001f)
+            }
+            else if (CncInputReader.MiddleMouseHeld)
+            {
+                if (!_isMiddlePanDragging)
                 {
-                    // Pan speed scales cleanly across 24m..260m grand battlefield zoom range.
-                    float panPerPx = Mathf.Clamp(_height / 540f, 0.04f, 0.58f);
-                    _focusXZ -= right * (delta.x * panPerPx);
-                    _focusXZ -= fwd * (delta.y * panPerPx);
+                    if (!CncInputReader.IsMouseOverUi() && TryProjectScreenToFocusPlane(CncInputReader.MousePosition, out Vector3 startHit))
+                    {
+                        _grabAnchorWorldXZ = new Vector3(startHit.x, 0f, startHit.z);
+                        _isMiddlePanDragging = true;
+                    }
                 }
+                else if (TryProjectScreenToFocusPlane(CncInputReader.MousePosition, out Vector3 curHit))
+                {
+                    _focusXZ.x -= curHit.x - _grabAnchorWorldXZ.x;
+                    _focusXZ.z -= curHit.z - _grabAnchorWorldXZ.z;
+                }
+            }
+            else
+            {
+                _isMiddlePanDragging = false;
             }
 
             // 4. Scroll: Zoom (height-proportional snappy feel) | Alt + Scroll: Tilt pitch up/down
@@ -220,6 +242,21 @@ namespace Cnc.Rendering
             float altFlatten = Mathf.InverseLerp(65f, 115f, _height) * 0.85f;
             float plateauY = Mathf.Max(floorY, 3.6f);
             return Mathf.Lerp(avgY, plateauY, altFlatten);
+        }
+
+        private bool TryProjectScreenToFocusPlane(Vector2 screenPos, out Vector3 worldHit)
+        {
+            worldHit = Vector3.zero;
+            if (_camera == null) return false;
+
+            Ray ray = _camera.ScreenPointToRay(new Vector3(screenPos.x, screenPos.y, 0f));
+            var plane = new Plane(Vector3.up, new Vector3(0f, _smoothFocusY, 0f));
+            if (plane.Raycast(ray, out float dist) && dist > 0f && dist < 4000f)
+            {
+                worldHit = ray.GetPoint(dist);
+                return true;
+            }
+            return false;
         }
 
         private void ApplyTransform(bool instantFocusY = false)

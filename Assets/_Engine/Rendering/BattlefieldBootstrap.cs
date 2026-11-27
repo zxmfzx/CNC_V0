@@ -65,6 +65,16 @@ namespace Cnc.Rendering
         public AssembledMapView MapView { get; private set; }
         public float InterpolationAlpha { get; private set; }
         public int HotReloadCount { get; private set; }
+        public bool IsReady => _isReady;
+        public bool HasPendingEntitySpawns => _viewSync != null && _viewSync.PendingSpawnCount > 0;
+
+        public void SyncVisualSnapshotNow()
+        {
+            if (!_isReady || _world == null) return;
+            if (enforceLocalFogOfWar) _fogOverlay?.SyncIfDirty(force: true);
+            RefreshCachedVisibilityFilter();
+            _viewSync?.SyncInterpolated(0f, enforceLocalFogOfWar ? _cachedVisibleEntityIds : null);
+        }
 
         public bool EnforceLocalFogOfWar
         {

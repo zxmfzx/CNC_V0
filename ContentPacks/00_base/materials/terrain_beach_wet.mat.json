@@ -23,16 +23,17 @@
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#E4C382",
     "normalScale": 0.95,
     "roughnessRemap": [
-      0.24,
-      0.58
+      0.28,
+      0.62
     ],
     "metallicRemap": [
       0.0,
       0.0
     ],
-    "aoStrength": 0.8,
+    "aoStrength": 0.58,
     "wetnessSmoothness": 0.9
   },
   "mapping": {

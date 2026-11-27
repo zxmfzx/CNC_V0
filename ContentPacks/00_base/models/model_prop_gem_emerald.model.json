@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "model_prop_gem_emerald",
   "category": "Prop",
-  "meshUri": "pack://models/props/prop_gold_ore_cluster.glb",
+  "meshUri": "pack://models/nature/nature_rock_moss_low.glb",
   "transform": {
-    "uniformScale": 1.0,
+    "uniformScale": 0.4,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -13,11 +13,10 @@
     ]
   },
   "rendering": {
-    "castShadows": false,
-    "receiveShadows": false
+    "castShadows": true,
+    "receiveShadows": true
   },
   "materialSlots": {
-    "OreDecal": "mat_decal_gold_ore",
-    "GoldOre": "mat_prop_gem_emerald"
+    "Rock_Moss_Low": "mat_prop_gem_emerald"
   }
 }

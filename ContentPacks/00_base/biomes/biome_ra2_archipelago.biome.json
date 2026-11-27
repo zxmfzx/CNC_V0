@@ -5,7 +5,7 @@
   "terrainLayers": [
     {
       "channel": "R",
-      "materialId": "terrain_desert_ground"
+      "materialId": "terrain_ra2_desert_sand"
     },
     {
       "channel": "G",
@@ -13,7 +13,7 @@
     },
     {
       "channel": "B",
-      "materialId": "terrain_sand_tracks"
+      "materialId": "terrain_ra2_causeway_sand"
     },
     {
       "channel": "A",
@@ -21,69 +21,68 @@
     }
   ],
   "cliff": {
-    "materialId": "terrain_cliff_granite",
-    "slopeStartDeg": 15.0,
-    "slopeFullDeg": 25.0,
-    "triplanarTileMeters": 11.0
+    "materialId": "terrain_cliff_sandstone",
+    "slopeStartDeg": 19.5,
+    "slopeFullDeg": 29.0,
+    "triplanarTileMeters": 9.5
   },
   "water": {
-    "shallowColorHex": "#1B7288",
-    "deepColorHex": "#061D36",
-    "absorptionDepthMeters": 3.2,
-    "refractionStrength": 0.06,
-    "causticsStrength": 0.30,
-    "foamIntensity": 0.96,
-    "waveHeight": 0.08,
-    "waveScale": 0.20,
-    "waveSpeed": 0.65,
-    "shoreWetHeightMeters": 1.25
+    "shallowColorHex": "#3B7E82",
+    "deepColorHex": "#183A4A",
+    "absorptionDepthMeters": 2.2,
+    "refractionStrength": 0.045,
+    "causticsStrength": 0.25,
+    "foamIntensity": 1.05,
+    "waveHeight": 0.06,
+    "waveScale": 0.24,
+    "waveSpeed": 0.62,
+    "shoreWetHeightMeters": 1.15
   },
   "scatterPools": [
     {
       "id": "archipelago_shore_trees",
       "modelIds": [
         "model_nature_tree_broadleaf_tall",
-        "model_nature_tree_broadleaf_wide",
-        "model_nature_tree_fir_mid"
+        "model_nature_tree_broadleaf_wide"
       ],
       "maxSlopeDeg": 24.0,
       "minAboveWaterMeters": 1.8,
       "densityPer100Sqm": 0.032,
       "scaleRange": [
-        0.72,
-        0.96
+        0.76,
+        1.02
       ],
-      "alignToSlope": 0.10
+      "alignToSlope": 0.1
     },
     {
       "id": "archipelago_shore_bushes",
       "modelIds": [
+        "model_prop_shrub",
         "model_nature_bush_forest_a",
         "model_nature_bush_forest_b"
       ],
       "maxSlopeDeg": 25.0,
       "minAboveWaterMeters": 1.6,
-      "densityPer100Sqm": 0.03,
+      "densityPer100Sqm": 0.16,
       "scaleRange": [
-        0.75,
-        1.10
+        0.85,
+        1.3
       ],
-      "alignToSlope": 0.20
+      "alignToSlope": 0.2
     },
     {
-      "id": "archipelago_coastal_rocks",
+      "id": "archipelago_oasis_tufts",
       "modelIds": [
-        "model_nature_rock_moss_mid",
-        "model_nature_rock_moss_low"
+        "model_nature_detail_grass_clump"
       ],
-      "maxSlopeDeg": 38.0,
-      "minAboveWaterMeters": 0.35,
-      "densityPer100Sqm": 0.045,
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.6,
+      "densityPer100Sqm": 0.14,
       "scaleRange": [
-        0.75,
-        1.30
+        1.1,
+        1.6
       ],
-      "alignToSlope": 0.35
+      "alignToSlope": 0.2
     }
   ]
 }

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_ra2_desert_sand",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/beach_wet_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/beach_wet_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/beach_wet_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/beach_wet_hgt.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#DFB870",
+    "normalScale": 1.1,
+    "roughnessRemap": [
+      0.66,
+      0.88
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.45,
+    "wetnessSmoothness": 0.82
+  },
+  "mapping": {
+    "tileMeters": 19.0,
+    "antiTilingRotateDeg": 53.0,
+    "antiTilingBlend": 0.55,
+    "heightBlendSharpness": 0.36
+  }
+}

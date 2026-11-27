@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "model_prop_gem_ruby",
   "category": "Prop",
-  "meshUri": "pack://models/props/prop_gold_ore_cluster.glb",
+  "meshUri": "pack://models/props/prop_cliff_rock_face.glb",
   "transform": {
-    "uniformScale": 1.0,
+    "uniformScale": 0.22,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -13,11 +13,10 @@
     ]
   },
   "rendering": {
-    "castShadows": false,
-    "receiveShadows": false
+    "castShadows": true,
+    "receiveShadows": true
   },
   "materialSlots": {
-    "OreDecal": "mat_decal_gold_ore",
-    "GoldOre": "mat_prop_gem_ruby"
+    "CliffRock": "mat_prop_gem_ruby"
   }
 }

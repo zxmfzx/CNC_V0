@@ -95,9 +95,9 @@ namespace Cnc.Rendering
                 bool isGem = string.Equals(anchor.OreKind, "Gems", StringComparison.OrdinalIgnoreCase);
                 var rng = new System.Random(StableHash(anchor.Id) ^ (n * 7919 + 131));
 
-                var rawPts = new List<(float Dist, float X, float Z, float Scale, float Yaw, int Variant)>(118);
-                const int pointCount = 118;
-                const float maxRadius = 8.4f;
+                var rawPts = new List<(float Dist, float X, float Z, float Scale, float Yaw, int Variant)>(144);
+                const int pointCount = 144;
+                const float maxRadius = 7.4f;
                 const float goldenAngle = 2.39996323f;
 
                 for (int idx = 0; idx < pointCount; idx++)
@@ -106,17 +106,17 @@ namespace Cnc.Rendering
                     float theta = idx * goldenAngle + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.24f;
                     float organicEdge = 0.94f + 0.08f * Mathf.Sin(theta * 3f + n * 1.7f);
                     float radius = Mathf.Clamp(
-                        Mathf.Lerp(0.32f, maxRadius * organicEdge, Mathf.Sqrt(frac)) + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.20f,
-                        0.32f,
+                        Mathf.Lerp(0.28f, maxRadius * organicEdge, Mathf.Sqrt(frac)) + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.20f,
+                        0.28f,
                         maxRadius + 0.35f);
 
                     float wx = cx + Mathf.Cos(theta) * radius;
                     float wz = cz + Mathf.Sin(theta) * radius;
 
                     float scale;
-                    if (radius <= 4.3f) scale = Mathf.Lerp(1.06f, 1.28f, (float)rng.NextDouble());
-                    else if (radius <= 6.5f) scale = Mathf.Lerp(0.86f, 1.06f, (float)rng.NextDouble());
-                    else scale = Mathf.Lerp(0.64f, 0.84f, (float)rng.NextDouble());
+                    if (radius <= 4.0f) scale = Mathf.Lerp(1.14f, 1.36f, (float)rng.NextDouble());
+                    else if (radius <= 6.2f) scale = Mathf.Lerp(0.92f, 1.14f, (float)rng.NextDouble());
+                    else scale = Mathf.Lerp(0.70f, 0.90f, (float)rng.NextDouble());
 
                     int variant = 0;
                     if (isGem)
@@ -144,7 +144,7 @@ namespace Cnc.Rendering
                         Quaternion.FromToRotation(Vector3.up, new Vector3(nrm.X, nrm.Y, nrm.Z).normalized),
                         0.35f);
                     Quaternion rot = slopeRot * Quaternion.Euler(0f, p.Yaw, 0f);
-                    Vector3 pos = new Vector3(p.X, h, p.Z);
+                    Vector3 pos = new Vector3(p.X, h - 0.04f * p.Scale, p.Z);
 
                     int clusterIdx = _clusters.Count;
                     _clusters.Add(new VeinCluster
@@ -186,10 +186,12 @@ namespace Cnc.Rendering
             }
         }
 
-        private void LateUpdate()
+        private void LateUpdate() => SubmitInstancedBatches(null);
+
+        public void SubmitInstancedBatches(Camera targetCamera = null)
         {
             if (_buckets.Count == 0 || _clusters.Count == 0) return;
-            var cam = _cullCamera != null ? _cullCamera : Camera.main;
+            var cam = targetCamera != null ? targetCamera : (_cullCamera != null ? _cullCamera : Camera.main);
             bool hasFrustum = cam != null;
             if (hasFrustum)
             {
@@ -228,7 +230,7 @@ namespace Cnc.Rendering
                     if (batchCount == 1023)
                     {
                         Graphics.DrawMeshInstanced(bucket.Mesh, bucket.SubmeshIndex, bucket.Material,
-                            bucket.ScratchMatrices, batchCount, null, castMode, bucket.ReceiveShadows);
+                            bucket.ScratchMatrices, batchCount, null, castMode, bucket.ReceiveShadows, 0, targetCamera);
                         batchCount = 0;
                     }
                 }
@@ -236,7 +238,7 @@ namespace Cnc.Rendering
                 if (batchCount > 0)
                 {
                     Graphics.DrawMeshInstanced(bucket.Mesh, bucket.SubmeshIndex, bucket.Material,
-                        bucket.ScratchMatrices, batchCount, null, castMode, bucket.ReceiveShadows);
+                        bucket.ScratchMatrices, batchCount, null, castMode, bucket.ReceiveShadows, 0, targetCamera);
                 }
             }
         }

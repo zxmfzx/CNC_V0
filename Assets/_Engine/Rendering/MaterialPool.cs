@@ -184,7 +184,7 @@ namespace Cnc.Rendering
                 mat.SetTexture(CncShaderIds.LayerNormal[i], nrm);
                 mat.SetTexture(CncShaderIds.LayerOrm[i], orm);
                 mat.SetTexture(CncShaderIds.LayerHeight[i], hgt);
-                mat.SetColor(CncShaderIds.LayerTint[i], CncShaderIds.ParseHex(layerSpec?.Pbr?.AlbedoTintHex, Color.white));
+                mat.SetColor(CncShaderIds.LayerTint[i], ResolveEffectiveMaterialTint(layerSpec?.Pbr, alb));
 
                 if (layerSpec != null)
                 {
@@ -222,9 +222,11 @@ namespace Cnc.Rendering
                 _db.Materials.TryGetById(biome.Cliff.MaterialId, out cliffSpec);
             }
 
-            mat.SetTexture(CncShaderIds.CliffAlbedo, await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Albedo, TextureFallbackKind.MidGray));
+            Texture2D cliffAlb = await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Albedo, TextureFallbackKind.MidGray);
+            mat.SetTexture(CncShaderIds.CliffAlbedo, cliffAlb);
             mat.SetTexture(CncShaderIds.CliffNormal, await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Normal, TextureFallbackKind.FlatNormal));
             mat.SetTexture(CncShaderIds.CliffOrm, await LoadSlotOrFallbackAsync(cliffSpec?.Textures?.Orm, TextureFallbackKind.DefaultOrm));
+            mat.SetColor(CncShaderIds.CliffTint, ResolveEffectiveMaterialTint(cliffSpec?.Pbr, cliffAlb));
 
             mat.SetVector(CncShaderIds.LayerTileMeters, tileMeters);
             mat.SetVector(CncShaderIds.LayerNormalScales, normalScales);
@@ -258,6 +260,30 @@ namespace Cnc.Rendering
             mat.SetColor(CncShaderIds.FoamColor, new Color(0.90f, 0.95f, 0.99f, 1f));
             mat.SetVector(CncShaderIds.WaveParams, new Vector4(w.WaveHeight, w.WaveScale, w.WaveSpeed, w.AbsorptionDepthMeters));
             mat.SetVector(CncShaderIds.OpticalParams, new Vector4(w.RefractionStrength, w.CausticsStrength, w.FoamIntensity, 0.92f));
+            if (_assets != null)
+            {
+                var flatNrm = _assets.GetFallbackTexture(TextureFallbackKind.FlatNormal);
+                mat.SetTexture(CncShaderIds.BumpMap, flatNrm);
+                mat.SetTexture(CncShaderIds.WaterDetailBumpMap, flatNrm);
+            }
+            return mat;
+        }
+
+        public async Task<Material> BuildWaterMaterialAsync(BiomeSpec biome)
+        {
+            var mat = BuildWaterMaterial(biome);
+            if (_assets == null || mat == null || ReferenceEquals(mat, ErrorFallbackMaterial))
+            {
+                return mat;
+            }
+
+            var nrmA = await _assets.LoadTextureAsync("pack://textures/terrain/beach_wet_nrm.png", srgb: false, TextureFallbackKind.FlatNormal);
+            var nrmB = await _assets.LoadTextureAsync("pack://textures/terrain/sand_nrm.png", srgb: false, TextureFallbackKind.FlatNormal);
+            if (!_scope.IsDisposed && mat != null)
+            {
+                mat.SetTexture(CncShaderIds.BumpMap, nrmA);
+                mat.SetTexture(CncShaderIds.WaterDetailBumpMap, nrmB);
+            }
             return mat;
         }
 
@@ -288,7 +314,8 @@ namespace Cnc.Rendering
         private void ApplyScalarProperties(Material mat, MaterialSpec spec, int houseColorSlot)
         {
             var pbr = spec.Pbr ?? new MaterialPbrSpec();
-            Color baseColor = CncShaderIds.ParseHex(pbr.AlbedoTintHex, Color.white);
+            Texture2D baseTex = mat.HasProperty(CncShaderIds.BaseMap) ? mat.GetTexture(CncShaderIds.BaseMap) as Texture2D : null;
+            Color baseColor = ResolveEffectiveMaterialTint(pbr, baseTex);
             if (mat.HasProperty(CncShaderIds.HouseColorPrimary))
             {
                 ResolveHouseColors(houseColorSlot, out var primary, out var accent);
@@ -344,6 +371,33 @@ namespace Cnc.Rendering
                     else mat.SetVector(WindParamsId, new Vector4(0.025f, 1.4f, 0.8f, 0f));
                 }
             }
+        }
+
+        private Color ResolveEffectiveMaterialTint(MaterialPbrSpec pbr, Texture2D albedoTex)
+        {
+            Color multSrgb = CncShaderIds.ParseHex(pbr?.AlbedoTintHex, Color.white);
+            if (pbr == null || string.IsNullOrWhiteSpace(pbr.TargetAlbedoHex) || albedoTex == null ||
+                !_assets.TryGetTextureLinearMean(albedoTex, out Vector3 avgLin))
+            {
+                return multSrgb;
+            }
+
+            Color targetLin = CncShaderIds.ParseHex(pbr.TargetAlbedoHex, Color.white).linear;
+            Color multLin = multSrgb.linear;
+            Float3 gainLin = MaterialPbrSpec.ComputeCalibratedLinearTint(
+                new Float3(targetLin.r, targetLin.g, targetLin.b),
+                new Float3(multLin.r, multLin.g, multLin.b),
+                new Float3(avgLin.x, avgLin.y, avgLin.z));
+
+            if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+            {
+                return new Color(
+                    Mathf.LinearToGammaSpace(gainLin.X),
+                    Mathf.LinearToGammaSpace(gainLin.Y),
+                    Mathf.LinearToGammaSpace(gainLin.Z),
+                    1f);
+            }
+            return new Color(gainLin.X, gainLin.Y, gainLin.Z, 1f);
         }
 
         private void ResolveHouseColors(int slot, out Color primary, out Color accent)

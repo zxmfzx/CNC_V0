@@ -35,6 +35,7 @@ namespace Cnc.Rendering
         private readonly WaterInteractionRenderer _waterInteraction;
 
         public int ActiveEntityViewCount => _entityViews.Count;
+        public int PendingSpawnCount => _pendingSpawns.Count;
 
         public EntityViewSync(
             SimulationWorld world,
@@ -232,31 +233,37 @@ namespace Cnc.Rendering
 
         private async System.Threading.Tasks.Task SpawnEntityViewAsync(SimEntity entity)
         {
-            _world.Database.Models.TryGetById(entity.Spec.ModelId, out var modelSpec);
-            int houseSlot = _world.TryGetSeat(entity.OwnerSeatId, out var seat) ? seat.HouseColorSlot : 0;
-
-            var go = await _assets.InstantiateModelAsync(
-                modelSpec, _materials, houseSlot, _root, $"Entity_{entity.EntityId}_{entity.Spec.Id}");
-
-            if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)
+            try
             {
-                if (go != null) UnityObjectReleaser.Release(go);
+                _world.Database.Models.TryGetById(entity.Spec.ModelId, out var modelSpec);
+                int houseSlot = _world.TryGetSeat(entity.OwnerSeatId, out var seat) ? seat.HouseColorSlot : 0;
+
+                var go = await _assets.InstantiateModelAsync(
+                    modelSpec, _materials, houseSlot, _root, $"Entity_{entity.EntityId}_{entity.Spec.Id}");
+
+                if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)
+                {
+                    if (go != null) UnityObjectReleaser.Release(go);
+                    return;
+                }
+
+                go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
+                go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
+
+                // Grounding contact AO shadow directly underneath hull / foundation (skip Airborne units).
+                if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
+                {
+                    AttachContactShadow(go.transform, entity.Spec);
+                }
+
+                var rig = go.AddComponent<UnitRigDriver>();
+                rig.Bind(modelSpec);
+                _entityViews[entity.EntityId] = (go, rig);
+            }
+            finally
+            {
                 _pendingSpawns.Remove(entity.EntityId);
-                return;
             }
-
-            go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
-            go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
-
-            // Grounding contact AO shadow directly underneath hull / foundation (skip Airborne units).
-            if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
-            {
-                AttachContactShadow(go.transform, entity.Spec);
-            }
-
-            var rig = go.AddComponent<UnitRigDriver>();
-            rig.Bind(modelSpec);
-            _entityViews[entity.EntityId] = (go, rig);
         }
 
         private void AttachContactShadow(Transform parent, EntitySpec spec)

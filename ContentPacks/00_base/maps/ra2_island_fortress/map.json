@@ -42,113 +42,113 @@
         "centerXZ": [0.0, 0.0],
         "halfSizeXZ": [36.0, 36.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 8.8,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_nw",
         "centerXZ": [-82.0, 82.0],
         "halfSizeXZ": [35.0, 35.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 8.4,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_se",
         "centerXZ": [82.0, -82.0],
         "halfSizeXZ": [35.0, 35.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 8.4,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_sw",
         "centerXZ": [-82.0, -82.0],
         "halfSizeXZ": [35.0, 35.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 7.3,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_ne",
         "centerXZ": [82.0, 82.0],
         "halfSizeXZ": [35.0, 35.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 7.3,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_n",
         "centerXZ": [0.0, 164.0],
         "halfSizeXZ": [34.0, 34.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 7.0,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_s",
         "centerXZ": [0.0, -164.0],
         "halfSizeXZ": [34.0, 34.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 7.0,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_w",
         "centerXZ": [-164.0, 0.0],
         "halfSizeXZ": [34.0, 34.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 7.0,
+        "innerGrassRatio": 0.96
       },
       {
         "id": "isl_e",
         "centerXZ": [164.0, 0.0],
         "halfSizeXZ": [34.0, 34.0],
         "rotationDeg": 45.0,
-        "cornerRadiusMeters": 5.5,
-        "falloffMeters": 6.5,
-        "heightMeters": 7.6,
-        "innerGrassRatio": 0.62
+        "cornerRadiusMeters": 3.6,
+        "falloffMeters": 5.0,
+        "heightMeters": 7.0,
+        "innerGrassRatio": 0.96
       }
     ],
     "causeways": [
-      { "startXZ": [-164.0, 0.0], "endXZ": [-82.0, 82.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [-82.0, 82.0], "endXZ": [0.0, 164.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [0.0, 164.0], "endXZ": [82.0, 82.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [82.0, 82.0], "endXZ": [164.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [164.0, 0.0], "endXZ": [82.0, -82.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [82.0, -82.0], "endXZ": [0.0, -164.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [0.0, -164.0], "endXZ": [-82.0, -82.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [-82.0, -82.0], "endXZ": [-164.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [-82.0, 82.0], "endXZ": [0.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [0.0, 0.0], "endXZ": [82.0, -82.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [-82.0, -82.0], "endXZ": [0.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [0.0, 0.0], "endXZ": [82.0, 82.0], "widthMeters": 12.5, "heightMeters": 6.8 },
-      { "startXZ": [-41.0, 123.0], "endXZ": [-184.0, 266.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [41.0, 123.0], "endXZ": [184.0, 266.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [-41.0, -123.0], "endXZ": [-184.0, -266.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [41.0, -123.0], "endXZ": [184.0, -266.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [-123.0, 41.0], "endXZ": [-266.0, 184.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [-123.0, -41.0], "endXZ": [-266.0, -184.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [123.0, 41.0], "endXZ": [266.0, 184.0], "widthMeters": 12.0, "heightMeters": 6.8 },
-      { "startXZ": [123.0, -41.0], "endXZ": [266.0, -184.0], "widthMeters": 12.0, "heightMeters": 6.8 }
+      { "startXZ": [-164.0, 0.0], "endXZ": [-82.0, 82.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [-82.0, 82.0], "endXZ": [0.0, 164.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 164.0], "endXZ": [82.0, 82.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [82.0, 82.0], "endXZ": [164.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [164.0, 0.0], "endXZ": [82.0, -82.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [82.0, -82.0], "endXZ": [0.0, -164.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [0.0, -164.0], "endXZ": [-82.0, -82.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [-82.0, -82.0], "endXZ": [-164.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [-82.0, 82.0], "endXZ": [0.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 0.0], "endXZ": [82.0, -82.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [-82.0, -82.0], "endXZ": [0.0, 0.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 0.0], "endXZ": [82.0, 82.0], "widthMeters": 12.5, "heightMeters": 6.1 },
+      { "startXZ": [-41.0, 123.0], "endXZ": [-184.0, 266.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [41.0, 123.0], "endXZ": [184.0, 266.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [-41.0, -123.0], "endXZ": [-184.0, -266.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [41.0, -123.0], "endXZ": [184.0, -266.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [-123.0, 41.0], "endXZ": [-266.0, 184.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [-123.0, -41.0], "endXZ": [-266.0, -184.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [123.0, 41.0], "endXZ": [266.0, 184.0], "widthMeters": 12.0, "heightMeters": 6.1 },
+      { "startXZ": [123.0, -41.0], "endXZ": [266.0, -184.0], "widthMeters": 12.0, "heightMeters": 6.1 }
     ],
     "forestGroves": [
       { "centerXZ": [-98.0, 110.0], "radiusMeters": 8.5, "density": 0.70 },
@@ -185,10 +185,14 @@
     { "modelId": "model_prop_ore_drill", "position": [-164.0, 0.0, 0.0], "yawDeg": 90.0, "scale": 1.16 },
     { "modelId": "model_prop_ore_drill", "position": [164.0, 0.0, 0.0], "yawDeg": 270.0, "scale": 1.16 },
 
-    { "modelId": "model_prop_street_lamp", "position": [-20.0, 0.0, 10.0], "yawDeg": 45.0, "scale": 1.2 },
-    { "modelId": "model_prop_street_lamp", "position": [20.0, 0.0, -10.0], "yawDeg": 225.0, "scale": 1.2 },
-    { "modelId": "model_prop_street_lamp", "position": [-10.0, 0.0, -20.0], "yawDeg": 135.0, "scale": 1.2 },
-    { "modelId": "model_prop_street_lamp", "position": [10.0, 0.0, 20.0], "yawDeg": 315.0, "scale": 1.2 }
+    { "modelId": "model_prop_fuel_barrel", "position": [-26.2, 0.0, 2.2], "yawDeg": 25.0, "scale": 1.15 },
+    { "modelId": "model_prop_mil_crate", "position": [-26.0, 0.0, -2.1], "yawDeg": 15.0, "scale": 1.25 },
+    { "modelId": "model_prop_fuel_barrel", "position": [26.2, 0.0, -2.2], "yawDeg": 205.0, "scale": 1.15 },
+    { "modelId": "model_prop_mil_crate", "position": [26.0, 0.0, 2.1], "yawDeg": 195.0, "scale": 1.25 },
+    { "modelId": "model_prop_fuel_barrel", "position": [-106.2, 0.0, 94.0], "yawDeg": 60.0, "scale": 1.15 },
+    { "modelId": "model_prop_mil_crate", "position": [-102.0, 0.0, 98.2], "yawDeg": 45.0, "scale": 1.25 },
+    { "modelId": "model_prop_fuel_barrel", "position": [106.2, 0.0, -94.0], "yawDeg": 240.0, "scale": 1.15 },
+    { "modelId": "model_prop_mil_crate", "position": [102.0, 0.0, -98.2], "yawDeg": 225.0, "scale": 1.25 }
   ],
   "gameplayAnchors": {
     "spawnPoints": [

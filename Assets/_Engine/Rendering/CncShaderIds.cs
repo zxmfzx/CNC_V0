@@ -85,6 +85,7 @@ namespace Cnc.Rendering
         public static readonly int CliffAlbedo = Shader.PropertyToID("_CliffAlbedo");
         public static readonly int CliffNormal = Shader.PropertyToID("_CliffNormal");
         public static readonly int CliffOrm = Shader.PropertyToID("_CliffOrm");
+        public static readonly int CliffTint = Shader.PropertyToID("_CliffTint");
         public static readonly int LayerTileMeters = Shader.PropertyToID("_LayerTileMeters");
         public static readonly int LayerNormalScales = Shader.PropertyToID("_LayerNormalScales");
         public static readonly int LayerRoughnessMin = Shader.PropertyToID("_LayerRoughnessMin");
@@ -99,6 +100,7 @@ namespace Cnc.Rendering
         public static readonly int FoamColor = Shader.PropertyToID("_FoamColor");
         public static readonly int WaveParams = Shader.PropertyToID("_WaveParams");
         public static readonly int OpticalParams = Shader.PropertyToID("_OpticalParams");
+        public static readonly int WaterDetailBumpMap = Shader.PropertyToID("_DetailBumpMap");
 
         public static Color ParseHex(string hex, Color fallback)
         {

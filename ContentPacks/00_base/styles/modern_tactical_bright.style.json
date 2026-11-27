@@ -5,37 +5,38 @@
   "lighting": {
     "sunAzimuthDeg": 38.0,
     "sunElevationDeg": 48.0,
-    "sunColorHex": "#FFF5E4",
-    "sunIntensity": 2.4,
+    "normalizeGroundIrradiance": true,
+    "sunColorHex": "#FFFBF2",
+    "sunIntensity": 1.48,
     "fillLight1": {
       "azimuthDeg": 210.0,
       "elevationDeg": 32.0,
       "colorHex": "#8CB2DE",
-      "intensity": 0.38
+      "intensity": 0.2
     },
-    "ambientSkyHex": "#7FA6D6",
-    "ambientEquatorHex": "#A6B0BA",
-    "ambientGroundHex": "#4B4843",
-    "iblIntensity": 0.95,
-    "shadowStrength": 0.8
+    "ambientSkyHex": "#82A8D4",
+    "ambientEquatorHex": "#B0B8C0",
+    "ambientGroundHex": "#524E48",
+    "iblIntensity": 0.92,
+    "shadowStrength": 0.82
   },
   "colorGrading": {
-    "tonemapper": "ACES",
-    "postExposure": 0.15,
+    "tonemapper": "Neutral",
+    "postExposure": 0.0,
     "contrast": 12.0,
-    "saturation": 4.0,
-    "whiteBalanceTemp": 3.0
+    "saturation": 2.0,
+    "whiteBalanceTemp": 0.0
   },
   "readability": {
-    "terrainSaturationMul": 0.88,
+    "terrainSaturationMul": 0.96,
     "terrainLumaClamp": [
-      0.12,
-      0.78
+      0.06,
+      0.94
     ],
-    "propSaturationMul": 0.92,
+    "propSaturationMul": 0.98,
     "unitSaturationMul": 1.05,
-    "houseColorSaturationMul": 0.94,
-    "unitRimHighlight": 0.11
+    "houseColorSaturationMul": 0.95,
+    "unitRimHighlight": 0.08
   },
   "atmosphere": {
     "fogStartMeters": 140.0,

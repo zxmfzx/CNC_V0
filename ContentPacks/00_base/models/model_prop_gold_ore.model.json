@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "model_prop_gold_ore",
   "category": "Prop",
-  "meshUri": "pack://models/props/prop_gold_ore_cluster.glb",
+  "meshUri": "pack://models/props/prop_boulder_01.glb",
   "transform": {
-    "uniformScale": 1.0,
+    "uniformScale": 0.64,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -13,11 +13,10 @@
     ]
   },
   "rendering": {
-    "castShadows": false,
-    "receiveShadows": false
+    "castShadows": true,
+    "receiveShadows": true
   },
   "materialSlots": {
-    "OreDecal": "mat_decal_gold_ore",
-    "GoldOre": "mat_prop_gold_ore"
+    "Boulder": "mat_prop_gold_ore"
   }
 }

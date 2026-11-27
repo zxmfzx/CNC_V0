@@ -17,8 +17,7 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "OreDecal": "mat_decal_gold_ore",
-    "Concrete": "mat_prop_concrete_wall",
+    "Concrete": "mat_prop_concrete_trim",
     "Steel": "mat_prop_dark_steel",
     "GoldOre": "mat_prop_gold_ore"
   }

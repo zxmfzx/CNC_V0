@@ -282,24 +282,57 @@ namespace Cnc.MapData
                     float roadCore = 1f - SmoothStep(1.8f, 5.2f, rawRoadDist + edgeWarp * SmoothStep(1.2f, 3.4f, rawRoadDist));
                     float wRoad = roadCore * roadWaterGate * roadSlopeGate * (0.68f + 0.12f * nDetail);
 
+                    bool hasDistinctInnerCore = false;
                     if (hasIslands)
                     {
-                        float dInnerMin = 9999f;
                         for (int i = 0; i < gen.Islands.Count; i++)
                         {
-                            var isl = gen.Islands[i];
-                            if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
-                            float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
-                            float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
-                            float ratio = Math.Max(0.25f, Math.Min(0.92f, isl.InnerGrassRatio));
-                            float cr = Math.Max(1f, isl.CornerRadiusMeters * ratio);
-                            float di = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx * ratio, hz * ratio, isl.RotationDeg, cr);
-                            if (di < dInnerMin) dInnerMin = di;
+                            if (gen.Islands[i] != null && gen.Islands[i].InnerGrassRatio < 0.90f)
+                            {
+                                hasDistinctInnerCore = true;
+                                break;
+                            }
                         }
 
-                        float rimNoise = (nMacro - 0.5f) * 4.5f + (nMid - 0.5f) * 3.6f + (nDetail - 0.5f) * 2.0f;
-                        float sandyApron = SmoothStep(-4.2f, 3.6f, dInnerMin + rimNoise);
-                        wShore = Lerp(0.02f, Math.Max(wShore, 0.84f), sandyApron);
+                        if (hasDistinctInnerCore)
+                        {
+                            float dInnerMin = 9999f;
+                            for (int i = 0; i < gen.Islands.Count; i++)
+                            {
+                                var isl = gen.Islands[i];
+                                if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
+                                float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                                float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                                float ratio = Math.Max(0.25f, Math.Min(0.92f, isl.InnerGrassRatio));
+                                float cr = Math.Max(1f, isl.CornerRadiusMeters * ratio);
+                                float di = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx * ratio, hz * ratio, isl.RotationDeg, cr);
+                                if (di < dInnerMin) dInnerMin = di;
+                            }
+
+                            float rimNoise = (nMacro - 0.5f) * 4.5f + (nMid - 0.5f) * 3.6f + (nDetail - 0.5f) * 2.0f;
+                            float sandyApron = SmoothStep(-4.2f, 3.6f, dInnerMin + rimNoise);
+                            wShore = Lerp(0.02f, Math.Max(wShore, 0.84f), sandyApron);
+                        }
+                        else
+                        {
+                            float dIslandEdgeMin = 9999f;
+                            for (int i = 0; i < gen.Islands.Count; i++)
+                            {
+                                var isl = gen.Islands[i];
+                                if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
+                                float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                                float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                                float di = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx, hz, isl.RotationDeg, Math.Max(1f, isl.CornerRadiusMeters));
+                                if (di < dIslandEdgeMin) dIslandEdgeMin = di;
+                            }
+
+                            float bluffRim = SmoothStep(-2.8f, 1.5f, dIslandEdgeMin + (nMacro - 0.5f) * 2.6f + (nMid - 0.5f) * 1.6f);
+                            float lowShore = bounds.HasWater
+                                ? (1f - SmoothStep(waterLevel + 0.2f, waterLevel + 2.2f, h + (nMid - 0.5f) * 0.8f))
+                                : 0f;
+                            float slopeGravel = SmoothStep(8.0f, 18.0f, slopeDeg) * 0.65f;
+                            wShore = Clamp01(Math.Max(lowShore, Math.Max(bluffRim * 0.50f, slopeGravel)));
+                        }
                     }
 
                     float cwDeck = 0f;
@@ -307,12 +340,16 @@ namespace Cnc.MapData
                     {
                         float cwCoreUnion = 0f;
                         float dInnerBridgeMin = 9999f;
+                        float dIslEdgeMin = 9999f;
                         for (int i = 0; i < gen.Islands.Count; i++)
                         {
                             var isl = gen.Islands[i];
                             if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
                             float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
                             float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                            float crOuter = Math.Max(1f, isl.CornerRadiusMeters);
+                            float dEdge = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx, hz, isl.RotationDeg, crOuter);
+                            if (dEdge < dIslEdgeMin) dIslEdgeMin = dEdge;
                             float ratio = Math.Max(0.25f, Math.Min(0.92f, isl.InnerGrassRatio));
                             float cr = Math.Max(1f, isl.CornerRadiusMeters * ratio);
                             float di = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx * ratio, hz * ratio, isl.RotationDeg, cr);
@@ -327,11 +364,20 @@ namespace Cnc.MapData
                             float cwCore = 1f - SmoothStep(halfW * 0.52f, halfW * 0.92f, dCw + (nDetail - 0.5f) * 0.9f);
                             cwCoreUnion = 1f - (1f - cwCoreUnion) * (1f - cwCore);
                         }
-                        if (cwCoreUnion > 0.02f && dInnerBridgeMin > 2.2f)
+                        if (cwCoreUnion > 0.02f)
                         {
-                            float bridgeFactor = cwCoreUnion * SmoothStep(2.5f, 9.5f, dInnerBridgeMin);
-                            cwDeck = Math.Max(cwDeck, bridgeFactor * 0.65f);
-                            wRoad = Math.Max(wRoad, bridgeFactor * 0.62f);
+                            if (hasDistinctInnerCore && dInnerBridgeMin > 2.2f)
+                            {
+                                float bridgeFactor = cwCoreUnion * SmoothStep(2.5f, 9.5f, dInnerBridgeMin);
+                                cwDeck = Math.Max(cwDeck, bridgeFactor * 0.65f);
+                                wRoad = Math.Max(wRoad, bridgeFactor * 0.62f);
+                            }
+                            else if (!hasDistinctInnerCore)
+                            {
+                                float bridgeFactor = cwCoreUnion * SmoothStep(-4.0f, 3.0f, dIslEdgeMin);
+                                cwDeck = Math.Max(cwDeck, bridgeFactor * 0.58f);
+                                wRoad = Math.Max(wRoad, bridgeFactor * 0.62f);
+                            }
                         }
                     }
 
@@ -348,7 +394,9 @@ namespace Cnc.MapData
                     // Mineralized gravel/earth pads beneath ore nodes & visible command-post gravel aprons under spawn yards
                     float fMask = forestMask[y * sRes + x];
                     float meadowMottle = hasIslands
-                        ? Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.44f) * 1.65f) * 0.36f
+                        ? (hasDistinctInnerCore
+                            ? Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.44f) * 1.65f) * 0.36f
+                            : Clamp01((nMacro * 0.62f + nMid * 0.38f - 0.46f) * 1.75f) * 0.22f)
                         : Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.52f) * 1.35f) * 0.22f;
                     float aboveWater = bounds.HasWater ? SmoothStep(waterLevel + 1.6f, waterLevel + 4.0f, h) : 1f;
                     float wWoodland = Clamp01(fMask * (0.48f + 0.24f * nDetail) + meadowMottle) * aboveWater;
@@ -360,14 +408,30 @@ namespace Cnc.MapData
                             var rn = resourceNodes[rIdx].PositionXZ;
                             if (rn == null || rn.Length < 2) continue;
                             float od = Distance2D(wx, wz, rn[0], rn[1]) + (nMid - 0.5f) * 2.2f + (nDetail - 0.5f) * 1.2f;
-                            float maxR = hasIslands ? 4.0f : 10.5f;
+                            float maxR = hasIslands ? 7.2f : 10.5f;
                             if (od < maxR)
                             {
                                 float orePad = hasIslands
-                                    ? (1f - SmoothStep(1.6f, 4.0f, od))
+                                    ? (1f - SmoothStep(3.2f, 7.2f, od))
                                     : (1f - SmoothStep(4.5f, 10.5f, od));
-                                wRoad = Math.Max(wRoad, orePad * (hasIslands ? 0.38f : 0.64f));
-                                wWoodland = Math.Max(wWoodland, orePad * 0.14f);
+                                wRoad = Math.Max(wRoad, orePad * (hasIslands ? 0.52f : 0.64f));
+                                wWoodland = Math.Max(wWoodland, orePad * (hasIslands ? 0.14f : 0.14f));
+                            }
+                        }
+                    }
+
+                    if (spec.PlacedProps != null)
+                    {
+                        for (int propIdx = 0; propIdx < spec.PlacedProps.Count; propIdx++)
+                        {
+                            var prop = spec.PlacedProps[propIdx];
+                            if (prop?.Position == null || prop.Position.Length < 3 || string.IsNullOrEmpty(prop.ModelId)) continue;
+                            if (prop.ModelId.IndexOf("derrick", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            float dd = Distance2D(wx, wz, prop.Position[0], prop.Position[2]) + (nMid - 0.5f) * 1.4f + (nDetail - 0.5f) * 0.8f;
+                            if (dd < 6.2f)
+                            {
+                                float derrickPad = 1f - SmoothStep(2.6f, 6.2f, dd);
+                                wRoad = Math.Max(wRoad, derrickPad * 0.38f);
                             }
                         }
                     }
@@ -483,6 +547,28 @@ namespace Cnc.MapData
             {
                 float seaFloor = (gen.Coast != null ? gen.Coast.SeaFloorMeters : 0.8f) + nMacro * 0.22f + nMid * 0.10f;
                 h = seaFloor;
+
+                float cwUnion = 0f;
+                float cwCorridorMax = 0f;
+                float targetCwH = 6.1f;
+                if (gen.Causeways != null)
+                {
+                    for (int i = 0; i < gen.Causeways.Count; i++)
+                    {
+                        var cw = gen.Causeways[i];
+                        if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
+                        float halfW = Math.Max(3.5f, cw.WidthMeters * 0.5f);
+                        float dCw = DistToSegment2D(wx, wz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
+                        float cwCorridor = 1f - SmoothStep(halfW - 1.2f, halfW + 2.2f, dCw);
+                        if (cwCorridor > cwCorridorMax) cwCorridorMax = cwCorridor;
+
+                        float bankWarp = (nMid * 1.1f + nFine * 0.7f) * SmoothStep(halfW * 0.85f, halfW + 3.2f, dCw);
+                        float cwMask = 1f - SmoothStep(halfW, halfW + 4.2f, dCw + bankWarp);
+                        cwUnion = 1f - (1f - cwUnion) * (1f - cwMask);
+                        if (cwMask > 0.01f) targetCwH = cw.HeightMeters;
+                    }
+                }
+
                 for (int i = 0; i < gen.Islands.Count; i++)
                 {
                     var isl = gen.Islands[i];
@@ -490,31 +576,23 @@ namespace Cnc.MapData
                     float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
                     float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
                     float dBox = SignedDistRotatedRoundedBox(wx, wz, isl.CenterXZ[0], isl.CenterXZ[1], hx, hz, isl.RotationDeg, Math.Max(1f, isl.CornerRadiusMeters));
-                    float rimWarp = (nMid * 2.2f + nFine * 1.1f) * SmoothStep(-4f, 5f, dBox);
-                    float mask = 1f - SmoothStep(0f, Math.Max(4f, isl.FalloffMeters), dBox + rimWarp);
-                    float topH = isl.HeightMeters + nMacro * 0.16f + nFine * 0.06f;
-                    h = Math.Max(h, Lerp(seaFloor, topH, mask));
+
+                    float edgeZone = SmoothStep(-5.5f, 4.5f, dBox);
+                    float rimWarp = ((ridge - 0.38f) * 3.8f + nMacro2 * 2.5f + nMid * 2.1f + nFine * 0.9f) * edgeZone * (1f - cwCorridorMax * 0.85f);
+                    float topH = isl.HeightMeters + nMacro * 0.24f + nMid * 0.09f;
+                    float rampBlend = SmoothStep(-15.0f, 0.5f, dBox) * cwCorridorMax;
+                    float gradedTopH = Lerp(topH, targetCwH, rampBlend);
+                    float rawMask = 1f - SmoothStep(0f, Math.Max(3.6f, isl.FalloffMeters), dBox + rimWarp);
+                    // Subtle rocky coastal terrace bench mid-cliff (away from bridge ramps) for layered cliff shadows
+                    float terrace = (1f - cwCorridorMax) * (float)Math.Sin(rawMask * Math.PI * 2.0) * 0.08f
+                                  * SmoothStep(0.15f, 0.45f, rawMask) * (1f - SmoothStep(0.55f, 0.85f, rawMask));
+                    float mask = Clamp01(rawMask + terrace);
+                    h = Math.Max(h, Lerp(seaFloor, gradedTopH, mask));
                 }
 
-                if (gen.Causeways != null)
+                if (cwUnion > 0.001f)
                 {
-                    float cwUnion = 0f;
-                    float targetCwH = 6.8f;
-                    for (int i = 0; i < gen.Causeways.Count; i++)
-                    {
-                        var cw = gen.Causeways[i];
-                        if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
-                        float halfW = Math.Max(3.5f, cw.WidthMeters * 0.5f);
-                        float dCw = DistToSegment2D(wx, wz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
-                        float bankWarp = (nMid * 1.4f + nFine * 0.8f) * SmoothStep(halfW * 0.85f, halfW + 4.5f, dCw);
-                        float cwMask = 1f - SmoothStep(halfW, halfW + 6.5f, dCw + bankWarp);
-                        cwUnion = 1f - (1f - cwUnion) * (1f - cwMask);
-                        if (cwMask > 0.01f) targetCwH = cw.HeightMeters;
-                    }
-                    if (cwUnion > 0.001f)
-                    {
-                        h = Math.Max(h, Lerp(seaFloor, targetCwH + nFine * 0.04f, cwUnion));
-                    }
+                    h = Math.Max(h, Lerp(seaFloor, targetCwH + nFine * 0.03f, cwUnion));
                 }
             }
             else if (gen.Coast != null && gen.Coast.Enabled)

@@ -81,6 +81,19 @@ inline half3 CncApplyHeightDistanceFog(half3 color, float3 worldPos)
     return color;
 }
 
+inline float CncAntiTileNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    float4 off = frac(sin(float4(
+        dot(i, float2(127.1, 311.7)),
+        dot(i + float2(1.0, 0.0), float2(127.1, 311.7)),
+        dot(i + float2(0.0, 1.0), float2(127.1, 311.7)),
+        dot(i + float2(1.0, 1.0), float2(127.1, 311.7)))) * 43758.5453);
+    return lerp(lerp(off.x, off.y, u.x), lerp(off.z, off.w, u.x), u.y);
+}
+
 inline float2 CncRotateUV(float2 uv, half angleRad)
 {
     half s, c;
@@ -96,9 +109,25 @@ inline half4 CncSampleAntiTiling(TEXTURE2D_PARAM(tex, samp), float2 uv, half rot
         return baseSample;
     }
 
+    half mask = (half)smoothstep(0.24, 0.76, CncAntiTileNoise(uv * 0.21)) * saturate(blend * 2.1h);
     float2 rotUv = CncRotateUV(uv * 0.73 + float2(0.37, 0.61), rotRad);
     half4 rotSample = SAMPLE_TEXTURE2D(tex, samp, rotUv);
-    return lerp(baseSample, rotSample, blend);
+    return lerp(baseSample, rotSample, mask);
+}
+
+inline half3 CncSampleAntiTilingNormal(TEXTURE2D_PARAM(tex, samp), float2 uv, half normalScale, half rotRad, half blend)
+{
+    half3 baseN = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uv), normalScale);
+    if (blend <= 0.001h)
+    {
+        return baseN;
+    }
+
+    half mask = (half)smoothstep(0.24, 0.76, CncAntiTileNoise(uv * 0.21)) * saturate(blend * 2.1h);
+    float2 rotUv = CncRotateUV(uv * 0.73 + float2(0.37, 0.61), rotRad);
+    half3 rotN = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, rotUv), normalScale);
+    rotN.xy = (half2)CncRotateUV(rotN.xy, -rotRad);
+    return normalize(lerp(baseN, rotN, mask));
 }
 
 inline half4 CncHeightBlend4(half4 weights, half4 heights, half sharpness)

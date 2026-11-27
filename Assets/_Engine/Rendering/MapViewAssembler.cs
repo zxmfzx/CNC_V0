@@ -104,18 +104,18 @@ namespace Cnc.Rendering
             Material waterMat = null;
             if (bounds.HasWater)
             {
-                waterMat = materials.BuildWaterMaterial(biome);
+                waterMat = await materials.BuildWaterMaterialAsync(biome);
                 var seaMesh = BuildSubdividedPlaneMesh(
                     bounds.WidthMeters + outerApronMeters * 2f,
                     bounds.HeightMeters + outerApronMeters * 2f,
-                    40, scope, "SeaPlaneMesh");
+                    180, scope, "SeaPlaneMesh");
                 CreateStaticObject("Water_SeaPlane", seaMesh, waterMat, root.transform,
                     new Vector3(0f, bounds.WaterLevelMeters, 0f), castShadows: false, scope);
             }
 
             if (map.Spec.WaterBodies != null && map.Spec.WaterBodies.Count > 0)
             {
-                waterMat ??= materials.BuildWaterMaterial(biome);
+                waterMat ??= await materials.BuildWaterMaterialAsync(biome);
                 for (int i = 0; i < map.Spec.WaterBodies.Count; i++)
                 {
                     var wb = map.Spec.WaterBodies[i];
@@ -164,7 +164,7 @@ namespace Cnc.Rendering
                     float px = prop.Position != null && prop.Position.Length >= 1 ? prop.Position[0] : 0f;
                     float yOff = prop.Position != null && prop.Position.Length >= 2 ? prop.Position[1] : 0f;
                     float pz = prop.Position != null && prop.Position.Length >= 3 ? prop.Position[2] : 0f;
-                    float py = map.Terrain.SampleHeight(px, pz) + yOff;
+                    float py = SampleSmoothVisualHeight(map.Terrain, px, pz) + yOff;
                     go.transform.localPosition = new Vector3(px, py, pz);
                     go.transform.localRotation = Quaternion.Euler(0f, prop.YawDeg, 0f);
                     go.transform.localScale = Vector3.one * Mathf.Max(0.1f, prop.Scale);
@@ -214,8 +214,8 @@ namespace Cnc.Rendering
             float halfW = totalW * 0.5f;
             float halfH = totalH * 0.5f;
             // Adaptive per-chunk mesh resolution: supports 512m+ grand maps at full 2m cliff crispness with only 64 chunks!
-            float cell = Mathf.Max(1f, bounds.CellSizeMeters);
-            int vertsPerSide = Mathf.Clamp(Mathf.RoundToInt(chunkSize / cell) + 1, 17, 65);
+            float visualStep = Mathf.Min(Mathf.Max(1f, bounds.CellSizeMeters), 1f);
+            int vertsPerSide = Mathf.Clamp(Mathf.RoundToInt(chunkSize / visualStep) + 1, 17, 65);
 
             int built = 0;
             for (int cz = 0; cz < chunksZ; cz++)
@@ -247,11 +247,11 @@ namespace Cnc.Rendering
                             float wx = Mathf.Lerp(xMin, xMax, tx);
                             float u = (wx + halfW) / totalW;
 
-                            float wy = map.Terrain.SampleHeight(wx, wz);
-                            var n = map.Terrain.SampleNormal(wx, wz);
+                            float wy = SampleSmoothVisualHeight(map.Terrain, wx, wz);
+                            var wn = SampleSmoothVisualNormal(map.Terrain, wx, wz);
                             int idx = iz * vertsPerSide + ix;
                             verts[idx] = new Vector3(wx, wy, wz);
-                            norms[idx] = new Vector3(n.X, n.Y, n.Z);
+                            norms[idx] = wn;
                             uvs[idx] = new Vector2(u, v);
                         }
                     }
@@ -304,19 +304,19 @@ namespace Cnc.Rendering
             float outH = halfH + apronWidth;
 
             // Match inner terrain chunk edge vertex density along map perimeter & cleanly fill corners.
-            float cell = Mathf.Max(1f, bounds.CellSizeMeters);
-            int edgeVertsX = Mathf.Clamp(Mathf.RoundToInt(totalW / cell) + 1, 65, 257);
-            int edgeVertsZ = Mathf.Clamp(Mathf.RoundToInt(totalH / cell) + 1, 65, 257);
+            float visualStep = Mathf.Min(Mathf.Max(1f, bounds.CellSizeMeters), 1f);
+            int edgeVertsX = Mathf.Clamp(Mathf.RoundToInt(totalW / visualStep) + 1, 65, 513);
+            int edgeVertsZ = Mathf.Clamp(Mathf.RoundToInt(totalH / visualStep) + 1, 65, 513);
 
-            BuildApronStrip("Apron_South", -halfW, halfW, -outH, -halfH + 1.5f, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_North", -halfW, halfW, halfH - 1.5f, outH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_West", -outW, -halfW + 1.5f, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_East", halfW - 1.5f, outW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_South", -halfW, halfW, -outH, -halfH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_North", -halfW, halfW, halfH, outH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_West", -outW, -halfW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_East", halfW, outW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
 
-            BuildApronStrip("Apron_SW", -outW, -halfW + 1.5f, -outH, -halfH + 1.5f, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_SE", halfW - 1.5f, outW, -outH, -halfH + 1.5f, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_NW", -outW, -halfW + 1.5f, halfH - 1.5f, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
-            BuildApronStrip("Apron_NE", halfW - 1.5f, outW, halfH - 1.5f, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_SW", -outW, -halfW, -outH, -halfH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_SE", halfW, outW, -outH, -halfH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_NW", -outW, -halfW, halfH, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
+            BuildApronStrip("Apron_NE", halfW, outW, halfH, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, terrainMat, parent, scope);
         }
 
         private static void BuildApronStrip(
@@ -348,14 +348,12 @@ namespace Cnc.Rendering
                     float cx = Mathf.Clamp(wx, -halfW, halfW);
                     float u = (cx + halfW) / totalW;
 
-                    float edgeDist = Mathf.Max(Mathf.Abs(wx) - halfW, Mathf.Abs(wz) - halfH);
-                    float overlapDrop = edgeDist < 0f ? -0.06f : 0f;
-                    float wy = terrain.SampleHeight(cx, cz) + overlapDrop;
-                    var n = terrain.SampleNormal(cx, cz);
+                    float wy = SampleSmoothVisualHeight(terrain, cx, cz);
+                    var wn = SampleSmoothVisualNormal(terrain, cx, cz);
 
                     int idx = iz * vxCount + ix;
                     verts[idx] = new Vector3(wx, wy, wz);
-                    norms[idx] = new Vector3(n.X, n.Y, n.Z);
+                    norms[idx] = wn;
                     uvs[idx] = new Vector2(u, v);
                 }
             }
@@ -489,6 +487,73 @@ namespace Cnc.Rendering
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>
+        /// C2 uniform cubic B-spline visual sampler over the TerrainHeightGrid lattice.
+        /// Eliminates 45-degree 2m diagonal staircase teeth on upper cliff crests and shorelines
+        /// while preserving flat plateau elevations and steep cliff contrast without simulation mutation.
+        /// </summary>
+        private static float SampleSmoothVisualHeight(ITerrainSampler terrain, float wx, float wz)
+        {
+            int gw = Mathf.Max(2, terrain.GridWidth);
+            int gh = Mathf.Max(2, terrain.GridHeight);
+            float halfW = terrain.WorldWidthMeters * 0.5f;
+            float halfH = terrain.WorldHeightMeters * 0.5f;
+            float stepX = terrain.WorldWidthMeters / (gw - 1);
+            float stepZ = terrain.WorldHeightMeters / (gh - 1);
+            float gx = Mathf.Clamp((wx + halfW) / stepX, 0f, gw - 1f);
+            float gz = Mathf.Clamp((wz + halfH) / stepZ, 0f, gh - 1f);
+
+            int ix = Mathf.FloorToInt(gx);
+            int iz = Mathf.FloorToInt(gz);
+            EvalBSplineWeights(gx - ix, out float wx0, out float wx1, out float wx2, out float wx3);
+            EvalBSplineWeights(gz - iz, out float wz0, out float wz1, out float wz2, out float wz3);
+
+            int cx0 = Mathf.Clamp(ix - 1, 0, gw - 1);
+            int cx1 = Mathf.Clamp(ix, 0, gw - 1);
+            int cx2 = Mathf.Clamp(ix + 1, 0, gw - 1);
+            int cx3 = Mathf.Clamp(ix + 2, 0, gw - 1);
+
+            float lx0 = -halfW + cx0 * stepX;
+            float lx1 = -halfW + cx1 * stepX;
+            float lx2 = -halfW + cx2 * stepX;
+            float lx3 = -halfW + cx3 * stepX;
+
+            float sum = 0f;
+            for (int dz = -1; dz <= 2; dz++)
+            {
+                float wzWeight = dz == -1 ? wz0 : (dz == 0 ? wz1 : (dz == 1 ? wz2 : wz3));
+                int cz = Mathf.Clamp(iz + dz, 0, gh - 1);
+                float lz = -halfH + cz * stepZ;
+                float row = terrain.SampleHeight(lx0, lz) * wx0
+                          + terrain.SampleHeight(lx1, lz) * wx1
+                          + terrain.SampleHeight(lx2, lz) * wx2
+                          + terrain.SampleHeight(lx3, lz) * wx3;
+                sum += row * wzWeight;
+            }
+            return sum;
+        }
+
+        private static void EvalBSplineWeights(float t, out float w0, out float w1, out float w2, out float w3)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            float omt = 1f - t;
+            w0 = (omt * omt * omt) * (1f / 6f);
+            w1 = (3f * t3 - 6f * t2 + 4f) * (1f / 6f);
+            w2 = (-3f * t3 + 3f * t2 + 3f * t + 1f) * (1f / 6f);
+            w3 = t3 * (1f / 6f);
+        }
+
+        private static Vector3 SampleSmoothVisualNormal(ITerrainSampler terrain, float wx, float wz)
+        {
+            const float eps = 0.5f;
+            float hL = SampleSmoothVisualHeight(terrain, wx - eps, wz);
+            float hR = SampleSmoothVisualHeight(terrain, wx + eps, wz);
+            float hD = SampleSmoothVisualHeight(terrain, wx, wz - eps);
+            float hU = SampleSmoothVisualHeight(terrain, wx, wz + eps);
+            return new Vector3(hL - hR, 2f * eps, hD - hU).normalized;
         }
 
         private static GameObject CreateStaticObject(string name, Mesh mesh, Material mat, Transform parent, Vector3 pos, bool castShadows, DisposableScope scope)

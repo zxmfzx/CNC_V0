@@ -16,8 +16,11 @@ namespace Cnc.Core
 
     public sealed class StyleLightingSpec
     {
+        public const float ReferenceSunElevationDeg = 48f;
+
         [JsonProperty("sunAzimuthDeg")] public float SunAzimuthDeg { get; init; } = 38f;
         [JsonProperty("sunElevationDeg")] public float SunElevationDeg { get; init; } = 48f;
+        [JsonProperty("normalizeGroundIrradiance")] public bool NormalizeGroundIrradiance { get; init; } = true;
         [JsonProperty("sunColorHex")] public string SunColorHex { get; init; } = "#FFF5E4";
         [JsonProperty("sunIntensity")] public float SunIntensity { get; init; } = 2.4f;
         [JsonProperty("fillLight1")] public FillLightSpec FillLight1 { get; init; } = new FillLightSpec();
@@ -26,22 +29,31 @@ namespace Cnc.Core
         [JsonProperty("ambientGroundHex")] public string AmbientGroundHex { get; init; } = "#4B4843";
         [JsonProperty("iblIntensity")] public float IblIntensity { get; init; } = 0.95f;
         [JsonProperty("shadowStrength")] public float ShadowStrength { get; init; } = 0.82f;
+
+        public float ComputeNormalizedSunIntensity()
+        {
+            if (!NormalizeGroundIrradiance) return SunIntensity;
+            double sinRef = Math.Sin(ReferenceSunElevationDeg * Math.PI / 180.0);
+            double clampedElev = Math.Max(20.0, Math.Min(85.0, SunElevationDeg));
+            double sinCur = Math.Sin(clampedElev * Math.PI / 180.0);
+            return (float)(SunIntensity * (sinRef / sinCur));
+        }
     }
 
     public sealed class StyleColorGradingSpec
     {
-        [JsonProperty("tonemapper")] public string Tonemapper { get; init; } = "ACES";
-        [JsonProperty("postExposure")] public float PostExposure { get; init; } = 0.15f;
-        [JsonProperty("contrast")] public float Contrast { get; init; } = 12f;
-        [JsonProperty("saturation")] public float Saturation { get; init; } = 4f;
-        [JsonProperty("whiteBalanceTemp")] public float WhiteBalanceTemp { get; init; } = 3f;
+        [JsonProperty("tonemapper")] public string Tonemapper { get; init; } = "Neutral";
+        [JsonProperty("postExposure")] public float PostExposure { get; init; } = 0.08f;
+        [JsonProperty("contrast")] public float Contrast { get; init; } = 10f;
+        [JsonProperty("saturation")] public float Saturation { get; init; } = 0f;
+        [JsonProperty("whiteBalanceTemp")] public float WhiteBalanceTemp { get; init; } = 0f;
     }
 
     public sealed class StyleReadabilitySpec
     {
-        [JsonProperty("terrainSaturationMul")] public float TerrainSaturationMul { get; init; } = 0.88f;
-        [JsonProperty("terrainLumaClamp")] public float[] TerrainLumaClamp { get; init; } = new[] { 0.12f, 0.78f };
-        [JsonProperty("propSaturationMul")] public float PropSaturationMul { get; init; } = 0.92f;
+        [JsonProperty("terrainSaturationMul")] public float TerrainSaturationMul { get; init; } = 0.96f;
+        [JsonProperty("terrainLumaClamp")] public float[] TerrainLumaClamp { get; init; } = new[] { 0.06f, 0.94f };
+        [JsonProperty("propSaturationMul")] public float PropSaturationMul { get; init; } = 0.98f;
         [JsonProperty("unitSaturationMul")] public float UnitSaturationMul { get; init; } = 1.04f;
         [JsonProperty("houseColorSaturationMul")] public float HouseColorSaturationMul { get; init; } = 0.94f;
         [JsonProperty("unitRimHighlight")] public float UnitRimHighlight { get; init; } = 0.10f;
@@ -95,6 +107,7 @@ namespace Cnc.Core
     public sealed class MaterialPbrSpec
     {
         [JsonProperty("albedoTintHex")] public string AlbedoTintHex { get; init; } = "#FFFFFF";
+        [JsonProperty("targetAlbedoHex")] public string TargetAlbedoHex { get; init; }
         [JsonProperty("emissiveTintHex")] public string EmissiveTintHex { get; init; } = "#000000";
         [JsonProperty("emissiveIntensity")] public float EmissiveIntensity { get; init; } = 0f;
         [JsonProperty("normalScale")] public float NormalScale { get; init; } = 1f;
@@ -103,6 +116,16 @@ namespace Cnc.Core
         [JsonProperty("aoStrength")] public float AoStrength { get; init; } = 0.85f;
         [JsonProperty("wetnessSmoothness")] public float WetnessSmoothness { get; init; } = 0.78f;
         [JsonProperty("alphaCutoff")] public float AlphaCutoff { get; init; } = 0f;
+
+        public static Float3 ComputeCalibratedLinearTint(Float3 targetLinear, Float3 tintMultiplierLinear, Float3 textureAverageLinear)
+        {
+            float r = ClampGain((targetLinear.X * tintMultiplierLinear.X) / Math.Max(0.04f, textureAverageLinear.X));
+            float g = ClampGain((targetLinear.Y * tintMultiplierLinear.Y) / Math.Max(0.04f, textureAverageLinear.Y));
+            float b = ClampGain((targetLinear.Z * tintMultiplierLinear.Z) / Math.Max(0.04f, textureAverageLinear.Z));
+            return new Float3(r, g, b);
+        }
+
+        private static float ClampGain(float v) => Math.Max(0.10f, Math.Min(4.0f, v));
     }
 
     public sealed class MaterialMappingSpec

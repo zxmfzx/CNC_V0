@@ -123,6 +123,9 @@
         "sunElevationDeg": {
           "type": "number"
         },
+        "normalizeGroundIrradiance": {
+          "type": "boolean"
+        },
         "sunColorHex": {
           "type": "string"
         },

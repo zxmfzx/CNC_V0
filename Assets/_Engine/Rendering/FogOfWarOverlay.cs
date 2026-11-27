@@ -121,7 +121,7 @@ namespace Cnc.Rendering
             _fogTex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
 
             Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarWorldRect, _worldRect);
-            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.52f, 0.62f, 0f));
+            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.28f, 0.40f, 0f));
             Shader.SetGlobalTexture(CncShaderIds.GlobalFogOfWarTex, _fogTex);
         }
 

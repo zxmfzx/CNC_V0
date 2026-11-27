@@ -6,6 +6,7 @@
   "lighting": {
     "sunAzimuthDeg": 56.0,
     "sunElevationDeg": 25.0,
+    "normalizeGroundIrradiance": false,
     "sunColorHex": "#F4E2C6",
     "sunIntensity": 2.35,
     "fillLight1": {

@@ -8,7 +8,7 @@
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
-      0.0,
+      -0.13,
       0.0
     ]
   },
@@ -18,7 +18,7 @@
   },
   "materialSlots": {
     "Soil": "mat_prop_earth_skirt",
-    "Concrete": "mat_prop_concrete_wall",
+    "Concrete": "mat_prop_concrete_trim",
     "ConcreteTrim": "mat_prop_concrete_trim",
     "Steel": "mat_prop_dark_steel"
   }

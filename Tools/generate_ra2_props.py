@@ -132,9 +132,16 @@ class MeshBuilder:
                 self.add_quad(p0, q0, q1, p1, max(0.2, r0 * 0.35), max(0.2, height * 0.35))
                 top_pts.append(q0)
         if cap_top and r1 > 1e-4 and len(top_pts) >= 3:
+            cap_center = (ax, y1 + 0.01, az)
             for i in range(sides):
                 j = (i + 1) % sides
-                self.add_tri((ax, y1 + 0.01, az), top_pts[j], top_pts[i], uv_scale=r1 * 0.35)
+                pts = [cap_center, top_pts[j], top_pts[i]]
+                base = len(self.positions)
+                for pt in pts:
+                    self.positions.append([float(pt[0]), float(pt[1]), float(pt[2])])
+                    self.normals.append([0.0, 1.0, 0.0])
+                    self.uvs.append([0.5 + (float(pt[0]) - ax) * 0.28, 0.5 + (float(pt[2]) - az) * 0.28])
+                self.indices.extend([base, base + 1, base + 2])
 
 
 def export_glb(path: Path, parts: list[tuple[str, MeshBuilder]]) -> None:

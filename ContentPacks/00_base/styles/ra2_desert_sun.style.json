@@ -4,47 +4,48 @@
   "extends": "modern_tactical_bright",
   "displayName": "荒漠烈日 2.5D",
   "lighting": {
-    "sunAzimuthDeg": 44.0,
-    "sunElevationDeg": 37.0,
-    "sunColorHex": "#FFEED2",
-    "sunIntensity": 2.45,
+    "sunAzimuthDeg": 104.0,
+    "sunElevationDeg": 36.0,
+    "normalizeGroundIrradiance": true,
+    "sunColorHex": "#FFFDF2",
+    "sunIntensity": 1.48,
     "fillLight1": {
-      "azimuthDeg": 224.0,
+      "azimuthDeg": 284.0,
       "elevationDeg": 26.0,
       "colorHex": "#8CA2BD",
-      "intensity": 0.3
+      "intensity": 0.18
     },
     "ambientSkyHex": "#7E9EC2",
     "ambientEquatorHex": "#B8A992",
     "ambientGroundHex": "#5C4E3C",
-    "iblIntensity": 0.82,
+    "iblIntensity": 0.88,
     "shadowStrength": 0.86
   },
   "colorGrading": {
-    "tonemapper": "ACES",
-    "postExposure": 0.04,
-    "contrast": 18.0,
-    "saturation": -2.0,
-    "whiteBalanceTemp": 9.0
+    "tonemapper": "Neutral",
+    "postExposure": 0.0,
+    "contrast": 13.0,
+    "saturation": 4.0,
+    "whiteBalanceTemp": 0.0
   },
   "readability": {
-    "terrainSaturationMul": 0.78,
+    "terrainSaturationMul": 0.95,
     "terrainLumaClamp": [
-      0.14,
-      0.8
+      0.08,
+      0.94
     ],
-    "propSaturationMul": 0.84,
+    "propSaturationMul": 0.96,
     "unitSaturationMul": 1.05,
     "houseColorSaturationMul": 0.95,
     "unitRimHighlight": 0.04
   },
   "atmosphere": {
-    "fogStartMeters": 160.0,
-    "fogEndMeters": 500.0,
+    "fogStartMeters": 300.0,
+    "fogEndMeters": 680.0,
     "fogHeightFalloff": 0.04,
     "fogColorHex": "#D4C7B2",
     "cloudShadowScaleMeters": 260.0,
-    "cloudShadowStrength": 0.14,
+    "cloudShadowStrength": 0.1,
     "cloudShadowVelocity": [
       0.011,
       0.007

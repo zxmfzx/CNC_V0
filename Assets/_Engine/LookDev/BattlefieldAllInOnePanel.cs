@@ -896,6 +896,7 @@ namespace Cnc.LookDev
                 {
                     SunAzimuthDeg = _sunAzim,
                     SunElevationDeg = _sunElev,
+                    NormalizeGroundIrradiance = cur.Lighting.NormalizeGroundIrradiance,
                     SunColorHex = cur.Lighting.SunColorHex,
                     SunIntensity = _sunInt,
                     FillLight1 = cur.Lighting.FillLight1,

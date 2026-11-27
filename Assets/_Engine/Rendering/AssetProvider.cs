@@ -107,6 +107,8 @@ namespace Cnc.Rendering
             new Dictionary<(string, bool), Texture2D>();
         private readonly Dictionary<(string Uri, bool Srgb), Task<Texture2D>> _inFlightTextures =
             new Dictionary<(string, bool), Task<Texture2D>>();
+        private readonly Dictionary<Texture2D, Vector3> _textureLinearMeanCache =
+            new Dictionary<Texture2D, Vector3>();
 
         private readonly Dictionary<string, GltfImport> _gltfPrototypeCache =
             new Dictionary<string, GltfImport>(StringComparer.OrdinalIgnoreCase);
@@ -144,6 +146,20 @@ namespace Cnc.Rendering
             MidGrayTex = CreateSolidTexture(new Color32(128, 128, 128, 255), linear: true, "Cnc_DefaultMidGray");
             ErrorCheckerTex = CreateErrorCheckerTexture("Cnc_ErrorChecker");
             DefaultCloudTex = CreateSoftCloudTexture("Cnc_DefaultCloud");
+
+            _textureLinearMeanCache[WhiteTex] = Vector3.one;
+            _textureLinearMeanCache[BlackTex] = new Vector3(0.04f, 0.04f, 0.04f);
+            _textureLinearMeanCache[MidGrayTex] = new Vector3(0.5f, 0.5f, 0.5f);
+        }
+
+        public bool TryGetTextureLinearMean(Texture2D tex, out Vector3 linearMean)
+        {
+            if (tex != null && _textureLinearMeanCache.TryGetValue(tex, out linearMean))
+            {
+                return true;
+            }
+            linearMean = Vector3.one;
+            return false;
         }
 
         public Font TryLoadFont(string packUri)
@@ -266,6 +282,13 @@ namespace Cnc.Rendering
                     ? await LoadKtx2Async(physicalPath, srgb)
                     : LoadStandardImage(physicalPath, srgb);
 
+                if (loaded != null && physicalPath.EndsWith(".ktx2", StringComparison.OrdinalIgnoreCase))
+                {
+                    _textureLinearMeanCache[loaded] = loaded.isReadable
+                        ? ComputeLinearMeanFromReadableTexture(loaded, srgb)
+                        : new Vector3(0.5f, 0.5f, 0.5f);
+                }
+
                 if (_scope.IsDisposed)
                 {
                     if (loaded != null) UnityObjectReleaser.Release(loaded);
@@ -336,7 +359,8 @@ namespace Cnc.Rendering
                 }
 
                 byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
-                var gltf = new GltfImport(materialGenerator: _slotTagMatGen);
+                IDeferAgent deferAgent = Application.isPlaying ? null : new UninterruptedDeferAgent();
+                var gltf = new GltfImport(deferAgent: deferAgent, materialGenerator: _slotTagMatGen);
                 bool ok = await gltf.Load(bytes, new Uri(physicalPath));
                 if (_scope.IsDisposed)
                 {
@@ -707,7 +731,7 @@ namespace Cnc.Rendering
             return result != null && result.errorCode == ErrorCode.Success ? result.texture : null;
         }
 
-        private static Texture2D LoadStandardImage(string physicalPath, bool srgb)
+        private Texture2D LoadStandardImage(string physicalPath, bool srgb)
         {
             byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: true, linear: !srgb);
@@ -716,6 +740,9 @@ namespace Cnc.Rendering
                 UnityObjectReleaser.Release(tex);
                 return null;
             }
+
+            // Compute linear RGB mean on CPU BEFORE texture compression and makeNoLongerReadable.
+            _textureLinearMeanCache[tex] = ComputeLinearMeanFromReadableTexture(tex, srgb, mipLevel: 0);
 
             if (srgb && tex.width >= 64 && tex.height >= 64 && (tex.width % 4 == 0) && (tex.height % 4 == 0))
             {
@@ -728,6 +755,66 @@ namespace Cnc.Rendering
                 tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
             }
             return tex;
+        }
+
+        private static Vector3 ComputeLinearMeanFromReadableTexture(Texture2D tex, bool srgb, int mipLevel = -1)
+        {
+            if (tex == null || !tex.isReadable) return new Vector3(0.5f, 0.5f, 0.5f);
+            int targetMip = mipLevel >= 0 ? Math.Min(mipLevel, Math.Max(0, tex.mipmapCount - 1)) : Math.Max(0, tex.mipmapCount - 1);
+            int w = Math.Max(1, tex.width >> targetMip);
+            int h = Math.Max(1, tex.height >> targetMip);
+            Color32[] pixels = tex.GetPixels32(targetMip);
+            if (pixels == null || pixels.Length == 0) return new Vector3(0.5f, 0.5f, 0.5f);
+
+            int stepX = Math.Max(1, w / 64);
+            int stepY = Math.Max(1, h / 64);
+            double sumR = 0.0, sumG = 0.0, sumB = 0.0, weightSum = 0.0;
+            double fallbackR = 0.0, fallbackG = 0.0, fallbackB = 0.0;
+            int totalSamples = 0;
+
+            for (int y = 0; y < h; y += stepY)
+            {
+                int row = y * w;
+                for (int x = 0; x < w; x += stepX)
+                {
+                    int idx = row + x;
+                    if ((uint)idx >= (uint)pixels.Length) continue;
+                    Color32 px = pixels[idx];
+                    float r = px.r * (1f / 255f);
+                    float g = px.g * (1f / 255f);
+                    float b = px.b * (1f / 255f);
+                    if (srgb)
+                    {
+                        r = Mathf.GammaToLinearSpace(r);
+                        g = Mathf.GammaToLinearSpace(g);
+                        b = Mathf.GammaToLinearSpace(b);
+                    }
+
+                    fallbackR += r;
+                    fallbackG += g;
+                    fallbackB += b;
+                    totalSamples++;
+
+                    if (px.a > 8)
+                    {
+                        double aw = px.a * (1.0 / 255.0);
+                        sumR += r * aw;
+                        sumG += g * aw;
+                        sumB += b * aw;
+                        weightSum += aw;
+                    }
+                }
+            }
+
+            if (weightSum >= 1e-3)
+            {
+                return new Vector3((float)(sumR / weightSum), (float)(sumG / weightSum), (float)(sumB / weightSum));
+            }
+            if (totalSamples > 0)
+            {
+                return new Vector3((float)(fallbackR / totalSamples), (float)(fallbackG / totalSamples), (float)(fallbackB / totalSamples));
+            }
+            return new Vector3(0.5f, 0.5f, 0.5f);
         }
 
         private Texture2D CreateSolidTexture(Color32 color, bool linear, string texName)
@@ -842,6 +929,7 @@ namespace Cnc.Rendering
         {
             _textureCache.Clear();
             _inFlightTextures.Clear();
+            _textureLinearMeanCache.Clear();
             _gltfPrototypeCache.Clear();
             _inFlightGltfs.Clear();
             _instancedModelCache.Clear();

@@ -1,50 +1,51 @@
 {
   "schemaVersion": 1,
   "id": "ra2_coastal_tactical",
-  "extends": "modern_military_gritty",
+  "extends": "modern_tactical_bright",
   "displayName": "海岸战术 2.5D",
   "lighting": {
-    "sunAzimuthDeg": 116.0,
-    "sunElevationDeg": 50.0,
-    "sunColorHex": "#FFF6E6",
-    "sunIntensity": 3.00,
+    "sunAzimuthDeg": 104.0,
+    "sunElevationDeg": 36.0,
+    "normalizeGroundIrradiance": true,
+    "sunColorHex": "#FFFBF0",
+    "sunIntensity": 1.46,
     "fillLight1": {
-      "azimuthDeg": 296.0,
-      "elevationDeg": 30.0,
-      "colorHex": "#82B0DE",
-      "intensity": 0.30
+      "azimuthDeg": 284.0,
+      "elevationDeg": 26.0,
+      "colorHex": "#6E96C4",
+      "intensity": 0.16
     },
-    "ambientSkyHex": "#7AA8D6",
-    "ambientEquatorHex": "#96A8BA",
-    "ambientGroundHex": "#424542",
-    "iblIntensity": 0.94,
-    "shadowStrength": 0.80
+    "ambientSkyHex": "#6890BC",
+    "ambientEquatorHex": "#928A7C",
+    "ambientGroundHex": "#4E4333",
+    "iblIntensity": 0.95,
+    "shadowStrength": 0.88
   },
   "colorGrading": {
-    "tonemapper": "ACES",
-    "postExposure": 0.16,
-    "contrast": 22.0,
+    "tonemapper": "Neutral",
+    "postExposure": 0.0,
+    "contrast": 13.0,
     "saturation": 4.0,
-    "whiteBalanceTemp": 0.0
+    "whiteBalanceTemp": 1.0
   },
   "readability": {
-    "terrainSaturationMul": 0.84,
+    "terrainSaturationMul": 0.98,
     "terrainLumaClamp": [
-      0.16,
-      0.88
+      0.08,
+      0.92
     ],
-    "propSaturationMul": 0.92,
-    "unitSaturationMul": 1.08,
+    "propSaturationMul": 1.0,
+    "unitSaturationMul": 1.06,
     "houseColorSaturationMul": 0.96,
-    "unitRimHighlight": 0.04
+    "unitRimHighlight": 0.05
   },
   "atmosphere": {
-    "fogStartMeters": 180.0,
-    "fogEndMeters": 560.0,
-    "fogHeightFalloff": 0.04,
-    "fogColorHex": "#C8DDF0",
-    "cloudShadowScaleMeters": 230.0,
-    "cloudShadowStrength": 0.18,
+    "fogStartMeters": 340.0,
+    "fogEndMeters": 760.0,
+    "fogHeightFalloff": 0.035,
+    "fogColorHex": "#B8CBD6",
+    "cloudShadowScaleMeters": 240.0,
+    "cloudShadowStrength": 0.1,
     "cloudShadowVelocity": [
       0.012,
       0.008

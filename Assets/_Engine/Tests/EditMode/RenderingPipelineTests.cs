@@ -75,6 +75,8 @@ namespace Cnc.Tests.EditMode
             Assert.AreEqual(2048, snowAlb.width);
             Assert.AreEqual(2048, snowAlb.height);
             Assert.IsFalse(snowAlb.isReadable, "CPU pixel mirror must be freed via makeNoLongerReadable: true.");
+            Assert.IsTrue(assets.TryGetTextureLinearMean(snowAlb, out var snowMean));
+            Assert.Greater(snowMean.x, 0.3f);
 
             var missing = assets.LoadTextureAsync("pack://textures/does_not_exist.png", srgb: true).GetAwaiter().GetResult();
             Assert.AreSame(assets.ErrorCheckerTex, missing);
@@ -101,6 +103,7 @@ namespace Cnc.Tests.EditMode
             director.ApplyStyleImmediate(bright);
             var brightReadability = Shader.GetGlobalVector(CncShaderIds.GlobalReadabilityParams);
             Assert.AreEqual(bright.Readability.TerrainSaturationMul, brightReadability.x, 1e-3f);
+            Assert.AreEqual(bright.Lighting.ComputeNormalizedSunIntensity(), director.EffectiveSunIntensity, 1e-3f);
 
             director.ApplyStyleImmediate(gritty);
             var grittyReadability = Shader.GetGlobalVector(CncShaderIds.GlobalReadabilityParams);

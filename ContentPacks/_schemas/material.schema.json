@@ -63,6 +63,12 @@
         "albedoTintHex": {
           "type": "string"
         },
+        "targetAlbedoHex": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "emissiveTintHex": {
           "type": "string"
         },

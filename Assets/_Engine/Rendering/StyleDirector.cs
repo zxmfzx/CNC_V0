@@ -28,6 +28,7 @@ namespace Cnc.Rendering
         private const int EnvCubemapSize = 32;
 
         public StyleSpec ActiveStyle { get; private set; }
+        public float EffectiveSunIntensity => _sunLight != null ? _sunLight.intensity : 0f;
 
         public StyleDirector(Transform rootParent, AssetProvider assets, DisposableScope scope)
         {
@@ -94,7 +95,7 @@ namespace Cnc.Rendering
             var l = style.Lighting ?? new StyleLightingSpec();
             _sunLight.transform.rotation = Quaternion.Euler(l.SunElevationDeg, l.SunAzimuthDeg, 0f);
             _sunLight.color = CncShaderIds.ParseHex(l.SunColorHex, Color.white);
-            _sunLight.intensity = l.SunIntensity;
+            _sunLight.intensity = l.ComputeNormalizedSunIntensity();
             _sunLight.shadowStrength = Mathf.Clamp01(l.ShadowStrength);
 
             var f = l.FillLight1 ?? new FillLightSpec();

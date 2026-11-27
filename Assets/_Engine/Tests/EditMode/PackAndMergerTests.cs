@@ -183,6 +183,54 @@ namespace Cnc.Tests.EditMode
             Assert.IsTrue(batches[0].HasCategory(HotReloadCategory.UiTheme));
         }
 
+        [Test]
+        public void StyleLightingSpec_ComputeNormalizedSunIntensity_KeepsHorizontalIrradianceConstantAcrossSunAngles()
+        {
+            float[] elevations = { 28f, 37f, 48f, 62f };
+            double expectedHorizontal = 1.72 * Math.Sin(StyleLightingSpec.ReferenceSunElevationDeg * Math.PI / 180.0);
+
+            foreach (float elev in elevations)
+            {
+                var normalizedSpec = new StyleLightingSpec
+                {
+                    SunElevationDeg = elev,
+                    SunIntensity = 1.72f,
+                    NormalizeGroundIrradiance = true
+                };
+                float intensity = normalizedSpec.ComputeNormalizedSunIntensity();
+                double actualHorizontal = intensity * Math.Sin(elev * Math.PI / 180.0);
+                Assert.AreEqual(expectedHorizontal, actualHorizontal, 1e-4, $"Horizontal irradiance drifted at sunElevation={elev}");
+
+                var rawSpec = new StyleLightingSpec
+                {
+                    SunElevationDeg = elev,
+                    SunIntensity = 1.72f,
+                    NormalizeGroundIrradiance = false
+                };
+                Assert.AreEqual(1.72f, rawSpec.ComputeNormalizedSunIntensity(), 1e-6f);
+            }
+        }
+
+        [Test]
+        public void MaterialPbrSpec_ComputeCalibratedLinearTint_NormalizesDarkTextureToTargetAlbedo()
+        {
+            var darkMean = new Float3(0.24f, 0.19f, 0.15f);
+            var target = new Float3(0.76f, 0.58f, 0.21f);
+            var gain = MaterialPbrSpec.ComputeCalibratedLinearTint(target, new Float3(1f, 1f, 1f), darkMean);
+
+            Assert.AreEqual(target.X, gain.X * darkMean.X, 1e-4f);
+            Assert.AreEqual(target.Y, gain.Y * darkMean.Y, 1e-4f);
+            Assert.AreEqual(target.Z, gain.Z * darkMean.Z, 1e-4f);
+
+            var clampedHigh = MaterialPbrSpec.ComputeCalibratedLinearTint(
+                new Float3(1f, 1f, 1f), new Float3(1f, 1f, 1f), new Float3(0.01f, 0.01f, 0.01f));
+            Assert.AreEqual(4.0f, clampedHigh.X, 1e-5f);
+
+            var clampedLow = MaterialPbrSpec.ComputeCalibratedLinearTint(
+                new Float3(0.01f, 0.01f, 0.01f), new Float3(1f, 1f, 1f), new Float3(1f, 1f, 1f));
+            Assert.AreEqual(0.10f, clampedLow.X, 1e-5f);
+        }
+
         private void WriteFile(string relativePath, string content)
         {
             string full = Path.Combine(_tempRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
