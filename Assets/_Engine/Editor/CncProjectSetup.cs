@@ -63,6 +63,7 @@ namespace Cnc.Editor
                 CncShaderIds.ShaderFallbackError,
                 CncShaderIds.ShaderUiCardVeil,
                 CncShaderIds.ShaderWorldHealthBar,
+                CncShaderIds.ShaderWaterRipple,
                 "Universal Render Pipeline/Unlit",
                 "Universal Render Pipeline/Lit",
                 "Universal Render Pipeline/Particles/Unlit",

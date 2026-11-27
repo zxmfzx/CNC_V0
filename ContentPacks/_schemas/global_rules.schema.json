@@ -48,14 +48,20 @@
     "retreatHpRatio": {
       "type": "number"
     },
+    "oreGrowthIntervalSec": {
+      "type": "number"
+    },
+    "oreGrowthPerPulse": {
+      "type": "number"
+    },
+    "oreMaxCapacityMul": {
+      "type": "number"
+    },
+    "oreDamageToValueMul": {
+      "type": "number"
+    },
     "alwaysShowPrimaryBadge": {
       "type": "boolean"
-    },
-    "enableDynamicTracks": {
-      "type": "boolean"
-    },
-    "dynamicTrackLifetimeSec": {
-      "type": "number"
     },
     "defaultDeathFxId": {
       "type": "string"

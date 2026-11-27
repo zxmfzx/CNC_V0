@@ -10,20 +10,21 @@ using UnityEngine.Rendering;
 namespace Cnc.Rendering
 {
     /// <summary>
-    /// GPU-instanced classic Red Alert 2 fine micro-crystal gold &amp; gem carpet renderer.
-    /// Scatters 44 ankle-high crystalline patches per MapGameplayAnchors.ResourceNode
-    /// and dynamically depletes outer-to-inner clusters in real time as harvesters drain RemainingRatio.
+    /// GPU-instanced classic Red Alert 2 crystalline gold &amp; gem ore carpet renderer.
+    /// Synchronizes 1-to-1 with authoritative SimulationWorld.OrePatches so ore spreads organically around drills,
+    /// grows in visual stages, depletes edge-inward as harvesters mine, and vanishes immediately when blasted by weapons.
     /// </summary>
     public sealed class ResourceVeinCarpetRenderer : MonoBehaviour
     {
         private struct VeinCluster
         {
+            public int PatchIndex;
             public int VeinIndex;
             public int VariantIndex; // 0 = Gold, 1 = Ruby Gem, 2 = Emerald Gem
             public float Threshold01;
             public Vector3 Position;
             public Quaternion Rotation;
-            public float BaseScale;
+            public Vector3 BaseScale;
             public Bounds MaxBounds;
         }
 
@@ -39,16 +40,27 @@ namespace Cnc.Rendering
             public Matrix4x4[] ScratchMatrices;
         }
 
-        private readonly List<VeinCluster> _clusters = new List<VeinCluster>(512);
+        private readonly List<VeinCluster> _clusters = new List<VeinCluster>(1536);
         private readonly List<BatchBucket> _buckets = new List<BatchBucket>(12);
         private readonly Plane[] _frustumPlanes = new Plane[6];
+        private readonly List<ModelSubmeshBatchPart>[] _variantParts = new List<ModelSubmeshBatchPart>[3];
+        private LoadedMapPackage _map;
         private SimulationWorld _world;
         private Camera _cullCamera;
         private int[] _veinClusterCounts = Array.Empty<int>();
+        private int _boundPatchCount = -1;
 
         public int TotalClusterCount => _clusters.Count;
 
-        public void BindWorld(SimulationWorld world) => _world = world;
+        public void BindWorld(SimulationWorld world)
+        {
+            _world = world;
+            if (_world != null && _world.OrePatches.Count > 0 && _variantParts[0] != null)
+            {
+                RebuildFromWorldOrePatches();
+            }
+        }
+
         public void SetCullCamera(Camera cam) => _cullCamera = cam;
 
         public async Task BuildAsync(
@@ -57,33 +69,95 @@ namespace Cnc.Rendering
             AssetProvider assets,
             MaterialPool materials)
         {
+            _map = map;
             _clusters.Clear();
             _buckets.Clear();
+            _boundPatchCount = -1;
 
-            var anchors = map?.Spec?.GameplayAnchors?.ResourceNodes;
-            if (anchors == null || anchors.Count == 0 || db == null || assets == null)
-            {
-                return;
-            }
+            if (map == null || db == null || assets == null) return;
 
             string[] variantIds = { "model_prop_gold_ore", "model_prop_gem_ruby", "model_prop_gem_emerald" };
-            var variantParts = new List<ModelSubmeshBatchPart>[variantIds.Length];
             for (int v = 0; v < variantIds.Length; v++)
             {
                 if (db.Models.TryGetById(variantIds[v], out var mSpec))
                 {
-                    variantParts[v] = await assets.LoadInstancedModelPartsAsync(mSpec, materials, houseColorSlot: 0);
+                    _variantParts[v] = await assets.LoadInstancedModelPartsAsync(mSpec, materials, houseColorSlot: 0);
                 }
             }
 
-            if (variantParts[0] == null || variantParts[0].Count == 0)
+            if (_variantParts[0] == null || _variantParts[0].Count == 0)
             {
                 return;
             }
 
+            if (_world != null && _world.OrePatches.Count > 0)
+            {
+                RebuildFromWorldOrePatches();
+            }
+            else
+            {
+                BuildStaticPreviewFromAnchors(map);
+            }
+        }
+
+        private void RebuildFromWorldOrePatches()
+        {
+            var patches = _world.OrePatches;
+            _clusters.Clear();
+            _buckets.Clear();
+            _boundPatchCount = patches.Count;
+
+            var bucketLookup = new List<int>[_variantParts.Length];
+            for (int v = 0; v < _variantParts.Length; v++) bucketLookup[v] = new List<int>(256);
+
+            for (int i = 0; i < patches.Count; i++)
+            {
+                var p = patches[i];
+                int vIdx = p.VariantIndex;
+                if (vIdx < 0 || vIdx >= _variantParts.Length || _variantParts[vIdx] == null || _variantParts[vIdx].Count == 0)
+                {
+                    vIdx = 0;
+                }
+
+                var nrm = _map != null ? _map.Terrain.SampleNormal(p.Position.X, p.Position.Z) : Float3.Up;
+                Quaternion slopeRot = Quaternion.Slerp(
+                    Quaternion.identity,
+                    Quaternion.FromToRotation(Vector3.up, new Vector3(nrm.X, nrm.Y, nrm.Z).normalized),
+                    0.35f);
+                Quaternion rot = slopeRot * Quaternion.Euler(0f, p.YawDeg, 0f);
+                Vector3 baseScale = new Vector3(p.VisualScale.X, p.VisualScale.Y, p.VisualScale.Z);
+                Vector3 pos = new Vector3(p.Position.X, p.Position.Y - 0.05f * baseScale.y, p.Position.Z);
+
+                int clusterIdx = _clusters.Count;
+                _clusters.Add(new VeinCluster
+                {
+                    PatchIndex = i,
+                    VeinIndex = p.VeinIndex,
+                    VariantIndex = vIdx,
+                    Threshold01 = 0f,
+                    Position = pos,
+                    Rotation = rot,
+                    BaseScale = baseScale,
+                    MaxBounds = new Bounds(pos + Vector3.up * 0.4f, new Vector3(baseScale.x * 2.5f, baseScale.y * 1.6f, baseScale.z * 2.5f))
+                });
+                bucketLookup[vIdx].Add(clusterIdx);
+            }
+
+            PopulateBuckets(bucketLookup);
+        }
+
+        private void BuildStaticPreviewFromAnchors(LoadedMapPackage map)
+        {
+            var anchors = map?.Spec?.GameplayAnchors?.ResourceNodes;
+            if (anchors == null || anchors.Count == 0) return;
+
+            bool isGrand = Math.Min(map.Terrain.WorldWidthMeters, map.Terrain.WorldHeightMeters) >= 750f;
+            float maxRadius = isGrand ? 21.5f : 10.2f;
+            int pointCount = isGrand ? 112 : 42;
+
             _veinClusterCounts = new int[anchors.Count];
-            var bucketLookup = new List<int>[variantIds.Length];
-            for (int v = 0; v < variantIds.Length; v++) bucketLookup[v] = new List<int>(64);
+            var bucketLookup = new List<int>[_variantParts.Length];
+            for (int v = 0; v < _variantParts.Length; v++) bucketLookup[v] = new List<int>(128);
 
             for (int n = 0; n < anchors.Count; n++)
             {
@@ -95,41 +169,37 @@ namespace Cnc.Rendering
                 bool isGem = string.Equals(anchor.OreKind, "Gems", StringComparison.OrdinalIgnoreCase);
                 var rng = new System.Random(StableHash(anchor.Id) ^ (n * 7919 + 131));
 
-                var rawPts = new List<(float Dist, float X, float Z, float Scale, float Yaw, int Variant)>(144);
-                const int pointCount = 144;
-                const float maxRadius = 7.4f;
+                var rawPts = new List<(float Dist, float X, float Z, float Scale, float Yaw, int Variant)>(pointCount);
                 const float goldenAngle = 2.39996323f;
 
                 for (int idx = 0; idx < pointCount; idx++)
                 {
                     float frac = (idx + 0.35f) / pointCount;
                     float theta = idx * goldenAngle + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.24f;
-                    float organicEdge = 0.94f + 0.08f * Mathf.Sin(theta * 3f + n * 1.7f);
+                    float organicEdge = 0.90f + 0.14f * Mathf.Sin(theta * 3f + n * 1.7f);
                     float radius = Mathf.Clamp(
-                        Mathf.Lerp(0.28f, maxRadius * organicEdge, Mathf.Sqrt(frac)) + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.20f,
-                        0.28f,
-                        maxRadius + 0.35f);
+                        Mathf.Lerp(2.6f, maxRadius * organicEdge, Mathf.Sqrt(frac)) + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.35f,
+                        2.6f,
+                        maxRadius + 0.4f);
 
                     float wx = cx + Mathf.Cos(theta) * radius;
                     float wz = cz + Mathf.Sin(theta) * radius;
 
-                    float scale;
-                    if (radius <= 4.0f) scale = Mathf.Lerp(1.14f, 1.36f, (float)rng.NextDouble());
-                    else if (radius <= 6.2f) scale = Mathf.Lerp(0.92f, 1.14f, (float)rng.NextDouble());
-                    else scale = Mathf.Lerp(0.70f, 0.90f, (float)rng.NextDouble());
+                    float scale = radius < maxRadius * 0.4f
+                        ? Mathf.Lerp(1.22f, 1.52f, (float)rng.NextDouble())
+                        : Mathf.Lerp(0.85f, 1.18f, (float)rng.NextDouble());
 
                     int variant = 0;
                     if (isGem)
                     {
                         double roll = rng.NextDouble();
-                        if (roll < 0.50 && variantParts[1] != null) variant = 1;
-                        else if (roll < 0.80 && variantParts[2] != null) variant = 2;
+                        if (roll < 0.50 && _variantParts[1] != null) variant = 1;
+                        else if (roll < 0.80 && _variantParts[2] != null) variant = 2;
                     }
 
                     rawPts.Add((radius, wx, wz, scale, (float)rng.NextDouble() * 360f, variant));
                 }
 
-                // Sort inner -> outer so higher thresholds sit on the outside and deplete first
                 rawPts.Sort((a, b) => a.Dist.CompareTo(b.Dist));
                 int count = rawPts.Count;
                 _veinClusterCounts[n] = count;
@@ -144,27 +214,33 @@ namespace Cnc.Rendering
                         Quaternion.FromToRotation(Vector3.up, new Vector3(nrm.X, nrm.Y, nrm.Z).normalized),
                         0.35f);
                     Quaternion rot = slopeRot * Quaternion.Euler(0f, p.Yaw, 0f);
-                    Vector3 pos = new Vector3(p.X, h - 0.04f * p.Scale, p.Z);
+                    Vector3 pos = new Vector3(p.X, h - 0.05f * p.Scale, p.Z);
 
                     int clusterIdx = _clusters.Count;
                     _clusters.Add(new VeinCluster
                     {
+                        PatchIndex = -1,
                         VeinIndex = n,
                         VariantIndex = p.Variant,
                         Threshold01 = count > 0 ? (float)k / count : 0f,
                         Position = pos,
                         Rotation = rot,
-                        BaseScale = p.Scale,
-                        MaxBounds = new Bounds(pos + Vector3.up * 0.25f, new Vector3(p.Scale * 2.2f, 1.0f, p.Scale * 2.2f))
+                        BaseScale = Vector3.one * p.Scale,
+                        MaxBounds = new Bounds(pos + Vector3.up * 0.35f, new Vector3(p.Scale * 2.5f, 1.4f, p.Scale * 2.5f))
                     });
                     bucketLookup[p.Variant].Add(clusterIdx);
                 }
             }
 
-            for (int v = 0; v < variantIds.Length; v++)
+            PopulateBuckets(bucketLookup);
+        }
+
+        private void PopulateBuckets(List<int>[] bucketLookup)
+        {
+            for (int v = 0; v < _variantParts.Length; v++)
             {
                 var cIndices = bucketLookup[v];
-                var parts = variantParts[v];
+                var parts = _variantParts[v];
                 if (cIndices.Count == 0 || parts == null || parts.Count == 0) continue;
 
                 int[] idxArr = cIndices.ToArray();
@@ -190,6 +266,11 @@ namespace Cnc.Rendering
 
         public void SubmitInstancedBatches(Camera targetCamera = null)
         {
+            if (_world != null && _boundPatchCount != _world.OrePatches.Count && _variantParts[0] != null)
+            {
+                RebuildFromWorldOrePatches();
+            }
+
             if (_buckets.Count == 0 || _clusters.Count == 0) return;
             var cam = targetCamera != null ? targetCamera : (_cullCamera != null ? _cullCamera : Camera.main);
             bool hasFrustum = cam != null;
@@ -198,7 +279,9 @@ namespace Cnc.Rendering
                 GeometryUtility.CalculateFrustumPlanes(cam, _frustumPlanes);
             }
 
+            var patches = _world?.OrePatches;
             var nodes = _world?.ResourceNodes;
+
             for (int b = 0; b < _buckets.Count; b++)
             {
                 var bucket = _buckets[b];
@@ -211,21 +294,32 @@ namespace Cnc.Rendering
                 for (int i = 0; i < indices.Length; i++)
                 {
                     VeinCluster cl = _clusters[indices[i]];
-                    float ratio = (nodes != null && cl.VeinIndex < nodes.Count) ? nodes[cl.VeinIndex].RemainingRatio : 1f;
-                    if (ratio <= cl.Threshold01) continue;
+                    Vector3 finalScale;
+
+                    if (cl.PatchIndex >= 0 && patches != null && cl.PatchIndex < patches.Count)
+                    {
+                        var patch = patches[cl.PatchIndex];
+                        if (!patch.IsActive) continue;
+                        float stageMul = 0.45f + 0.60f * Mathf.Sqrt(patch.StageRatio);
+                        finalScale = cl.BaseScale * stageMul;
+                    }
+                    else
+                    {
+                        float ratio = (nodes != null && cl.VeinIndex < nodes.Count) ? nodes[cl.VeinIndex].RemainingRatio : 1f;
+                        if (ratio <= cl.Threshold01) continue;
+                        int veinCount = cl.VeinIndex < _veinClusterCounts.Length ? Math.Max(1, _veinClusterCounts[cl.VeinIndex]) : 112;
+                        float edgeFade = Mathf.Clamp01((ratio - cl.Threshold01) * veinCount * 0.5f);
+                        if (edgeFade <= 0.04f) continue;
+                        finalScale = cl.BaseScale * edgeFade;
+                    }
 
                     if (hasFrustum && !GeometryUtility.TestPlanesAABB(_frustumPlanes, cl.MaxBounds))
                     {
                         continue;
                     }
 
-                    int veinCount = cl.VeinIndex < _veinClusterCounts.Length ? Math.Max(1, _veinClusterCounts[cl.VeinIndex]) : 112;
-                    float edgeFade = Mathf.Clamp01((ratio - cl.Threshold01) * veinCount * 0.5f);
-                    float effScale = cl.BaseScale * edgeFade;
-                    if (effScale <= 0.04f) continue;
-
                     bucket.ScratchMatrices[batchCount++] =
-                        Matrix4x4.TRS(cl.Position, cl.Rotation, new Vector3(effScale, effScale, effScale)) * bucket.LocalMatrix;
+                        Matrix4x4.TRS(cl.Position, cl.Rotation, finalScale) * bucket.LocalMatrix;
 
                     if (batchCount == 1023)
                     {

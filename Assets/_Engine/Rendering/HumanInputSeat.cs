@@ -530,7 +530,7 @@ namespace Cnc.Rendering
 
             // First try exact raycast world proximity
             Vector3 hitPoint = Vector3.zero;
-            bool hasHit = Physics.Raycast(_camera.ScreenPointToRay(screenPos), out var hit, 1400f);
+            bool hasHit = Physics.Raycast(_camera.ScreenPointToRay(screenPos), out var hit, 4000f);
             if (hasHit) hitPoint = hit.point;
 
             int bestId = -1;
@@ -586,29 +586,32 @@ namespace Cnc.Rendering
             if (CncInputReader.IsCtrlHeld)
             {
                 _attackMoveArmed = false;
-                var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-                if (!Physics.Raycast(ray, out var hit, 1400f)) return true;
-
-                int clickedAnyId = FindAnyEntityNearPoint(hit.point, 4.5f);
-                var ack = _seat.SubmitCommand(new SeatCommand
-                {
-                    CommandId = $"h_{++_cmdCounter}",
-                    SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.ForceAttack,
-                    EntityIds = new List<int>(_selectedIds),
-                    TargetEntityId = clickedAnyId,
-                    TargetPosition = new Float3(hit.point.x, hit.point.y, hit.point.z)
-                });
-                string targetDesc = clickedAnyId > 0 ? $"目标 #{clickedAnyId}" : $"地面 ({hit.point.x:F0},{hit.point.z:F0})";
-                SetStatus($"[{ack.Code}] 强制攻击 {targetDesc}", ack.Code != CommandResultCode.Ok);
-                return true;
+                return TryIssueForceAttackAtScreenPoint(CncInputReader.MousePosition);
             }
 
             if (_attackMoveArmed || CncInputReader.IsKeyHeld(_keyAttackMove))
             {
                 _attackMoveArmed = false;
                 var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-                if (!Physics.Raycast(ray, out var hit, 1400f)) return true;
+                if (!Physics.Raycast(ray, out var hit, 4000f)) return true;
+
+                int clickedEnemyId = FindEnemyNearPoint(hit.point, 4.5f);
+                var clickedOre = clickedEnemyId <= 0
+                    ? _world.FindNearestActiveOrePatch(new Float3(hit.point.x, hit.point.y, hit.point.z), 2.0f)
+                    : null;
+                if (clickedOre != null)
+                {
+                    var ack = _seat.SubmitCommand(new SeatCommand
+                    {
+                        CommandId = $"h_{++_cmdCounter}",
+                        SeatId = _seat.SeatId,
+                        Kind = SeatCommandKind.ForceAttack,
+                        EntityIds = new List<int>(_selectedIds),
+                        TargetPosition = clickedOre.Position
+                    });
+                    SetStatus($"[{ack.Code}] 攻击清除矿石 ({clickedOre.Position.X:F0},{clickedOre.Position.Z:F0})", ack.Code != CommandResultCode.Ok);
+                    return true;
+                }
 
                 IssueMoveOrAttackMoveToWorld(hit.point, attackMove: true);
                 return true;
@@ -641,10 +644,9 @@ namespace Cnc.Rendering
             EnsureGhostObject();
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-            if (Physics.Raycast(ray, out var hit, 1400f))
+            if (Physics.Raycast(ray, out var hit, 4000f))
             {
-                var cell = _world.Map.Terrain.WorldToCell(hit.point.x, hit.point.z);
-                var snapped = _world.Map.Terrain.CellToWorld(cell.X, cell.Y);
+                var snapped = _world.SnapStructurePlacementXZ(hit.point.x, hit.point.z);
                 float groundY = _world.Map.Terrain.SampleHeight(snapped.X, snapped.Y);
                 _ghostSnappedPos = new Float3(snapped.X, groundY, snapped.Y);
 
@@ -697,15 +699,12 @@ namespace Cnc.Rendering
                 rend.sharedMaterial = _ghostMaterial;
             }
 
-            float cellSize = _world.Map.Spec.Bounds?.CellSizeMeters ?? 4f;
-            int fw = 3, fh = 3;
-            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var spec) &&
-                spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2)
+            float wm = 8f, hm = 8f;
+            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var spec))
             {
-                fw = spec.BuildingGridSize[0];
-                fh = spec.BuildingGridSize[1];
+                SimulationWorld.GetStructureFootprintMeters(spec, out wm, out hm);
             }
-            _placementGhost.transform.localScale = new Vector3(fw * cellSize * 0.95f, 1.0f, fh * cellSize * 0.95f);
+            _placementGhost.transform.localScale = new Vector3(wm * 0.95f, 1.0f, hm * 0.95f);
         }
 
         private void CancelGhostObjectOnly()
@@ -730,11 +729,44 @@ namespace Cnc.Rendering
             CancelPlacementGhost(silent: true);
         }
 
+        private bool TryIssueForceAttackAtScreenPoint(Vector2 screenPos)
+        {
+            if (_selectedIds.Count == 0 || _seat == null || _camera == null) return false;
+            var ray = _camera.ScreenPointToRay(screenPos);
+            if (!Physics.Raycast(ray, out var hit, 4000f)) return true;
+
+            int clickedAnyId = FindAnyEntityNearPoint(hit.point, 4.5f);
+            var oreHit = clickedAnyId <= 0
+                ? _world.FindNearestActiveOrePatch(new Float3(hit.point.x, hit.point.y, hit.point.z), 2.5f)
+                : null;
+            Float3 aimPos = oreHit != null ? oreHit.Position : new Float3(hit.point.x, hit.point.y, hit.point.z);
+            var ack = _seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = $"h_{++_cmdCounter}",
+                SeatId = _seat.SeatId,
+                Kind = SeatCommandKind.ForceAttack,
+                EntityIds = new List<int>(_selectedIds),
+                TargetEntityId = clickedAnyId,
+                TargetPosition = aimPos
+            });
+            string targetDesc = clickedAnyId > 0
+                ? $"目标 #{clickedAnyId}"
+                : (oreHit != null ? $"矿石 ({aimPos.X:F0},{aimPos.Z:F0})" : $"地面 ({hit.point.x:F0},{hit.point.z:F0})");
+            SetStatus($"[{ack.Code}] 强制攻击 {targetDesc}", ack.Code != CommandResultCode.Ok);
+            return true;
+        }
+
         private void HandleSelectionInput()
         {
             if (CncInputReader.LeftMouseDown)
             {
                 if (CncInputReader.IsMouseOverUi()) return;
+                if (CncInputReader.IsCtrlHeld && _selectedIds.Count > 0)
+                {
+                    _isDragging = false;
+                    TryIssueForceAttackAtScreenPoint(CncInputReader.MousePosition);
+                    return;
+                }
                 _isDragging = true;
                 _dragStartScreen = CncInputReader.MousePosition;
                 _dragCurrentScreen = _dragStartScreen;
@@ -829,7 +861,7 @@ namespace Cnc.Rendering
             if (!CncInputReader.RightMouseDown || _selectedIds.Count == 0 || CncInputReader.IsMouseOverUi()) return;
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
-            if (!Physics.Raycast(ray, out var hit, 1400f)) return;
+            if (!Physics.Raycast(ray, out var hit, 4000f)) return;
 
             int clickedEnemyId = FindEnemyNearPoint(hit.point, 4.5f);
             if (clickedEnemyId > 0)

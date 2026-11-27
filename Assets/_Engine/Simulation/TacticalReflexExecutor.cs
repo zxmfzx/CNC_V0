@@ -46,6 +46,8 @@ namespace Cnc.Simulation
                 return;
             }
 
+            if (unit.ForceAttackActive) return;
+
             if (primaryWeapon == null || visibleNearbyEntities == null || visibleNearbyEntities.Count == 0)
             {
                 return;

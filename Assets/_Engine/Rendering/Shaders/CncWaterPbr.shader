@@ -178,8 +178,30 @@ Shader "CNC/WaterPbr"
                 half waveDiffuse = saturate(dot(normalWS, mainLight.direction) * 0.45h + 0.65h);
                 half3 col = baseCol * (mainLight.color * 0.44h + 0.56h) * shadowTint * lerp(0.86h, 1.12h, waveDiffuse);
 
-                half3 skyRefl = SampleSH(reflect(-viewDirWS, normalWS)) * 0.76h;
-                col = lerp(col, skyRefl, saturate(fresnel * 0.34h + 0.04h));
+                // Wave-crest turquoise subsurface scattering when swells catch sunlight
+                half sssDir = saturate(dot(-viewDirWS, normalize(mainLight.direction + normalWS * 0.65h)));
+                half waveSss = pow(sssDir, 2.8h) * crestLight * (half)mainLight.shadowAttenuation;
+                col += half3(0.08h, 0.46h, 0.48h) * mainLight.color * waveSss * 0.46h;
+
+                // True environment sky cubemap reflection blended by physical water Fresnel
+                half3 reflDir = reflect(-viewDirWS, normalWS);
+                reflDir.y = abs(reflDir.y) * 0.85h + 0.08h;
+                half3 envRefl = SAMPLE_TEXTURECUBE_LOD(_CncEnvCubemap, sampler_CncEnvCubemap, reflDir, 3.0).rgb * 0.68h;
+                col = lerp(col, envRefl, saturate(fresnel * 0.28h + 0.02h));
+
+                // Dual-lobe solar specular: pinprick capillary glints without macro-swell chalk blobs
+                half specDetailWeight = (half)lerp(0.35, 1.0, chopFade);
+                half specNx = (half)((n1 - 0.5) * 0.14) + (bumpA.x + bumpB.x) * 0.26h + (half)((n2 - 0.5) * 0.16 + (n3 - 0.5) * 0.11) * specDetailWeight;
+                half specNz = (half)((n1 - 0.5) * 0.11) + (bumpA.y + bumpB.y) * 0.26h + (half)((n2 - 0.5) * 0.14 - (n3 - 0.5) * 0.13) * specDetailWeight;
+                half3 specNormal = normalize(half3(-specNx * 1.45h, 1.0h, -specNz * 1.45h));
+                half3 halfDir = normalize(mainLight.direction + viewDirWS);
+                half ndoth = saturate(dot(specNormal, halfDir));
+                half glintBreak = smoothstep(0.28h, 0.78h, (half)(n2 * 0.55 + n3 * 0.45));
+                half glintDot = pow(smoothstep(0.89h, 0.985h, ndoth), 3.2h);
+                half sunGlint = glintDot * lerp(0.15h, 1.0h, glintBreak) * 0.52h * specDetailWeight;
+                half sunSheen = pow(ndoth, 18.0h) * 0.04h;
+                half3 specContrib = min(half3(0.45h, 0.45h, 0.45h), mainLight.color * (sunGlint + sunSheen));
+                col += specContrib * (half)mainLight.shadowAttenuation;
 
                 // Crisp coastal contact line + lacy surf waves broken naturally so sheltered bays avoid mechanical white rims.
                 float shoreNoise = CncWaterNoise(wp * 0.48 + float2(t * 0.16, -t * 0.14)) * 0.55

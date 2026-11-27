@@ -33,14 +33,16 @@ namespace Cnc.Simulation
                         if (oreIdx < 0) break;
                         harv.AssignedOreNodeIndex = oreIdx;
                         var node = nodes[oreIdx];
-                        if (SimulationWorld.DistanceXZ(harv.Position, node.Position) <= 5.5f)
+                        var targetPatch = _world.FindNearestActiveOrePatch(harv.Position, node.MaxSpreadRadiusMeters + 60f);
+                        Float3 harvestSpot = targetPatch != null ? targetPatch.Position : node.Position;
+                        if (SimulationWorld.DistanceXZ(harv.Position, harvestSpot) <= 4.2f)
                         {
                             harv.Waypoints.Clear();
                             harv.HarvesterState = HarvesterCycleState.Harvesting;
                         }
                         else if (harv.WaypointIndex >= harv.Waypoints.Count && harv.HarvesterRepathCooldownSec <= 0f)
                         {
-                            bool found = _world.SetEntityMoveGoal(harv, node.Position, attackMove: false);
+                            bool found = _world.SetEntityMoveGoal(harv, harvestSpot, attackMove: false);
                             if (!found) harv.HarvesterRepathCooldownSec = 1.0f;
                         }
                         break;
@@ -59,13 +61,27 @@ namespace Cnc.Simulation
                                 : HarvesterCycleState.MovingToOre;
                             break;
                         }
-                        float mined = Math.Min(activeNode.RemainingValue,
-                            Math.Min(hSpec.HarvestRatePerSec * dt, hSpec.CarryCapacity - harv.CarriedResources));
-                        activeNode.RemainingValue -= mined;
+                        float wanted = Math.Min(hSpec.HarvestRatePerSec * dt, hSpec.CarryCapacity - harv.CarriedResources);
+                        var minePatch = _world.FindNearestActiveOrePatch(harv.Position, 7.5f);
+                        float mined;
+                        if (minePatch != null)
+                        {
+                            mined = _world.HarvestOreFromPatch(minePatch, wanted);
+                        }
+                        else
+                        {
+                            mined = Math.Min(activeNode.RemainingValue, wanted);
+                            activeNode.RemainingValue -= mined;
+                        }
                         harv.CarriedResources += mined;
                         if (harv.CarriedResources >= hSpec.CarryCapacity - 0.01f || activeNode.RemainingValue <= 0f)
                         {
                             harv.HarvesterState = HarvesterCycleState.ReturningToRefinery;
+                        }
+                        else if (minePatch == null)
+                        {
+                            // Finished this edge crystal; advance smoothly to the next patch!
+                            harv.HarvesterState = HarvesterCycleState.MovingToOre;
                         }
                         break;
 

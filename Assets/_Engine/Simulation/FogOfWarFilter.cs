@@ -51,6 +51,11 @@ namespace Cnc.Simulation
         private readonly bool[] _stealthDetectedCells;
         private readonly Dictionary<int, (SimEntitySnapshot Snapshot, float LastSeenSec)> _rememberedStructures =
             new Dictionary<int, (SimEntitySnapshot, float)>();
+        private bool _hasActiveBounds;
+        private int _activeMinX;
+        private int _activeMaxX;
+        private int _activeMinZ;
+        private int _activeMaxZ;
 
         public int SeatId { get; }
         public int GridWidth { get; }
@@ -92,15 +97,44 @@ namespace Cnc.Simulation
 
         public void BeginVisionRefresh()
         {
-            for (int i = 0; i < _cells.Length; i++)
+            if (_hasActiveBounds)
             {
-                if (_cells[i] == VisibilityState.Visible)
+                for (int z = _activeMinZ; z <= _activeMaxZ; z++)
                 {
-                    _cells[i] = VisibilityState.Explored;
+                    int row = z * GridWidth;
+                    for (int x = _activeMinX; x <= _activeMaxX; x++)
+                    {
+                        int idx = row + x;
+                        if (_cells[idx] == VisibilityState.Visible)
+                        {
+                            _cells[idx] = VisibilityState.Explored;
+                        }
+                        _stealthDetectedCells[idx] = false;
+                    }
                 }
-                _stealthDetectedCells[i] = false;
+                _hasActiveBounds = false;
             }
             Revision++;
+        }
+
+        private void ExpandActiveBounds(int minX, int maxX, int minZ, int maxZ)
+        {
+            if (minX > maxX || minZ > maxZ) return;
+            if (!_hasActiveBounds)
+            {
+                _activeMinX = minX;
+                _activeMaxX = maxX;
+                _activeMinZ = minZ;
+                _activeMaxZ = maxZ;
+                _hasActiveBounds = true;
+            }
+            else
+            {
+                if (minX < _activeMinX) _activeMinX = minX;
+                if (maxX > _activeMaxX) _activeMaxX = maxX;
+                if (minZ < _activeMinZ) _activeMinZ = minZ;
+                if (maxZ > _activeMaxZ) _activeMaxZ = maxZ;
+            }
         }
 
         public void RevealCircleCells(int centerX, int centerZ, int radiusCells)
@@ -110,16 +144,18 @@ namespace Cnc.Simulation
             int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
             int minZ = Math.Max(0, centerZ - radiusCells);
             int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+            ExpandActiveBounds(minX, maxX, minZ, maxZ);
 
             for (int z = minZ; z <= maxZ; z++)
             {
                 int dz = z - centerZ;
+                int row = z * GridWidth;
                 for (int x = minX; x <= maxX; x++)
                 {
                     int dx = x - centerX;
                     if (dx * dx + dz * dz <= r2)
                     {
-                        _cells[z * GridWidth + x] = VisibilityState.Visible;
+                        _cells[row + x] = VisibilityState.Visible;
                     }
                 }
             }
@@ -134,16 +170,18 @@ namespace Cnc.Simulation
             int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
             int minZ = Math.Max(0, centerZ - radiusCells);
             int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+            ExpandActiveBounds(minX, maxX, minZ, maxZ);
 
             for (int z = minZ; z <= maxZ; z++)
             {
                 int dz = z - centerZ;
+                int row = z * GridWidth;
                 for (int x = minX; x <= maxX; x++)
                 {
                     int dx = x - centerX;
                     if (dx * dx + dz * dz <= r2)
                     {
-                        _stealthDetectedCells[z * GridWidth + x] = true;
+                        _stealthDetectedCells[row + x] = true;
                     }
                 }
             }
@@ -175,18 +213,21 @@ namespace Cnc.Simulation
             int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
             int minZ = Math.Max(0, centerZ - radiusCells);
             int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+            ExpandActiveBounds(minX, maxX, minZ, maxZ);
 
             for (int z = minZ; z <= maxZ; z++)
             {
                 int dz = z - centerZ;
+                int row = z * GridWidth;
                 for (int x = minX; x <= maxX; x++)
                 {
+                    if (_cells[row + x] == VisibilityState.Visible) continue;
                     int dx = x - centerX;
                     if (dx * dx + dz * dz > r2) continue;
 
                     if (HasLineOfSight(terrain, nav, centerX, centerZ, x, z, observerElevationMeters + cliffBlockDeltaMeters))
                     {
-                        _cells[z * GridWidth + x] = VisibilityState.Visible;
+                        _cells[row + x] = VisibilityState.Visible;
                     }
                 }
             }
@@ -214,8 +255,7 @@ namespace Cnc.Simulation
             {
                 if (cx != x0 || cz != z0)
                 {
-                    var w = terrain.CellToWorld(cx, cz);
-                    float cellH = terrain.SampleHeight(w.X, w.Y);
+                    float cellH = terrain.GetGridHeight(cx, cz);
                     if (cellH > maxVisibleHeight)
                     {
                         return false;
@@ -245,6 +285,10 @@ namespace Cnc.Simulation
             if (x >= 0 && x < GridWidth && z >= 0 && z < GridHeight)
             {
                 _cells[z * GridWidth + x] = state;
+                if (state == VisibilityState.Visible)
+                {
+                    ExpandActiveBounds(x, x, z, z);
+                }
                 Revision++;
             }
         }

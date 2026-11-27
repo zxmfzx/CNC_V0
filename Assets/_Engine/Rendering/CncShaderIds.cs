@@ -13,6 +13,7 @@ namespace Cnc.Rendering
         public const string ShaderFallbackError = "CNC/FallbackError";
         public const string ShaderUiCardVeil = "CNC/UiCardVeil";
         public const string ShaderWorldHealthBar = "CNC/WorldHealthBarInstanced";
+        public const string ShaderWaterRipple = "CNC/WaterRippleInstanced";
 
         // Global StyleDirector Uniforms (outside UnityPerMaterial to keep SRP Batcher 100% alive)
         public static readonly int GlobalReadabilityParams = Shader.PropertyToID("_CncReadabilityParams");
@@ -21,6 +22,7 @@ namespace Cnc.Rendering
         public static readonly int GlobalFogColor = Shader.PropertyToID("_CncFogColor");
         public static readonly int GlobalCloudShadowParams = Shader.PropertyToID("_CncCloudShadowParams");
         public static readonly int GlobalCloudShadowMap = Shader.PropertyToID("_CncCloudShadowMap");
+        public static readonly int GlobalEnvCubemap = Shader.PropertyToID("_CncEnvCubemap");
         public static readonly int GlobalFogOfWarWorldRect = Shader.PropertyToID("_CncFogOfWarWorldRect");
         public static readonly int GlobalFogOfWarParams = Shader.PropertyToID("_CncFogOfWarParams");
         public static readonly int GlobalFogOfWarTex = Shader.PropertyToID("_CncFogOfWarTex");

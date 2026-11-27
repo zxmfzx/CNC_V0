@@ -86,6 +86,7 @@ Shader "CNC/PropInstancedPbr"
                 float3 normalWS   : TEXCOORD1;
                 float4 tangentWS  : TEXCOORD2;
                 float2 uv         : TEXCOORD3;
+                float3 positionOS : TEXCOORD4;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -104,6 +105,7 @@ Shader "CNC/PropInstancedPbr"
                 output.normalWS = normInputs.normalWS;
                 output.tangentWS = float4(normInputs.tangentWS, input.tangentOS.w);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                output.positionOS = input.positionOS.xyz;
                 return output;
             }
 
@@ -126,6 +128,19 @@ Shader "CNC/PropInstancedPbr"
                 float3 nWS = IS_FRONT_VFACE(facing, input.normalWS, -input.normalWS);
                 float3 bitangentWS = cross(nWS, input.tangentWS.xyz) * input.tangentWS.w;
                 half3 normalWS = normalize(TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangentWS, nWS)));
+                half foliageAo = 1.0h;
+
+                #ifdef _ALPHATEST_ON
+                    // Foliage card volume boost: blend toward spherical canopy normal & add warm oasis color diversity
+                    float3 instPos = float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w);
+                    half instHash = (half)frac(sin(dot(instPos.xz, float2(12.9898, 78.233))) * 43758.5453);
+                    albedo *= lerp(half3(0.92h, 0.97h, 0.82h), half3(1.10h, 1.03h, 0.88h), instHash);
+
+                    float3 sphereLocal = float3(input.positionOS.x, max(0.25, input.positionOS.y - 0.9) * 0.85 + 0.25, input.positionOS.z);
+                    half3 canopyNormalWS = normalize((half3)TransformObjectToWorldDir(normalize(sphereLocal)));
+                    normalWS = normalize(lerp(normalWS, canopyNormalWS, 0.68h));
+                    foliageAo = lerp(0.68h, 1.05h, saturate((half)(input.positionOS.y * 0.28)));
+                #endif
 
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 InputData inputData = CncBuildInputData(input.positionWS, normalWS, shadowCoord);
@@ -134,11 +149,20 @@ Shader "CNC/PropInstancedPbr"
                 surfaceData.albedo = albedo;
                 surfaceData.metallic = saturate(lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, orm.b));
                 surfaceData.smoothness = saturate(1.0h - roughness);
-                surfaceData.occlusion = orm.r;
+                surfaceData.occlusion = saturate(orm.r * foliageAo);
                 surfaceData.emission = _EmissiveColor.rgb;
                 surfaceData.alpha = 1.0h;
 
                 half4 lit = UniversalFragmentPBR(inputData, surfaceData);
+                #ifdef _ALPHATEST_ON
+                    // Chlorophyll subsurface scattering & wrap diffuse soften dark leaf-card shadows
+                    Light mainLight = GetMainLight(shadowCoord);
+                    half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                    half backLit = pow(saturate(dot(viewDirWS, -mainLight.direction + normalWS * 0.35h)), 2.2h);
+                    half wrapLift = saturate(dot(normalWS, mainLight.direction) * 0.5h + 0.5h) * (1.0h - saturate(dot(normalWS, mainLight.direction)));
+                    half3 sssTint = albedo * half3(1.14h, 1.24h, 0.54h) * mainLight.color;
+                    lit.rgb += sssTint * (backLit * 0.48h + wrapLift * 0.24h) * surfaceData.occlusion * lerp(0.55h, 1.0h, (half)mainLight.shadowAttenuation);
+                #endif
                 lit.rgb *= CncSampleCloudShadow(input.positionWS);
                 lit.rgb = CncApplyHeightDistanceFog(lit.rgb, input.positionWS);
                 return half4(lit.rgb, 1.0h);

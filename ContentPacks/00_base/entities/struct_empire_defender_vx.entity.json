@@ -23,8 +23,8 @@
   "portraitUri": "pack://ui/cameos/JapanBaseDefense.png",
   "powerDelta": -35,
   "buildingGridSize": [
-    2,
-    2
+    4,
+    4
   ],
   "weaponIds": [
     "wpn_aa_missile_vx"

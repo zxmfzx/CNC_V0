@@ -48,8 +48,8 @@ namespace Cnc.Simulation
                 if (current.RemainingSec <= 0f)
                 {
                     factory.ProductionQueue.Dequeue();
-                    SimulationWorld.GetStructureGridSize(factory.Spec, out int fw, out int fh);
-                    float exitOffset = Math.Max(fw, fh) * (_world.Map.Spec.Bounds?.CellSizeMeters ?? 2f) + 2f;
+                    SimulationWorld.GetStructureFootprintMeters(factory.Spec, out float wm, out float hm);
+                    float exitOffset = Math.Max(wm, hm) * 0.5f + 3.5f;
                     Float3 rallyPos = new Float3(factory.Position.X + exitOffset, factory.Position.Y, factory.Position.Z);
                     _world.SpawnEntity(current.DefId, factory.OwnerSeatId, rallyPos);
                 }

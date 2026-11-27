@@ -21,6 +21,7 @@ namespace Cnc.MapData
         RectF PlayableBounds { get; }
 
         float SampleHeight(float worldX, float worldZ);
+        float GetGridHeight(int cellX, int cellZ);
         Float3 SampleNormal(float worldX, float worldZ);
         float SampleSlopeDeg(float worldX, float worldZ);
         float SampleWaterLevel(float worldX, float worldZ);
@@ -203,6 +204,13 @@ namespace Cnc.MapData
             float u = (cellX + 0.5f) / GridWidth;
             float v = (cellZ + 0.5f) / GridHeight;
             return new Float2(u * WorldWidthMeters - _halfW, v * WorldHeightMeters - _halfH);
+        }
+
+        public float GetGridHeight(int cellX, int cellZ)
+        {
+            int cx = Math.Max(0, Math.Min(GridWidth - 1, cellX));
+            int cz = Math.Max(0, Math.Min(GridHeight - 1, cellZ));
+            return SampleCellHeight(cx, cz);
         }
 
         private float SampleCellHeight(int x, int z)

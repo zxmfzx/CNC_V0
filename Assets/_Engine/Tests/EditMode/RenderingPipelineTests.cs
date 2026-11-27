@@ -12,7 +12,7 @@ namespace Cnc.Tests.EditMode
     public sealed class RenderingPipelineTests
     {
         [Test]
-        public void AllSevenCoreShaders_ResolveWithoutCompileErrors()
+        public void AllNineCoreShaders_ResolveWithoutCompileErrors()
         {
             string[] shaderNames =
             {
@@ -23,7 +23,8 @@ namespace Cnc.Tests.EditMode
                 CncShaderIds.ShaderDecal,
                 CncShaderIds.ShaderFallbackError,
                 CncShaderIds.ShaderUiCardVeil,
-                CncShaderIds.ShaderWorldHealthBar
+                CncShaderIds.ShaderWorldHealthBar,
+                CncShaderIds.ShaderWaterRipple
             };
 
             foreach (string name in shaderNames)

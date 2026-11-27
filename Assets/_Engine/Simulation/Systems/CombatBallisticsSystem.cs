@@ -54,16 +54,45 @@ namespace Cnc.Simulation
                     }
                     else if (attacker.ForceAttackGroundActive)
                     {
-                        float dGround = SimulationWorld.DistanceXZ(attacker.Position, attacker.ForceAttackGroundPosition);
-                        if (dGround <= wpn.MaxRangeMeters && dGround >= wpn.MinRangeMeters)
+                        if (attacker.ForceAttackClearingOre &&
+                            _world.FindNearestActiveOrePatch(attacker.ForceAttackGroundPosition, 1.3f) == null)
                         {
-                            firingAtGround = true;
-                            aimTargetPos = attacker.ForceAttackGroundPosition;
+                            var nextOre = _world.FindNearestActiveOrePatch(attacker.ForceAttackOriginPosition, 3.8f);
+                            if (nextOre != null)
+                            {
+                                attacker.ForceAttackGroundPosition = nextOre.Position;
+                            }
+                            else
+                            {
+                                attacker.ForceAttackGroundActive = false;
+                                attacker.ForceAttackActive = false;
+                                attacker.ForceAttackClearingOre = false;
+                            }
+                        }
+
+                        if (attacker.ForceAttackGroundActive)
+                        {
+                            float dGround = SimulationWorld.DistanceXZ(attacker.Position, attacker.ForceAttackGroundPosition);
+                            if (dGround <= wpn.MaxRangeMeters && dGround >= wpn.MinRangeMeters)
+                            {
+                                firingAtGround = true;
+                                aimTargetPos = attacker.ForceAttackGroundPosition;
+                            }
                         }
                     }
 
                     if (!aimedTurret && (target != null || firingAtGround))
                     {
+                        if (attacker.ForceAttackActive && attacker.Waypoints.Count > 0)
+                        {
+                            float haltMargin = attacker.ForceAttackClearingOre ? 5.0f : 1.5f;
+                            float haltRange = Math.Max(wpn.MinRangeMeters + 1.0f, wpn.MaxRangeMeters - haltMargin);
+                            if (SimulationWorld.DistanceXZ(attacker.Position, aimTargetPos) <= haltRange)
+                            {
+                                attacker.Waypoints.Clear();
+                                attacker.WaypointIndex = 0;
+                            }
+                        }
                         float dx = aimTargetPos.X - attacker.Position.X;
                         float dz = aimTargetPos.Z - attacker.Position.Z;
                         attacker.TurretYawDeg = (float)(Math.Atan2(dx, dz) * (180.0 / Math.PI));
@@ -133,6 +162,13 @@ namespace Cnc.Simulation
                 float waterY = map.Terrain.SampleWaterLevel(p.Position.X, p.Position.Z);
                 float impactSurfaceY = float.IsNegativeInfinity(waterY) ? groundY : Math.Max(groundY, waterY);
 
+                if (!hit && p.TargetEntityId <= 0 && p.Position.Y <= groundY + 1.0f &&
+                    _world.FindNearestActiveOrePatch(p.Position, 0.75f) != null)
+                {
+                    p.Position = new Float3(p.Position.X, Math.Max(groundY, p.Position.Y), p.Position.Z);
+                    hit = true;
+                }
+
                 if (!hit && (p.Position.Y <= impactSurfaceY || p.AgeSec >= p.MaxLifetimeSec))
                 {
                     p.Position = new Float3(p.Position.X, impactSurfaceY, p.Position.Z);
@@ -170,6 +206,11 @@ namespace Cnc.Simulation
 
             float attackerHeight = _world.TryGetEntity(sourceEntityId, out var src) ? src.Position.Y : impactPos.Y;
             bool isExplicitForceAttack = src != null && src.ForceAttackActive;
+
+            if (wpn.SplashRadiusMeters > 0.05f || directTarget == null)
+            {
+                _world.DamageOreAt(impactPos, Math.Max(1.8f, wpn.SplashRadiusMeters), wpn.Damage);
+            }
 
             if (wpn.SplashRadiusMeters > 0.05f)
             {
@@ -282,6 +323,10 @@ namespace Cnc.Simulation
         private void FireWeaponAtPoint(SimEntity attacker, Float3 aimPoint, WeaponSpec wpn)
         {
             Float3 muzzle = new Float3(attacker.Position.X, attacker.Position.Y + 1.6f, attacker.Position.Z);
+            float groundY = _world.Map.Terrain.SampleHeight(aimPoint.X, aimPoint.Z);
+            float waterY = _world.Map.Terrain.SampleWaterLevel(aimPoint.X, aimPoint.Z);
+            float targetY = float.IsNegativeInfinity(waterY) ? groundY : Math.Max(groundY, waterY);
+            aimPoint = new Float3(aimPoint.X, targetY + 0.35f, aimPoint.Z);
 
             _world.EmitEvent(new SimEvent(SimEventKind.WeaponFired, _world.WorldTick, attacker.OwnerSeatId,
                 attacker.EntityId, -1, wpn.Id, muzzle, aimPoint));

@@ -196,7 +196,8 @@ namespace Cnc.Rendering
                 else
                 {
                     bool isRockPool = IsRockPool(pool);
-                    for (int i = 0; i < targetCount * 6 && placed < targetCount; i++)
+                    int maxTries = isRockPool ? targetCount * 24 : targetCount * 6;
+                    for (int i = 0; i < maxTries && placed < targetCount; i++)
                     {
                         float wx = Mathf.Lerp(scatterMinX, scatterMaxX, (float)rng.NextDouble());
                         float wz = Mathf.Lerp(scatterMinZ, scatterMaxZ, (float)rng.NextDouble());

@@ -87,6 +87,7 @@ namespace Cnc.Simulation
 
                 if (!string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
                 {
+                    ResolveOreAndDrillCollision(ent, ref nx, ref nz, playable);
                     var nextCell = map.Terrain.WorldToCell(nx, nz);
                     if (!map.Nav.IsPassable(nextCell.X, nextCell.Y, domain))
                     {
@@ -131,6 +132,63 @@ namespace Cnc.Simulation
                     }
                 }
             }
+        }
+
+        private void ResolveOreAndDrillCollision(SimEntity ent, ref float nx, ref float nz, RectF playable)
+        {
+            var nodes = _world.ResourceNodes;
+            if (nodes == null || nodes.Count == 0) return;
+
+            bool isHarvester = ent.Spec.Harvester != null;
+            float unitRadius = Math.Min(1.25f, Math.Max(0.45f, ent.Spec.FootprintRadiusMeters * 0.50f));
+            const float DrillCollisionRadius = 1.45f;
+
+            for (int n = 0; n < nodes.Count; n++)
+            {
+                var node = nodes[n];
+                float dxDrill = nx - node.Position.X;
+                float dzDrill = nz - node.Position.Z;
+                float maxRange = node.MaxSpreadRadiusMeters + unitRadius + 2f;
+                if (dxDrill * dxDrill + dzDrill * dzDrill > maxRange * maxRange) continue;
+
+                // All ground units physically avoid the central steel ore drill rig.
+                float drillMin = unitRadius + DrillCollisionRadius;
+                float dDrillSq = dxDrill * dxDrill + dzDrill * dzDrill;
+                if (dDrillSq < drillMin * drillMin)
+                {
+                    float dist = (float)Math.Sqrt(Math.Max(1e-5f, dDrillSq));
+                    float push = drillMin - dist;
+                    nx += (dxDrill / dist) * push;
+                    nz += (dzDrill / dist) * push;
+                }
+
+                // Non-harvester combat units collide and slide around active 3D mineral crystal outcrops.
+                if (isHarvester) continue;
+                for (int p = 0; p < node.Patches.Count; p++)
+                {
+                    var patch = node.Patches[p];
+                    if (!patch.IsActive) continue;
+                    float dx = nx - patch.Position.X;
+                    float dz = nz - patch.Position.Z;
+                    float minSep = unitRadius + patch.CollisionRadius;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq >= minSep * minSep) continue;
+
+                    if (distSq < 1e-4f)
+                    {
+                        dx = 0.1f;
+                        dz = 0.1f;
+                        distSq = 0.02f;
+                    }
+                    float dist = (float)Math.Sqrt(distSq);
+                    float push = (minSep - dist) * 0.85f;
+                    nx += (dx / dist) * push;
+                    nz += (dz / dist) * push;
+                }
+            }
+
+            nx = Math.Max(playable.MinX, Math.Min(playable.MaxX, nx));
+            nz = Math.Max(playable.MinZ, Math.Min(playable.MaxZ, nz));
         }
 
         private static float MoveTowardsAngleDeg(float current, float target, float maxDelta)

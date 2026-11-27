@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_prop_desert_sandstone_rock",
+  "shaderProfile": "PropInstanced",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/props/ph_boulder_01_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/props/ph_boulder_01_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/props/ph_boulder_01_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#C8A064",
+    "normalScale": 1.18,
+    "roughnessRemap": [
+      0.64,
+      0.9
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.72,
+    "alphaCutoff": 0.0
+  }
+}

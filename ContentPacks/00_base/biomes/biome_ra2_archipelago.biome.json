@@ -27,13 +27,13 @@
     "triplanarTileMeters": 9.5
   },
   "water": {
-    "shallowColorHex": "#3B7E82",
-    "deepColorHex": "#183A4A",
-    "absorptionDepthMeters": 2.2,
+    "shallowColorHex": "#368386",
+    "deepColorHex": "#113042",
+    "absorptionDepthMeters": 3.8,
     "refractionStrength": 0.045,
-    "causticsStrength": 0.25,
+    "causticsStrength": 0.28,
     "foamIntensity": 1.05,
-    "waveHeight": 0.06,
+    "waveHeight": 0.08,
     "waveScale": 0.24,
     "waveSpeed": 0.62,
     "shoreWetHeightMeters": 1.15
@@ -50,7 +50,7 @@
       "densityPer100Sqm": 0.032,
       "scaleRange": [
         0.76,
-        1.02
+        1.04
       ],
       "alignToSlope": 0.1
     },
@@ -63,7 +63,7 @@
       ],
       "maxSlopeDeg": 25.0,
       "minAboveWaterMeters": 1.6,
-      "densityPer100Sqm": 0.16,
+      "densityPer100Sqm": 0.15,
       "scaleRange": [
         0.85,
         1.3
@@ -77,12 +77,26 @@
       ],
       "maxSlopeDeg": 24.0,
       "minAboveWaterMeters": 1.6,
-      "densityPer100Sqm": 0.14,
+      "densityPer100Sqm": 0.06,
       "scaleRange": [
-        1.1,
-        1.6
+        0.75,
+        1.15
       ],
       "alignToSlope": 0.2
+    },
+    {
+      "id": "archipelago_coastal_rocks",
+      "modelIds": [
+        "model_prop_desert_boulder"
+      ],
+      "maxSlopeDeg": 38.0,
+      "minAboveWaterMeters": 0.4,
+      "densityPer100Sqm": 0.18,
+      "scaleRange": [
+        0.95,
+        2.1
+      ],
+      "alignToSlope": 0.35
     }
   ]
 }

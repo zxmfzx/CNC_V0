@@ -10,9 +10,11 @@
   "repairHpPerSec": 45.0,
   "repairCostPerHpRatio": 0.5,
   "retreatHpRatio": 0.28,
+  "oreGrowthIntervalSec": 3.5,
+  "oreGrowthPerPulse": 180.0,
+  "oreMaxCapacityMul": 1.65,
+  "oreDamageToValueMul": 3.2,
   "alwaysShowPrimaryBadge": true,
-  "enableDynamicTracks": false,
-  "dynamicTrackLifetimeSec": 15.0,
   "defaultDeathFxId": "fx_cannon_explosion",
   "productionTabs": [
     {
@@ -172,15 +174,15 @@
     "elevationThresholdMeters": 3.0
   },
   "cameraControls": {
-    "minHeightMeters": 28.0,
-    "maxHeightMeters": 190.0,
-    "defaultHeightMeters": 80.0,
+    "minHeightMeters": 24.0,
+    "maxHeightMeters": 420.0,
+    "defaultHeightMeters": 95.0,
     "minPitchDeg": 32.0,
     "maxPitchDeg": 62.0,
     "fieldOfViewDeg": 26.0,
     "defaultYawDeg": 0.0,
     "defaultPitchDeg": 48.0,
-    "panSpeedMetersPerSec": 88.0,
-    "zoomSpeed": 20.0
+    "panSpeedMetersPerSec": 135.0,
+    "zoomSpeed": 24.0
   }
 }

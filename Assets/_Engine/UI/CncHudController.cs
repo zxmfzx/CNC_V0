@@ -49,7 +49,7 @@ namespace Cnc.UI
         private static readonly (string Key, string Label, string Title, string Desc)[] M4LeftCommands =
         {
             ("AttackMove", "A",   "攻击移动 (A + 右键)",    ">> 按 A 或点击后，鼠标右键地面推进并自动攻击沿途敌军。"),
-            ("Planning",   "ATK", "强制攻击 (Ctrl + 右键)", ">> 按住 Ctrl + 鼠标右键强打地面坐标或敌我任意单位。"),
+            ("Planning",   "ATK", "强制攻击 (Ctrl + 左键/右键)", ">> 按住 Ctrl + 鼠标左键或右键强打矿石、地面坐标或任意单位。"),
             ("Stop",       "S",   "停止 (S)",               ">> 立即取消当前移动与攻击指令。"),
             ("Deploy",     "F",   "主动技能 / 部署收纳 (F)", ">> 触发当前选中单位的主动技能（MCV/建造厂互转）。"),
             ("Formation",  "FRM", "阵型展开",               ">> 自动利用空间网格维持单位间距，防重叠溅射。"),

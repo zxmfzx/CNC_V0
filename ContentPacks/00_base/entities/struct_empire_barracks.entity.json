@@ -23,8 +23,8 @@
   "portraitUri": "pack://ui/cameos/JapanBarracks.png",
   "powerDelta": -25,
   "buildingGridSize": [
-    3,
-    3
+    8,
+    8
   ],
   "prerequisites": [
     "struct_empire_powerplant"

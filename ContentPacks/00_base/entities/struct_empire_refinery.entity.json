@@ -24,8 +24,8 @@
   "powerDelta": -30,
   "isRefinery": true,
   "buildingGridSize": [
-    3,
-    3
+    10,
+    10
   ],
   "prerequisites": [
     "struct_empire_powerplant"

@@ -15,6 +15,8 @@ float4 _CncFogParams;           // x: fogStart, y: fogEnd, z: heightFalloff, w: 
 float4 _CncFogColor;            // rgb: fog color
 float4 _CncCloudShadowParams;   // x: invScale, y: strength, z: velX, w: velZ
 TEXTURE2D(_CncCloudShadowMap);
+TEXTURECUBE(_CncEnvCubemap);
+SAMPLER(sampler_CncEnvCubemap);
 float4 _CncFogOfWarWorldRect;   // x: minX, y: minZ, z: invWidth, w: invHeight
 float4 _CncFogOfWarParams;      // x: enabled (0/1), y: shroudBrightness, z: exploredBrightness, w: unused
 float4 _CncCameraFocusPos;      // xyz: ground focus point, w: camera-to-focus distance (telephoto fog stability)

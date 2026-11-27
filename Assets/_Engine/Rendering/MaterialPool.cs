@@ -277,12 +277,11 @@ namespace Cnc.Rendering
                 return mat;
             }
 
-            var nrmA = await _assets.LoadTextureAsync("pack://textures/terrain/beach_wet_nrm.png", srgb: false, TextureFallbackKind.FlatNormal);
-            var nrmB = await _assets.LoadTextureAsync("pack://textures/terrain/sand_nrm.png", srgb: false, TextureFallbackKind.FlatNormal);
+            var nrm = await _assets.LoadTextureAsync("pack://textures/terrain/sand_nrm.png", srgb: false, TextureFallbackKind.FlatNormal);
             if (!_scope.IsDisposed && mat != null)
             {
-                mat.SetTexture(CncShaderIds.BumpMap, nrmA);
-                mat.SetTexture(CncShaderIds.WaterDetailBumpMap, nrmB);
+                mat.SetTexture(CncShaderIds.BumpMap, nrm);
+                mat.SetTexture(CncShaderIds.WaterDetailBumpMap, nrm);
             }
             return mat;
         }

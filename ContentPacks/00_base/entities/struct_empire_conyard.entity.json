@@ -22,10 +22,10 @@
   "iconUri": "pack://ui/cameos/JapanConstructionYard.png",
   "portraitUri": "pack://ui/cameos/JapanConstructionYard.png",
   "powerDelta": 50,
-  "providesBuildRadiusMeters": 70.0,
+  "providesBuildRadiusMeters": 105.0,
   "buildingGridSize": [
-    4,
-    4
+    12,
+    12
   ],
   "deployIntoEntityId": "unit_empire_mcv"
 }

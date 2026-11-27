@@ -23,8 +23,8 @@
   "portraitUri": "pack://ui/cameos/JapanWarFactory.png",
   "powerDelta": -50,
   "buildingGridSize": [
-    4,
-    4
+    10,
+    10
   ],
   "prerequisites": [
     "struct_empire_refinery"

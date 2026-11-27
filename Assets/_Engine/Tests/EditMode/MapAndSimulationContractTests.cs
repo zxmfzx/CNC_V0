@@ -163,6 +163,54 @@ namespace Cnc.Tests.EditMode
         }
 
         [Test]
+        public void ClearancePathfinder_RoutesInfantryThrough2mAlley_WhileHeavyMcvDetoursViaWideRoad()
+        {
+            // 64m x 64m 1m-cell arena split horizontally by a cliff wall at x=30..33.
+            // North gap (z=50..51) is a 2m narrow alley (clearance=1).
+            // South gap (z=10..15) is a 6m wide road (clearance=3 at center z=12..13).
+            var heights = new ushort[64 * 64];
+            var bounds = new MapBoundsSpec
+            {
+                WidthMeters = 64f,
+                HeightMeters = 64f,
+                BorderMarginMeters = 0f,
+                CellSizeMeters = 1.0f,
+                HasWater = false
+            };
+            var terrain = new TerrainHeightGrid(64, 64, heights, bounds);
+            var nav = NavStaticGrid.BakeFromTerrain(terrain);
+
+            for (int z = 0; z < 64; z++)
+            {
+                bool inNarrowAlley = z >= 50 && z <= 51; // 2 cells wide
+                bool inWideRoad = z >= 10 && z <= 15;    // 6 cells wide
+                if (inNarrowAlley || inWideRoad) continue;
+                for (int x = 30; x <= 33; x++)
+                {
+                    nav.SetFlags(x, z, NavCellFlags.Cliff | NavCellFlags.VisionBlocker);
+                }
+            }
+
+            var start = new Float3(-16f, 0f, 18f); // cell (16, 50) -> aligned right at 2m alley
+            var goal = new Float3(16f, 0f, 18f);   // cell (48, 50)
+
+            int infClear = NavStaticGrid.ComputeUnitClearanceCells(0.8f, 1.0f);
+            int mcvClear = NavStaticGrid.ComputeUnitClearanceCells(2.8f, 1.0f);
+            Assert.AreEqual(1, infClear);
+            Assert.AreEqual(3, mcvClear);
+
+            var infPath = GridPathfinder.FindPath(terrain, nav, start, goal, "Land", 8192, infClear);
+            Assert.Greater(infPath.Count, 1);
+            Assert.IsTrue(infPath.All(p => p.Z > 12f), "Infantry should take the direct 2m narrow alley without detouring south.");
+
+            var mcvPath = GridPathfinder.FindPath(terrain, nav, start, goal, "Land", 16384, mcvClear);
+            Assert.Greater(mcvPath.Count, 4);
+            Assert.IsTrue(mcvPath.Any(p => p.Z < -14f), "Heavy MCV (clearance=3) must automatically detour via the 6m wide southern road.");
+            var mcvEnd = mcvPath[mcvPath.Count - 1];
+            Assert.Less(Math.Abs(mcvEnd.X - goal.X) + Math.Abs(mcvEnd.Z - goal.Z), 2.5f);
+        }
+
+        [Test]
         public void TacticalStreamProtocol_SerializesJsonlAndRecordsBlackbox()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "cnc_blackbox_" + Guid.NewGuid().ToString("N"));

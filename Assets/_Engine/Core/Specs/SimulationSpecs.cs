@@ -62,16 +62,16 @@ namespace Cnc.Core
 
     public sealed class CameraControlRulesSpec
     {
-        [JsonProperty("minHeightMeters")] public float MinHeightMeters { get; init; } = 28f;
-        [JsonProperty("maxHeightMeters")] public float MaxHeightMeters { get; init; } = 190f;
-        [JsonProperty("defaultHeightMeters")] public float DefaultHeightMeters { get; init; } = 80f;
+        [JsonProperty("minHeightMeters")] public float MinHeightMeters { get; init; } = 24f;
+        [JsonProperty("maxHeightMeters")] public float MaxHeightMeters { get; init; } = 420f;
+        [JsonProperty("defaultHeightMeters")] public float DefaultHeightMeters { get; init; } = 95f;
         [JsonProperty("minPitchDeg")] public float MinPitchDeg { get; init; } = 32f;
         [JsonProperty("maxPitchDeg")] public float MaxPitchDeg { get; init; } = 62f;
         [JsonProperty("fieldOfViewDeg")] public float FieldOfViewDeg { get; init; } = 26f;
         [JsonProperty("defaultYawDeg")] public float DefaultYawDeg { get; init; } = 0f;
         [JsonProperty("defaultPitchDeg")] public float DefaultPitchDeg { get; init; } = 48f;
-        [JsonProperty("panSpeedMetersPerSec")] public float PanSpeedMetersPerSec { get; init; } = 88f;
-        [JsonProperty("zoomSpeed")] public float ZoomSpeed { get; init; } = 20f;
+        [JsonProperty("panSpeedMetersPerSec")] public float PanSpeedMetersPerSec { get; init; } = 135f;
+        [JsonProperty("zoomSpeed")] public float ZoomSpeed { get; init; } = 24f;
     }
 
     public sealed class GlobalRulesSpec : IIdentifiableSpec
@@ -88,9 +88,11 @@ namespace Cnc.Core
         [JsonProperty("repairHpPerSec")] public float RepairHpPerSec { get; init; } = 45f;
         [JsonProperty("repairCostPerHpRatio")] public float RepairCostPerHpRatio { get; init; } = 0.50f;
         [JsonProperty("retreatHpRatio")] public float RetreatHpRatio { get; init; } = 0.28f;
+        [JsonProperty("oreGrowthIntervalSec")] public float OreGrowthIntervalSec { get; init; } = 3.5f;
+        [JsonProperty("oreGrowthPerPulse")] public float OreGrowthPerPulse { get; init; } = 180f;
+        [JsonProperty("oreMaxCapacityMul")] public float OreMaxCapacityMul { get; init; } = 1.65f;
+        [JsonProperty("oreDamageToValueMul")] public float OreDamageToValueMul { get; init; } = 3.2f;
         [JsonProperty("alwaysShowPrimaryBadge")] public bool AlwaysShowPrimaryBadge { get; init; } = true;
-        [JsonProperty("enableDynamicTracks")] public bool EnableDynamicTracks { get; init; } = false;
-        [JsonProperty("dynamicTrackLifetimeSec")] public float DynamicTrackLifetimeSec { get; init; } = 15.0f;
         [JsonProperty("defaultDeathFxId")] public string DefaultDeathFxId { get; init; } = "fx_cannon_explosion";
         [JsonProperty("productionTabs")] public List<ProductionTabSpec> ProductionTabs { get; init; } = new List<ProductionTabSpec>();
         [JsonProperty("damageArmorMatrix")] public Dictionary<string, Dictionary<string, float>> DamageArmorMatrix { get; init; } =

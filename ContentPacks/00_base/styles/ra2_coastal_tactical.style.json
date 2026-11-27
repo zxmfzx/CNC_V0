@@ -40,11 +40,11 @@
     "unitRimHighlight": 0.05
   },
   "atmosphere": {
-    "fogStartMeters": 340.0,
-    "fogEndMeters": 760.0,
+    "fogStartMeters": 520.0,
+    "fogEndMeters": 1200.0,
     "fogHeightFalloff": 0.035,
     "fogColorHex": "#B8CBD6",
-    "cloudShadowScaleMeters": 240.0,
+    "cloudShadowScaleMeters": 320.0,
     "cloudShadowStrength": 0.1,
     "cloudShadowVelocity": [
       0.012,

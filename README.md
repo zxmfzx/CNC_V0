@@ -9,7 +9,7 @@
 1. **100% 单轨外部数据包驱动（零 `.meta` 污染、零 Prefab、零双轨 Unity Terrain）**
    所有阵营、单位、建筑、武器、全局法则、键位映射、参数化地图配方、生态群落、PBR 材质、CC0 真实多子网格 `.glb` 树木/单位模型、贴图、音效与 UI 皮肤均存放在工程根目录的 `ContentPacks/` 下，完全位于 `Assets/` 之外，支持按 `priority` 多包分层覆盖（Overlay）、`extends` 单亲深层继承与 `$mergeBy` 数组增量补丁。
 2. **纯 C# 运行时参数化地图合成（`ParametricMapSynthesizer`）**
-   地图只需一个轻量的 `map.json` 配方（海湾、蜿蜒河流、堤道/浅滩、多级高地、24+ 森林树林群与样条公路），开局在纯 C# 中确定性合成 16-bit 高度网格、512×512 四通道地表 Splat、导航网格与森林腐殖土分布；替换 `biomeId` 即可秒级全图换肤，配合 `ScatterPoolInstancer` 多子网格真树 GPU Instancing 渲染。
+   地图只需一个轻量的 `map.json` 配方（`1m` 寻路精度、`1024m×1024m` 九岛对称群岛 `ArchipelagoCauseways`、海岸/河道/堤道/多级高地、B 样条地形平滑与 24+ 森林树林群），开局在纯 C# 中确定性合成 16-bit 高度网格、`512×512`~`1024×1024` 四通道地表 Splat（含矿区暗色矿化裂土底床）、多体型净空导航网格与森林腐殖土；替换 `biomeId` 即可秒级全图换肤，配合 `ScatterPoolInstancer` 多子网格真树与海岸砂岩巨石 GPU Instancing 渲染。
 3. **零 `OnGUI` —— 全量 Unity 6 `UI Toolkit` + GPU Instanced 世界血条**
    独立 `Cnc.UI` 程序集彻底取代旧 IMGUI：移除雷达顶部四个工具按钮以大幅扩增小地图视野（默认 `296×296`，在 `*.uitheme.json` 参数化），通过 `Z / X / C` 快捷键执行建筑卖除/断电/修理；世界血条与选中底框采用单 DrawCall `CNC/WorldHealthBarInstanced` GPU Instancing 批渲染。
 4. **编译期物理隔离（Simulation 零引擎引用）**
@@ -34,13 +34,13 @@ CNC_V0/
 │   └── _Engine/
 │       ├── Core/                           # [纯 C#] 沙箱虚拟文件系统、Specs 拆分模型、深合并、递归 Schema 校验、热重载总线
 │       ├── MapData/                        # [纯 C#] 纯参数化地图合成器、16-bit 高度网、16-bit 静态导航网、A1..H8 拓扑分析器
-│       ├── Simulation/                     # [纯 C#] 模块化 20Hz 权威仿真内核（Commands/Seats/Systems 子系统 + 二叉堆零 GC A*）
+│       ├── Simulation/                     # [纯 C#] 模块化 20Hz 权威仿真内核（Commands/Seats/Systems、SimOrePatch 矿石生长与清矿、净空感知零 GC A*）
 │       ├── AgentBridge/                    # [纯 C#] AI 指挥官会话、双向 JSONL 协议、黑匣子回放、严格交替轮次 LLM/TCP 通道
-│       ├── Rendering/                      # [Unity URP] GLB/贴图异步去重加载器、SRP 材质池、多子网格真树实例化、Playables 骨骼驱动、IBattlefieldHud 契约
-│       │   └── Shaders/                    # 8 个核心 URP HLSL Shader（单位/地形/水体/双面风摆实例化真树/贴花/容错/UI 进度蒙版/GPU 实例化血条）
+│       ├── Rendering/                      # [Unity URP] GLB/贴图异步去重加载器、SRP 材质池、矿区晶簇/水面波纹/真树实例化、Playables 骨骼驱动、IBattlefieldHud 契约
+│       │   └── Shaders/                    # 9 个核心 URP HLSL Shader（单位/地形/水体/水面波纹/双面风摆实例化真树/贴花/容错/UI 进度蒙版/GPU 实例化血条）
 │       ├── UI/                             # [Unity UI Toolkit] 零 OnGUI 侧边栏大雷达、Vector 进度蒙版、GPU 血条批渲染器、主题绑定器
 │       ├── LookDev/                        # [Unity UI Toolkit] AI 绑定器 & F1 零 OnGUI 一体化测试/实时调色写回面板
-│       ├── Editor/                         # [Editor] 顶部 CNC 菜单、Shader 自动注册、构建后同步外部 ContentPacks
+│       ├── Editor/                         # [Editor] 顶部 CNC 菜单、Shader 自动注册、CLI 离屏多视角 LookDev 截图、构建后同步外部 ContentPacks
 │       └── Tests/EditMode/                 # NUnit 单元测试、端到端集成测试与架构回归守卫（含零 OnGUI 自动断言）
 ├── ContentPacks/
 │   ├── _schemas/                           # 全部 14 类完整嵌套 Draft 2020-12 JSON Schema（含 keybindings.schema.json）
@@ -52,9 +52,7 @@ CNC_V0/
 └── Tools/
     ├── generate_schemas.py                 # 从 C# Spec 类自动同步全部 14 份嵌套 JSON Schema
     ├── validate_packs.py                   # 离线深度校验器（深合并 + 递归嵌套 Schema + 全注册表交叉引用 + 孤立资产扫描）
-    ├── migrate_nature_to_pack.py           # CC0 自然资产 OBJ → 多子网格 GLB 外部包迁移工具
     ├── fetch_cc0_biomes.py                 # CC0 航拍地表贴图拉取与 ORM 打包工具
-    ├── generate_map.py                     # 离线地图包生成工具
     ├── requirements.txt                    # Python 工具链依赖声明
     └── ai_commander/
         └── commander_bot.py                # 外部 Python AI 指挥官客户端
@@ -67,7 +65,7 @@ CNC_V0/
 ### 3.1 在 Unity 编辑器中运行
 打开 Unity `6000.6.9f1`，使用顶部菜单栏 **`CNC`**：
 - **`CNC -> Play in Editor`**：一键打开 `Battlefield.unity` 并进入运行模式。
-- **`CNC -> Run Game (Borderless Fullscreen)`**：自动注册全部 8 个运行时 Shader、编译 Windows 64 位无边框全屏独立包至 `Builds/CNC_V0_Win64/`，并将外部 `ContentPacks/` 同步到可执行文件同级目录后自动启动。
+- **`CNC -> Run Game (Borderless Fullscreen)`**：自动注册全部 9 个运行时 Shader、编译 Windows 64 位无边框全屏独立包至 `Builds/CNC_V0_Win64/`，并将外部 `ContentPacks/` 同步到可执行文件同级目录后自动启动。
 - **`CNC -> Validate ContentPacks`**：执行全量外部数据包加载、Schema 未知字段审计与跨表引用检查。
 
 ### 3.2 局内键鼠与 HUD 操作速查（全部可在 `configs/keybindings.json` 热改）
@@ -81,7 +79,7 @@ CNC_V0/
 | **`C` + 左键点击己方建筑** | `RepairMode` | **开关持续修理**（按 `repairHpPerSec` 与 `repairCostPerHpRatio` 持续回血扣费，头顶显示 `[修理]` 徽章） |
 | **`Q` / `W` / `E` / `R`** | `TabBuildings` / `TabDefenses` / `TabInfantry` / `TabVehicles` | 切换动态配置的 `productionTabs[]` 建造栏，自动聚焦并选中主建筑；右键卡片取消并全额退款 |
 | **`A` + 右键**（或 `Shift`+右键） | `AttackMove` | 攻击移动（Attack-Move） |
-| **`Ctrl` + 右键** | — | 强制攻击（Force-Attack）地面或任意目标 |
+| **`Ctrl` + 左键 / 右键** | — | 强制攻击（Force-Attack）地面、单位或矿石晶簇（可轰击清矿以腾出建筑空间） |
 | **`S`** | `Stop` | 停止当前移动与攻击 |
 | **`F`** | `Deploy` | 主动变形（MCV ↔ 建造厂） |
 | **`Space`（空格）** | `FocusHome` | 视角回主基地 / 双击工厂或按空格设为 `[主要]` 建筑 |
@@ -103,6 +101,9 @@ python Tools/ai_commander/commander_bot.py --self-test
 
 # 4. 连接局内 TCP JSONL 服务器（将 BattlefieldAgentBinder 设为 TcpJsonlServer，端口 19790）
 python Tools/ai_commander/commander_bot.py --mode heuristic
+
+# 5. Unity CLI 离屏 GPU 多视角 LookDev 截图
+Unity.exe -batchmode -projectPath d:\Project\CNC_V0 -executeMethod Cnc.Editor.CncEditorMenu.CaptureBattlefieldLookDevCli -cncOutDir <输出目录> -logFile <日志路径>
 ```
 
 ---

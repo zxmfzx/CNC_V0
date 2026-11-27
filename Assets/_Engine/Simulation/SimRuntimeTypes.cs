@@ -68,13 +68,117 @@ namespace Cnc.Simulation
         }
     }
 
+    public sealed class SimOrePatch
+    {
+        public int PatchIndex { get; }
+        public int VeinIndex { get; }
+        public bool IsGem { get; }
+        public int VariantIndex { get; }
+        public Float3 Position { get; }
+        public float YawDeg { get; }
+        public Float3 VisualScale { get; }
+        public float MaxAmount { get; }
+        public float Amount { get; set; }
+        public bool IsRegisteredBlocking { get; set; }
+        public float SuppressRegrowUntilSec { get; set; }
+
+        public bool IsActive => Amount > 0.5f;
+        public float StageRatio => MaxAmount > 0.01f
+            ? System.Math.Max(0f, System.Math.Min(1f, Amount / MaxAmount))
+            : 0f;
+        public float CollisionRadius => 0.55f + 0.45f * StageRatio;
+
+        public SimOrePatch(
+            int patchIndex,
+            int veinIndex,
+            bool isGem,
+            int variantIndex,
+            Float3 position,
+            float yawDeg,
+            Float3 visualScale,
+            float maxAmount,
+            float initialAmount)
+        {
+            PatchIndex = patchIndex;
+            VeinIndex = veinIndex;
+            IsGem = isGem;
+            VariantIndex = variantIndex;
+            Position = position;
+            YawDeg = yawDeg;
+            VisualScale = visualScale;
+            MaxAmount = maxAmount > 1f ? maxAmount : 1f;
+            Amount = initialAmount > 0f ? initialAmount : 0f;
+        }
+    }
+
     public sealed class SimResourceNode
     {
+        private float _fallbackRemainingValue;
+        internal readonly List<SimOrePatch> Patches = new List<SimOrePatch>(192);
+        internal System.Action<SimOrePatch> OnPatchAmountChanged;
+
         public string NodeId { get; }
         public Float3 Position { get; }
         public float InitialValue { get; }
-        public float RemainingValue { get; set; }
+        public float MaxSpreadRadiusMeters { get; internal set; } = 10.5f;
         public bool IsGemVein { get; }
+
+        public float RemainingValue
+        {
+            get
+            {
+                if (Patches.Count == 0) return _fallbackRemainingValue;
+                float sum = 0f;
+                for (int i = 0; i < Patches.Count; i++)
+                {
+                    if (Patches[i].Amount > 0f) sum += Patches[i].Amount;
+                }
+                return sum;
+            }
+            set
+            {
+                float target = System.Math.Max(0f, value);
+                if (Patches.Count == 0)
+                {
+                    _fallbackRemainingValue = target;
+                    return;
+                }
+
+                float cur = RemainingValue;
+                if (cur > 0.001f)
+                {
+                    float scale = target / cur;
+                    for (int i = 0; i < Patches.Count; i++)
+                    {
+                        Patches[i].Amount *= scale;
+                        OnPatchAmountChanged?.Invoke(Patches[i]);
+                    }
+                }
+                else if (target > 0.001f)
+                {
+                    float per = target / Patches.Count;
+                    for (int i = 0; i < Patches.Count; i++)
+                    {
+                        Patches[i].Amount = per;
+                        OnPatchAmountChanged?.Invoke(Patches[i]);
+                    }
+                }
+            }
+        }
+
+        public int ActivePatchCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < Patches.Count; i++)
+                {
+                    if (Patches[i].IsActive) count++;
+                }
+                return count;
+            }
+        }
+
         public float RemainingRatio => InitialValue > 0.001f
             ? System.Math.Max(0f, System.Math.Min(1f, RemainingValue / InitialValue))
             : 0f;
@@ -84,7 +188,7 @@ namespace Cnc.Simulation
             NodeId = nodeId ?? string.Empty;
             Position = position;
             InitialValue = initialValue > 1f ? initialValue : 1f;
-            RemainingValue = initialValue;
+            _fallbackRemainingValue = InitialValue;
             IsGemVein = isGemVein;
         }
     }
@@ -176,7 +280,9 @@ namespace Cnc.Simulation
         public int TargetEntityId { get; set; } = -1;
         public bool ForceAttackActive { get; set; }
         public bool ForceAttackGroundActive { get; set; }
+        public bool ForceAttackClearingOre { get; set; }
         public Float3 ForceAttackGroundPosition { get; set; }
+        public Float3 ForceAttackOriginPosition { get; set; }
         public bool AttackMoveActive { get; set; }
         public Float3 AttackMoveDestination { get; set; }
         public TacticalReflexStance ReflexStance { get; set; } = TacticalReflexStance.Default;

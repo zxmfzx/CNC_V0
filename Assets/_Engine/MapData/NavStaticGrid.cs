@@ -20,9 +20,16 @@ namespace Cnc.MapData
 
     public sealed class NavStaticGrid
     {
+        public const byte MaxClearance = 15;
+
         private readonly NavCellFlags[] _flags;
         private readonly byte[] _surfaceIds;
         private readonly bool[] _occupiedByBuilding;
+        private readonly ushort[] _oreBlockCounts;
+        private readonly byte[] _clearanceLand;
+        private readonly byte[] _clearanceNaval;
+        private readonly byte[] _clearanceAmphibious;
+        private bool _clearanceDirty = true;
         private readonly List<string> _surfacePalette = new List<string> { "Default" };
         private readonly Dictionary<string, byte> _surfaceTagToId =
             new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase) { ["Default"] = 0 };
@@ -43,6 +50,10 @@ namespace Cnc.MapData
             _flags = flags != null && flags.Length == total ? flags : new NavCellFlags[total];
             _surfaceIds = surfaceIds != null && surfaceIds.Length == total ? surfaceIds : new byte[total];
             _occupiedByBuilding = new bool[total];
+            _oreBlockCounts = new ushort[total];
+            _clearanceLand = new byte[total];
+            _clearanceNaval = new byte[total];
+            _clearanceAmphibious = new byte[total];
         }
 
         public bool InBounds(int x, int z) => x >= 0 && x < Width && z >= 0 && z < Height;
@@ -54,6 +65,7 @@ namespace Cnc.MapData
             if (InBounds(x, z))
             {
                 _flags[z * Width + x] = value;
+                _clearanceDirty = true;
             }
         }
 
@@ -92,7 +104,28 @@ namespace Cnc.MapData
 
         public bool IsOccupiedByBuilding(int x, int z) => InBounds(x, z) && _occupiedByBuilding[z * Width + x];
 
-        public void SetFootprintOccupied(Int2 centerCell, int footprintW, int footprintH, bool occupied)
+        public bool IsBlockedByOre(int x, int z) => InBounds(x, z) && _oreBlockCounts[z * Width + x] > 0;
+
+        public void AddOreFootprintBlock(Int2 centerCell, int footprintW, int footprintH, int delta)
+        {
+            if (delta == 0) return;
+            int startX = centerCell.X - footprintW / 2;
+            int startZ = centerCell.Y - footprintH / 2;
+            for (int dz = 0; dz < footprintH; dz++)
+            {
+                for (int dx = 0; dx < footprintW; dx++)
+                {
+                    int cx = startX + dx;
+                    int cz = startZ + dz;
+                    if (!InBounds(cx, cz)) continue;
+                    int idx = cz * Width + cx;
+                    int next = _oreBlockCounts[idx] + delta;
+                    _oreBlockCounts[idx] = (ushort)(next < 0 ? 0 : (next > ushort.MaxValue ? ushort.MaxValue : next));
+                }
+            }
+        }
+
+        public bool HasOreInFootprint(Int2 centerCell, int footprintW, int footprintH)
         {
             int startX = centerCell.X - footprintW / 2;
             int startZ = centerCell.Y - footprintH / 2;
@@ -102,10 +135,132 @@ namespace Cnc.MapData
                 {
                     int cx = startX + dx;
                     int cz = startZ + dz;
+                    if (InBounds(cx, cz) && _oreBlockCounts[cz * Width + cx] > 0) return true;
+                }
+            }
+            return false;
+        }
+
+        public void SetFootprintOccupied(Int2 centerCell, int footprintW, int footprintH, bool occupied)
+        {
+            int startX = centerCell.X - footprintW / 2;
+            int startZ = centerCell.Y - footprintH / 2;
+            bool changed = false;
+            for (int dz = 0; dz < footprintH; dz++)
+            {
+                for (int dx = 0; dx < footprintW; dx++)
+                {
+                    int cx = startX + dx;
+                    int cz = startZ + dz;
                     if (InBounds(cx, cz))
                     {
-                        _occupiedByBuilding[cz * Width + cx] = occupied;
+                        int idx = cz * Width + cx;
+                        if (_occupiedByBuilding[idx] != occupied)
+                        {
+                            _occupiedByBuilding[idx] = occupied;
+                            changed = true;
+                        }
                     }
+                }
+            }
+            if (changed)
+            {
+                _clearanceDirty = true;
+            }
+        }
+
+        /// <summary>
+        /// Computes required integer clearance cells from unit physical footprint radius and map cell size.
+        /// Infantry (~0.8m) -> 1 cell (passes 1m/2m alleys), medium tanks (~2.2m) -> 2 cells, heavy/MCV (~2.8m) -> 3 cells on 1m grids.
+        /// </summary>
+        public static int ComputeUnitClearanceCells(float footprintRadiusMeters, float cellSizeMeters)
+        {
+            float cs = Math.Max(0.25f, cellSizeMeters);
+            if (footprintRadiusMeters <= 0.01f) return 1;
+            return Math.Max(1, Math.Min(4, (int)Math.Floor(Math.Max(0f, footprintRadiusMeters - 0.35f) / cs) + 1));
+        }
+
+        public int GetClearance(int x, int z, string domain)
+        {
+            if (!InBounds(x, z)) return 0;
+            if (string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase)) return MaxClearance;
+
+            EnsureClearanceBuilt();
+            int idx = z * Width + x;
+            if (string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase))
+                return _clearanceNaval[idx];
+            if (string.Equals(domain, "Amphibious", StringComparison.OrdinalIgnoreCase))
+                return _clearanceAmphibious[idx];
+            return _clearanceLand[idx];
+        }
+
+        public bool IsPassableWithClearance(int x, int z, string domain, int requiredClearanceCells = 1)
+        {
+            int req = Math.Max(1, Math.Min(MaxClearance, requiredClearanceCells));
+            return GetClearance(x, z, domain) >= req;
+        }
+
+        private void EnsureClearanceBuilt()
+        {
+            if (!_clearanceDirty) return;
+            BuildDomainClearance(_clearanceLand, NavCellFlags.PassableLand);
+            BuildDomainClearance(_clearanceNaval, NavCellFlags.PassableNaval);
+            BuildDomainClearance(_clearanceAmphibious, NavCellFlags.PassableLand | NavCellFlags.PassableNaval | NavCellFlags.PassableAmphibious);
+            _clearanceDirty = false;
+        }
+
+        private void BuildDomainClearance(byte[] dst, NavCellFlags domainMask)
+        {
+            int w = Width;
+            int h = Height;
+            for (int z = 0; z < h; z++)
+            {
+                int row = z * w;
+                bool borderZ = z == 0 || z == h - 1;
+                for (int x = 0; x < w; x++)
+                {
+                    int idx = row + x;
+                    if (_occupiedByBuilding[idx] || (_flags[idx] & domainMask) == 0)
+                    {
+                        dst[idx] = 0;
+                        continue;
+                    }
+                    if (borderZ || x == 0 || x == w - 1)
+                    {
+                        dst[idx] = 1;
+                        continue;
+                    }
+
+                    int m = dst[idx - 1];
+                    int up = dst[idx - w];
+                    int ul = dst[idx - w - 1];
+                    int ur = dst[idx - w + 1];
+                    if (up < m) m = up;
+                    if (ul < m) m = ul;
+                    if (ur < m) m = ur;
+                    int val = m + 1;
+                    dst[idx] = (byte)(val > MaxClearance ? MaxClearance : val);
+                }
+            }
+
+            for (int z = h - 1; z >= 0; z--)
+            {
+                int row = z * w;
+                for (int x = w - 1; x >= 0; x--)
+                {
+                    int idx = row + x;
+                    byte cur = dst[idx];
+                    if (cur <= 1) continue;
+
+                    int m = dst[idx + 1];
+                    int dn = dst[idx + w];
+                    int dl = dst[idx + w - 1];
+                    int dr = dst[idx + w + 1];
+                    if (dn < m) m = dn;
+                    if (dl < m) m = dl;
+                    if (dr < m) m = dr;
+                    int val = m + 1;
+                    if (val < cur) dst[idx] = (byte)val;
                 }
             }
         }
@@ -145,7 +300,7 @@ namespace Cnc.MapData
                     int cz = startZ + dz;
                     if (!InBounds(cx, cz)) return false;
                     int idx = cz * Width + cx;
-                    if (_occupiedByBuilding[idx]) return false;
+                    if (_occupiedByBuilding[idx] || _oreBlockCounts[idx] > 0) return false;
                     var f = _flags[idx];
                     if ((f & required) == 0 || (f & NavCellFlags.Cliff) != 0)
                     {

@@ -274,12 +274,11 @@ namespace Cnc.Rendering
             shadowGo.transform.localPosition = new Vector3(0f, 0.06f, 0f);
 
             float sx, sz;
-            if (string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase) &&
-                spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2)
+            if (string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
             {
-                float cell = _world.Map?.Spec?.Bounds?.CellSizeMeters ?? 4f;
-                sx = Mathf.Max(2.5f, spec.BuildingGridSize[0] * cell * 0.96f);
-                sz = Mathf.Max(2.5f, spec.BuildingGridSize[1] * cell * 0.96f);
+                SimulationWorld.GetStructureFootprintMeters(spec, out float wm, out float hm);
+                sx = Mathf.Max(2.5f, wm * 0.96f);
+                sz = Mathf.Max(2.5f, hm * 0.96f);
             }
             else
             {

@@ -94,18 +94,26 @@ namespace Cnc.Editor
                 try
                 {
                     boot.EnforceLocalFogOfWar = true;
-                    boot.CameraController.SetView(new Vector3(-68f, 0f, 58f), 80f);
-                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_1_strategic_fow_on.png"), 1600, 900);
+                    boot.CameraController.SetView(new Vector3(-188f, 0f, 178f), 95f);
+                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_1_tactical_95m_fow_on.png"), 1600, 900);
 
                     boot.EnforceLocalFogOfWar = false;
-                    boot.CameraController.SetView(new Vector3(-68f, 0f, 58f), 80f);
-                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_2_strategic_fow_off.png"), 1600, 900);
+                    boot.CameraController.SetView(new Vector3(-188f, 0f, 178f), 95f);
+                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_2_tactical_95m_fow_off.png"), 1600, 900);
 
                     boot.EnforceLocalFogOfWar = false;
-                    boot.CameraController.SetView(new Vector3(0f, 0f, 164f), 34f);
-                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_3_closeup_north_island.png"), 1600, 900);
+                    boot.CameraController.SetView(new Vector3(0f, 0f, 376f), 34f);
+                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_3_closeup_34m_north_island.png"), 1600, 900);
 
-                    Debug.Log($"[CNC-CLI-CAPTURE] Saved 3 screenshots to '{outDir}'.");
+                    boot.EnforceLocalFogOfWar = false;
+                    boot.CameraController.SetView(new Vector3(-60f, 0f, 50f), 380f);
+                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_4_grand_overview_380m.png"), 1600, 900);
+
+                    boot.EnforceLocalFogOfWar = false;
+                    boot.CameraController.SetView(new Vector3(-138f, 0f, 206f), 54f);
+                    RenderCameraToPng(boot, Path.Combine(outDir, "shot_5_ore_foliage_coast_54m.png"), 1600, 900);
+
+                    Debug.Log($"[CNC-CLI-CAPTURE] Saved 5 screenshots to '{outDir}'.");
                 }
                 catch (Exception ex)
                 {
@@ -133,8 +141,11 @@ namespace Cnc.Editor
             };
             var prevTarget = cam.targetTexture;
             var prevActive = RenderTexture.active;
+            var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            float prevShadowDist = urp != null ? urp.shadowDistance : 0f;
             try
             {
+                if (urp != null && urp.shadowDistance < 1950f) urp.shadowDistance = 1950f;
                 boot.SyncVisualSnapshotNow();
                 cam.targetTexture = rt;
                 boot.MapView?.ScatterInstancer?.SubmitInstancedBatches(cam);
@@ -156,6 +167,7 @@ namespace Cnc.Editor
             }
             finally
             {
+                if (urp != null) urp.shadowDistance = prevShadowDist;
                 cam.targetTexture = prevTarget;
                 RenderTexture.active = prevActive;
                 rt.Release();

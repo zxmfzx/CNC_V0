@@ -110,7 +110,7 @@ namespace Cnc.Tests.EditMode
             }
 
             // Open ocean channels between islands and outer waters must remain PassableNaval
-            float[][] navalSamples = { new[] { -82f, 0f }, new[] { 82f, 0f }, new[] { 0f, 82f }, new[] { 0f, -82f }, new[] { -210f, 180f }, new[] { 200f, -200f } };
+            float[][] navalSamples = { new[] { -188f, 0f }, new[] { 188f, 0f }, new[] { 0f, 188f }, new[] { 0f, -188f }, new[] { -420f, 380f }, new[] { 420f, -380f } };
             foreach (var pt in navalSamples)
             {
                 var cell = map.Terrain.WorldToCell(pt[0], pt[1]);
@@ -118,26 +118,28 @@ namespace Cnc.Tests.EditMode
                     $"Water channel at ({pt[0]}, {pt[1]}) must be PassableNaval.");
             }
 
-            // Land pathfinding across causeway bridges: spawn_1 (-96, 82) -> center (0, 0) -> spawn_2 (96, -82), plus N (0, 164) -> S (0, -164)
-            var sp1 = new Float3(-96f, 0f, 82f);
+            // Land pathfinding on 1m grid across 20m causeway bridges with MCV clearance=3:
+            // spawn_1 (-212, 174) -> center (0, 0) -> spawn_2 (212, -174), plus N (0, 376) -> S (0, -376)
+            Assert.GreaterOrEqual(map.Nav.Width, 1024, "Grand 1024m battlefield must run 1m-cell navigation grid.");
+            var sp1 = new Float3(-212f, 0f, 174f);
             var mid = new Float3(0f, 0f, 0f);
-            var sp2 = new Float3(96f, 0f, -82f);
-            var northIsl = new Float3(0f, 0f, 164f);
-            var southIsl = new Float3(0f, 0f, -164f);
+            var sp2 = new Float3(212f, 0f, -174f);
+            var northIsl = new Float3(0f, 0f, 376f);
+            var southIsl = new Float3(0f, 0f, -376f);
 
-            var pathToCenter = GridPathfinder.FindPath(map.Terrain, map.Nav, sp1, mid, "Land", maxVisitedNodes: 8192);
-            Assert.Greater(pathToCenter.Count, 4, "Land units must cross NW causeway onto center island.");
+            var pathToCenter = GridPathfinder.FindPath(map.Terrain, map.Nav, sp1, mid, "Land", maxVisitedNodes: 98304, requiredClearanceCells: 3);
+            Assert.Greater(pathToCenter.Count, 4, "Land units with MCV clearance must cross NW causeway onto center island.");
             var endToCenter = pathToCenter[pathToCenter.Count - 1];
             Assert.Less(Math.Sqrt(endToCenter.X * endToCenter.X + endToCenter.Z * endToCenter.Z), 4.0,
                 "Path from spawn_1 must actually reach isl_center.");
 
-            var pathCrossMap = GridPathfinder.FindPath(map.Terrain, map.Nav, sp1, sp2, "Land", maxVisitedNodes: 16384);
-            Assert.Greater(pathCrossMap.Count, 8, "Land units must traverse bridges from spawn_1 to spawn_2.");
+            var pathCrossMap = GridPathfinder.FindPath(map.Terrain, map.Nav, sp1, sp2, "Land", maxVisitedNodes: 131072, requiredClearanceCells: 3);
+            Assert.Greater(pathCrossMap.Count, 8, "Land units must traverse 20m bridges from spawn_1 to spawn_2.");
             var endCross = pathCrossMap[pathCrossMap.Count - 1];
             double distToSp2 = Math.Sqrt((endCross.X - sp2.X) * (endCross.X - sp2.X) + (endCross.Z - sp2.Z) * (endCross.Z - sp2.Z));
             Assert.Less(distToSp2, 4.0, "Cross-map path from spawn_1 must reach spawn_2 across causeways.");
 
-            var pathNorthToSouth = GridPathfinder.FindPath(map.Terrain, map.Nav, northIsl, southIsl, "Land", maxVisitedNodes: 16384);
+            var pathNorthToSouth = GridPathfinder.FindPath(map.Terrain, map.Nav, northIsl, southIsl, "Land", maxVisitedNodes: 131072, requiredClearanceCells: 3);
             Assert.Greater(pathNorthToSouth.Count, 8, "Land units must traverse symmetric diamond from isl_n to isl_s.");
             var endSouth = pathNorthToSouth[pathNorthToSouth.Count - 1];
             double distToSouth = Math.Sqrt((endSouth.X - southIsl.X) * (endSouth.X - southIsl.X) + (endSouth.Z - southIsl.Z) * (endSouth.Z - southIsl.Z));

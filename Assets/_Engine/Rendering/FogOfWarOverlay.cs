@@ -15,12 +15,16 @@ namespace Cnc.Rendering
     {
         private readonly SeatFogOfWar _fog;
         private readonly Texture2D _fogTex;
+        private readonly int _texW;
+        private readonly int _texH;
         private readonly byte[] _rawStates;
         private readonly float[] _blurA;
         private readonly float[] _blurB;
         private readonly Color32[] _pixels;
         private readonly Vector4 _worldRect;
         private int _lastSyncedRevision = -1;
+        private uint _lastVisibilityHash;
+        private bool _hasUploadedOnce;
 
         public Texture2D FogTexture => _fogTex;
 
@@ -32,12 +36,14 @@ namespace Cnc.Rendering
 
             int w = _fog.GridWidth;
             int h = _fog.GridHeight;
+            _texW = Math.Min(512, w);
+            _texH = Math.Min(512, h);
             _rawStates = new byte[w * h];
-            _blurA = new float[w * h];
-            _blurB = new float[w * h];
-            _pixels = new Color32[w * h];
+            _blurA = new float[_texW * _texH];
+            _blurB = new float[_texW * _texH];
+            _pixels = new Color32[_texW * _texH];
 
-            _fogTex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: true)
+            _fogTex = new Texture2D(_texW, _texH, TextureFormat.RGBA32, mipChain: false, linear: true)
             {
                 name = $"CNC_FogOfWar_Seat{_fog.SeatId}",
                 wrapMode = TextureWrapMode.Clamp,
@@ -67,38 +73,71 @@ namespace Cnc.Rendering
             _lastSyncedRevision = _fog.Revision;
             _fog.CopyVisibilityBytes(_rawStates);
 
-            int w = _fog.GridWidth;
-            int h = _fog.GridHeight;
-            for (int i = 0; i < _rawStates.Length; i++)
+            int gw = _fog.GridWidth;
+            int gh = _fog.GridHeight;
+            int tw = _texW;
+            int th = _texH;
+
+            uint hash = 2166136261u;
+            if (tw == gw && th == gh)
             {
-                _blurA[i] = _rawStates[i] == (byte)VisibilityState.Visible ? 1f : 0f;
+                for (int i = 0; i < _blurA.Length; i++)
+                {
+                    float vis = _rawStates[i] == (byte)VisibilityState.Visible ? 1f : 0f;
+                    _blurA[i] = vis;
+                    if (vis > 0.5f) hash = (hash ^ (uint)i) * 16777619u;
+                }
+            }
+            else
+            {
+                for (int tz = 0; tz < th; tz++)
+                {
+                    int gz = Math.Min(gh - 1, (int)((tz + 0.5f) * gh / th));
+                    int gRow = gz * gw;
+                    int tRow = tz * tw;
+                    for (int tx = 0; tx < tw; tx++)
+                    {
+                        int gx = Math.Min(gw - 1, (int)((tx + 0.5f) * gw / tw));
+                        int tIdx = tRow + tx;
+                        float vis = _rawStates[gRow + gx] == (byte)VisibilityState.Visible ? 1f : 0f;
+                        _blurA[tIdx] = vis;
+                        if (vis > 0.5f) hash = (hash ^ (uint)tIdx) * 16777619u;
+                    }
+                }
             }
 
-            // 2-pass separable 5-tap blur removes 2m cell staircase artifacts along circular vision perimeters (zero GC).
+            if (!force && _hasUploadedOnce && hash == _lastVisibilityHash)
+            {
+                return;
+            }
+            _lastVisibilityHash = hash;
+            _hasUploadedOnce = true;
+
+            // 2-pass separable 5-tap blur removes grid cell staircase artifacts along circular vision perimeters (zero GC).
             for (int pass = 0; pass < 2; pass++)
             {
-                for (int z = 0; z < h; z++)
+                for (int z = 0; z < th; z++)
                 {
-                    int row = z * w;
-                    for (int x = 0; x < w; x++)
+                    int row = z * tw;
+                    for (int x = 0; x < tw; x++)
                     {
                         float s =
                             _blurA[row + Math.Max(0, x - 2)] * 1f +
                             _blurA[row + Math.Max(0, x - 1)] * 2f +
                             _blurA[row + x] * 3f +
-                            _blurA[row + Math.Min(w - 1, x + 1)] * 2f +
-                            _blurA[row + Math.Min(w - 1, x + 2)] * 1f;
+                            _blurA[row + Math.Min(tw - 1, x + 1)] * 2f +
+                            _blurA[row + Math.Min(tw - 1, x + 2)] * 1f;
                         _blurB[row + x] = s / 9f;
                     }
                 }
-                for (int z = 0; z < h; z++)
+                for (int z = 0; z < th; z++)
                 {
-                    int zM2 = Math.Max(0, z - 2) * w;
-                    int zM1 = Math.Max(0, z - 1) * w;
-                    int z0 = z * w;
-                    int zP1 = Math.Min(h - 1, z + 1) * w;
-                    int zP2 = Math.Min(h - 1, z + 2) * w;
-                    for (int x = 0; x < w; x++)
+                    int zM2 = Math.Max(0, z - 2) * tw;
+                    int zM1 = Math.Max(0, z - 1) * tw;
+                    int z0 = z * tw;
+                    int zP1 = Math.Min(th - 1, z + 1) * tw;
+                    int zP2 = Math.Min(th - 1, z + 2) * tw;
+                    for (int x = 0; x < tw; x++)
                     {
                         float s =
                             _blurB[zM2 + x] * 1f +

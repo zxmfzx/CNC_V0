@@ -241,6 +241,7 @@ Shader "CNC/TerrainPbr"
                 half microVar = lerp(0.92h, 1.08h, detH) * (half)lerp(0.96, 1.04, fbmFine);
                 albedo *= macroVar * microVar;
                 aoAcc *= lerp(0.90h, 1.04h, detH);
+                roughness = saturate(roughness + (0.5h - detH) * 0.12h);
 
                 // 3) Subtle compacted roughness on road/causeway channels without mutating albedo color
                 if (splat.b > 0.04h || w.b > 0.04h)

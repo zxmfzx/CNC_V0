@@ -116,9 +116,11 @@ namespace Cnc.Simulation
                         }
                     }
                     {
-                        SimulationWorld.GetStructureGridSize(def, out int fw, out int fh);
+                        float cellSize = map.Spec.Bounds?.CellSizeMeters ?? 1f;
+                        SimulationWorld.GetStructureGridSize(def, cellSize, out int fw, out int fh);
                         bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
-                        Float3 placePos = cmd.TargetPosition;
+                        var snapped = _world.SnapStructurePlacementXZ(cmd.TargetPosition.X, cmd.TargetPosition.Z);
+                        Float3 placePos = new Float3(snapped.X, cmd.TargetPosition.Y, snapped.Y);
 
                         if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
                         {
@@ -133,8 +135,11 @@ namespace Cnc.Simulation
                             var cell = map.Terrain.WorldToCell(placePos.X, placePos.Z);
                             if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
                             {
+                                bool oreBlocked = !onWater && map.Nav.HasOreInFootprint(cell, fw, fh);
                                 return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
-                                    "Target footprint is occupied, steep, or unbuildable.");
+                                    oreBlocked
+                                        ? "矿石阻挡建造：请先派矿车采集或按 Ctrl+左键/右键 强制攻击清除矿石。"
+                                        : "Target footprint is occupied, steep, or unbuildable.");
                             }
                         }
 
@@ -182,13 +187,16 @@ namespace Cnc.Simulation
                             bool targetIsStruct = string.Equals(targetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                             if (targetIsStruct)
                             {
-                                SimulationWorld.GetStructureGridSize(targetDef, out int fw, out int fh);
+                                SimulationWorld.GetStructureGridSize(targetDef, map.Spec.Bounds?.CellSizeMeters ?? 1f, out int fw, out int fh);
                                 bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                                 var cell = map.Terrain.WorldToCell(actor.Position.X, actor.Position.Z);
                                 if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
                                 {
+                                    bool oreBlocked = !onWater && map.Nav.HasOreInFootprint(cell, fw, fh);
                                     return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
-                                        "Cannot deploy here: ground blocked or uneven.");
+                                        oreBlocked
+                                            ? "矿石阻挡展开：请先采集或清除下方矿石。"
+                                            : "Cannot deploy here: ground blocked or uneven.");
                                 }
                             }
                             return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, targetIsStruct ? "Deploy OK" : "Pack OK");
@@ -300,6 +308,7 @@ namespace Cnc.Simulation
                             continue;
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
+                        ent.ForceAttackClearingOre = false;
                         _world.SetEntityMoveGoal(ent, dest, cmd.Kind == SeatCommandKind.AttackMove);
                     }
                     break;
@@ -312,28 +321,66 @@ namespace Cnc.Simulation
                         ent.TargetEntityId = cmd.TargetEntityId;
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
+                        ent.ForceAttackClearingOre = false;
                         ent.AttackMoveActive = false;
                     }
                     break;
 
                 case SeatCommandKind.ForceAttack:
+                    Float3 resolvedGroundPos = new Float3(
+                        cmd.TargetPosition.X,
+                        map.Terrain.SampleHeight(cmd.TargetPosition.X, cmd.TargetPosition.Z),
+                        cmd.TargetPosition.Z);
+                    bool groundHasOre = cmd.TargetEntityId <= 0 &&
+                        _world.FindNearestActiveOrePatch(resolvedGroundPos, 3.8f) != null;
                     for (int i = 0; i < cmd.EntityIds.Count; i++)
                     {
                         if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
                             continue;
-                        ent.Waypoints.Clear();
-                        ent.AttackMoveActive = false;
+                        SimEntity fTgt = null;
+                        bool validTargetEntity = cmd.TargetEntityId > 0 &&
+                            cmd.TargetEntityId != ent.EntityId &&
+                            _world.TryGetEntity(cmd.TargetEntityId, out fTgt) &&
+                            fTgt.IsAlive &&
+                            (fTgt.OwnerSeatId == seat.SeatId || _world.IsEntityTargetableBySeat(seat.SeatId, fTgt));
+                        Float3 aimTarget = validTargetEntity ? fTgt.Position : resolvedGroundPos;
+                        WeaponSpec primaryWpn = (ent.Spec.WeaponIds != null && ent.Spec.WeaponIds.Count > 0 &&
+                            db.Weapons.TryGetById(ent.Spec.WeaponIds[0], out var w)) ? w : null;
+                        float distToAim = SimulationWorld.DistanceXZ(ent.Position, aimTarget);
+
+                        if (!ent.IsStructure && primaryWpn != null && distToAim > primaryWpn.MaxRangeMeters * 0.80f)
+                        {
+                            float standOff = Math.Max(primaryWpn.MinRangeMeters + 1.0f, primaryWpn.MaxRangeMeters * 0.68f);
+                            float dx = ent.Position.X - aimTarget.X;
+                            float dz = ent.Position.Z - aimTarget.Z;
+                            float len = Math.Max(0.01f, (float)Math.Sqrt(dx * dx + dz * dz));
+                            Float3 approachPos = new Float3(
+                                aimTarget.X + (dx / len) * standOff,
+                                aimTarget.Y,
+                                aimTarget.Z + (dz / len) * standOff);
+                            _world.SetEntityMoveGoal(ent, approachPos, attackMove: false);
+                        }
+                        else
+                        {
+                            ent.Waypoints.Clear();
+                            ent.WaypointIndex = 0;
+                            ent.AttackMoveActive = false;
+                        }
+
                         ent.ForceAttackActive = true;
                         if (cmd.TargetEntityId > 0 && cmd.TargetEntityId != ent.EntityId)
                         {
                             ent.TargetEntityId = cmd.TargetEntityId;
                             ent.ForceAttackGroundActive = false;
+                            ent.ForceAttackClearingOre = false;
                         }
                         else
                         {
                             ent.TargetEntityId = -1;
                             ent.ForceAttackGroundActive = true;
-                            ent.ForceAttackGroundPosition = cmd.TargetPosition;
+                            ent.ForceAttackClearingOre = groundHasOre;
+                            ent.ForceAttackOriginPosition = resolvedGroundPos;
+                            ent.ForceAttackGroundPosition = resolvedGroundPos;
                         }
                     }
                     break;
@@ -347,6 +394,7 @@ namespace Cnc.Simulation
                         ent.TargetEntityId = -1;
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
+                        ent.ForceAttackClearingOre = false;
                         ent.AttackMoveActive = false;
                     }
                     break;
@@ -374,10 +422,12 @@ namespace Cnc.Simulation
                 case SeatCommandKind.PlaceStructure:
                     if (db.Entities.TryGetById(cmd.DefId, out var structDef))
                     {
-                        Float3 pos = cmd.TargetPosition;
+                        float cellSize = map.Spec.Bounds?.CellSizeMeters ?? 1f;
+                        var snappedXZ = _world.SnapStructurePlacementXZ(cmd.TargetPosition.X, cmd.TargetPosition.Z);
+                        Float3 pos = new Float3(snappedXZ.X, cmd.TargetPosition.Y, snappedXZ.Y);
                         if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
                         {
-                            SimulationWorld.GetStructureGridSize(structDef, out int fw, out int fh);
+                            SimulationWorld.GetStructureGridSize(structDef, cellSize, out int fw, out int fh);
                             bool onWater = string.Equals(structDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                             TacticalReflexExecutor.TrySolveSemanticPlacement(map.Terrain, map.Nav, map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out pos);
                         }

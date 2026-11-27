@@ -12,7 +12,7 @@
   "cost": 2000,
   "buildTimeSec": 16.0,
   "powerDelta": -25,
-  "providesBuildRadiusMeters": 24.0,
+  "providesBuildRadiusMeters": 36.0,
   "isRefinery": true,
   "prerequisites": [
     "struct_allied_conyard"
@@ -20,8 +20,8 @@
   "maxHp": 2200.0,
   "armorType": "Structure",
   "buildingGridSize": [
-    3,
-    3
+    10,
+    10
   ],
   "visionRadiusMeters": 42.0,
   "aiCard": {

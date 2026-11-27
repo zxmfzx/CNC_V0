@@ -418,6 +418,108 @@ namespace Cnc.Tests.EditMode
             Assert.AreEqual(2, b1.ProductionQueue.Count);
         }
 
+        [Test]
+        public void OreField_GrowsOverTime_BlocksStructurePlacement_CollidesWithUnits_AndClearsUnderWeaponFire()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+            var world = new SimulationWorld(db, map);
+            var seat = world.RegisterSeat(1, "faction_empire", 3, true, startingFunds: 15000);
+
+            var centerVein = world.ResourceNodes.First(n => n.NodeId == "ore_center");
+            var nwVein = world.ResourceNodes.First(n => n.NodeId == "ore_nw");
+            Assert.Greater(centerVein.MaxSpreadRadiusMeters, 20f, "Grand battlefield ore fields must spread across ~43m diameter.");
+
+            // Pick an active ore patch near the outer edge of ore_nw (-162, 224)
+            static float DistXZ(Float3 a, Float3 b)
+            {
+                float dx = a.X - b.X;
+                float dz = a.Z - b.Z;
+                return (float)System.Math.Sqrt(dx * dx + dz * dz);
+            }
+
+            var conyardOrigin = new Float3(-212f, 0f, 174f);
+            var edgePatch = world.OrePatches
+                .Where(p => p.IsActive && DistXZ(p.Position, nwVein.Position) > 10f && DistXZ(p.Position, nwVein.Position) < 18f)
+                .OrderBy(p => DistXZ(p.Position, conyardOrigin))
+                .FirstOrDefault();
+            Assert.IsNotNull(edgePatch, "ore_nw must spawn outer ore patches >10m from drill.");
+
+            // Deploy ConYard on isl_nw (-212, 174) so we have build radius over ore_nw
+            var mcv = world.SpawnEntity("unit_empire_mcv", 1, conyardOrigin);
+            var deployAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "dep_nw",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new List<int> { mcv.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, deployAck.Code, deployAck.Message);
+            world.SpawnEntity("struct_empire_powerplant", 1, new Float3(-212f, 0f, 152f));
+
+            // 1. Building over active ore must be blocked with BlockedFootprint!
+            var blockedAck = seat.ValidateCommand(new SeatCommand
+            {
+                CommandId = "build_on_ore",
+                SeatId = 1,
+                Kind = SeatCommandKind.PlaceStructure,
+                DefId = "struct_empire_defender_vx",
+                TargetPosition = edgePatch.Position
+            });
+            Assert.AreEqual(CommandResultCode.BlockedFootprint, blockedAck.Code, "Live ore crystals must block structure placement.");
+
+            // 2. Active ore regrows & spreads over time!
+            float beforeValue = nwVein.RemainingValue;
+            int beforeActive = nwVein.ActivePatchCount;
+            for (int i = 0; i < 80; i++) world.Step(0.05f); // 4.0s > 3.5s oreGrowthIntervalSec
+            Assert.Greater(nwVein.RemainingValue, beforeValue, "Ore drill must regrow mineral wealth over time.");
+            Assert.GreaterOrEqual(nwVein.ActivePatchCount, beforeActive);
+
+            // 3. Combat vehicle driving onto an active ore crystal physically collides and deflects around it!
+            var tank = world.SpawnEntity("unit_allied_guardian_tank", 1, new Float3(edgePatch.Position.X - 4f, 0f, edgePatch.Position.Z));
+            tank.Waypoints.Add(edgePatch.Position);
+            tank.WaypointIndex = 0;
+            for (int i = 0; i < 40; i++) world.Step(0.05f);
+            Assert.Greater(DistXZ(tank.Position, edgePatch.Position), 0.9f,
+                "Tank must collide against active ore outcrop rather than ghosting directly through its center.");
+
+            // 4. Out-of-range ForceAttack (Ctrl+Left/RightClick) moves tank into range, halts, blasts & clears all ore crystals!
+            var snap = world.SnapStructurePlacementXZ(edgePatch.Position.X, edgePatch.Position.Z);
+            var clearPos = new Float3(snap.X, 0f, snap.Y);
+            tank.Waypoints.Clear();
+            tank.WaypointIndex = 0;
+            tank.Position = new Float3(conyardOrigin.X + 12f, map.Terrain.SampleHeight(conyardOrigin.X + 12f, conyardOrigin.Z), conyardOrigin.Z);
+            var forceAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "blast_ore",
+                SeatId = 1,
+                Kind = SeatCommandKind.ForceAttack,
+                EntityIds = new List<int> { tank.EntityId },
+                TargetPosition = clearPos
+            });
+            Assert.AreEqual(CommandResultCode.Ok, forceAck.Code);
+            Assert.IsTrue(tank.ForceAttackClearingOre);
+
+            for (int i = 0; i < 260; i++) world.Step(0.05f); // Move into range + blast pocket clear
+            Assert.IsNull(world.FindNearestActiveOrePatch(clearPos, 2.5f),
+                "ForceAttack cannon fire must destroy and clear ore patches in the target pocket.");
+
+            // Ensure tank also auto-stopped ForceAttack once the 3.8m pocket was completely cleared
+            Assert.IsFalse(tank.ForceAttackGroundActive, "Tank must stop shooting once ore pocket is cleared.");
+
+            var placeClearedAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "place_after_clear",
+                SeatId = 1,
+                Kind = SeatCommandKind.PlaceStructure,
+                DefId = "struct_empire_defender_vx",
+                TargetPosition = clearPos
+            });
+            Assert.AreEqual(CommandResultCode.Ok, placeClearedAck.Code, placeClearedAck.Message);
+        }
+
         private static SimulationWorld CreateSandboxWorld()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();

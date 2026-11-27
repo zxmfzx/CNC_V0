@@ -27,6 +27,7 @@ namespace Cnc.Simulation
         private readonly Dictionary<int, SimEntity> _entityById = new Dictionary<int, SimEntity>(256);
         private readonly List<SimProjectile> _projectiles = new List<SimProjectile>(128);
         private readonly List<SimResourceNode> _resourceNodes = new List<SimResourceNode>(16);
+        private readonly List<SimOrePatch> _orePatches = new List<SimOrePatch>(1536);
         private readonly List<DynamicSurfaceZone> _dynamicSurfaces = new List<DynamicSurfaceZone>(16);
         private readonly List<SimEvent> _tickEvents = new List<SimEvent>(64);
 
@@ -41,6 +42,7 @@ namespace Cnc.Simulation
         private int _nextCreatedOrder = 1;
         private int _nextProjectileId = 1;
         private float _hazardAccumulator;
+        private float _oreGrowthAccumulator;
 
         public ContentDatabase Database => _db;
         public LoadedMapPackage Map => _map;
@@ -50,6 +52,7 @@ namespace Cnc.Simulation
         public IReadOnlyList<SimEntity> Entities => _entities;
         public IReadOnlyList<SimProjectile> Projectiles => _projectiles;
         public IReadOnlyList<SimResourceNode> ResourceNodes => _resourceNodes;
+        public IReadOnlyList<SimOrePatch> OrePatches => _orePatches;
         public IReadOnlyList<SimEvent> LastTickEvents => _tickEvents;
 
         internal SpatialHashGrid SpatialHash => _spatialHash;
@@ -114,15 +117,307 @@ namespace Cnc.Simulation
                 float y = _map.Terrain.SampleHeight(x, z);
                 float val = defaultOre * Math.Max(0.1f, n.ValueMultiplier);
                 bool isGem = string.Equals(n.OreKind, "Gems", StringComparison.OrdinalIgnoreCase);
-                _resourceNodes.Add(new SimResourceNode(n.Id, new Float3(x, y, z), val, isGem));
+                var simNode = new SimResourceNode(n.Id, new Float3(x, y, z), val, isGem);
+                int nodeIndex = _resourceNodes.Count;
+                _resourceNodes.Add(simNode);
+                PopulateResourceNodePatches(simNode, nodeIndex);
             }
         }
 
         public SimResourceNode AddResourceNode(string nodeId, Float3 position, float initialValue = 15000f)
         {
             var node = new SimResourceNode(nodeId, position, initialValue);
+            int nodeIndex = _resourceNodes.Count;
             _resourceNodes.Add(node);
+            PopulateResourceNodePatches(node, nodeIndex);
             return node;
+        }
+
+        private void PopulateResourceNodePatches(SimResourceNode node, int veinIndex)
+        {
+            bool isGrandMap = Math.Min(_map.Terrain.WorldWidthMeters, _map.Terrain.WorldHeightMeters) >= 750f;
+            float maxSpreadR = isGrandMap ? 21.5f : 10.2f;
+            float minInnerR = 2.6f;
+            int totalSlots = isGrandMap ? 180 : 64;
+            int initialActiveTarget = isGrandMap ? 112 : 42;
+            const float goldenAngle = 2.39996323f;
+
+            node.MaxSpreadRadiusMeters = maxSpreadR + 0.5f;
+            node.OnPatchAmountChanged = SyncOrePatchBlock;
+
+            int seed = StableStringHash(node.NodeId) ^ (veinIndex * 7919 + 131);
+            var rng = new Random(seed);
+            var candidates = new List<(float Dist, float X, float Z, Float3 Scale, float Yaw, int Variant)>(totalSlots);
+
+            for (int idx = 0; idx < totalSlots; idx++)
+            {
+                float frac = (idx + 0.35f) / totalSlots;
+                float theta = idx * goldenAngle + (float)(rng.NextDouble() * 2.0 - 1.0) * 0.24f;
+                float organicEdge = 0.90f + 0.14f * (float)Math.Sin(theta * 3f + veinIndex * 1.7f);
+                float rawR = minInnerR + (maxSpreadR * organicEdge - minInnerR) * (float)Math.Sqrt(frac) +
+                             (float)(rng.NextDouble() * 2.0 - 1.0) * 0.38f;
+                float radius = Math.Max(minInnerR, Math.Min(maxSpreadR + 0.4f, rawR));
+
+                float wx = node.Position.X + (float)Math.Cos(theta) * radius;
+                float wz = node.Position.Z + (float)Math.Sin(theta) * radius;
+
+                var cell = _map.Terrain.WorldToCell(wx, wz);
+                var flags = _map.Nav.GetFlags(cell.X, cell.Y);
+                if ((flags & NavCellFlags.PassableLand) == 0 || (flags & NavCellFlags.Cliff) != 0)
+                {
+                    continue;
+                }
+
+                float sBase = isGrandMap ? 1.18f : 0.92f;
+                float radialFrac = radius / Math.Max(1f, maxSpreadR);
+                float sizeTier = radialFrac < 0.38f
+                    ? LerpF(1.22f, 1.52f, (float)rng.NextDouble())
+                    : (radialFrac < 0.72f ? LerpF(0.95f, 1.24f, (float)rng.NextDouble()) : LerpF(0.72f, 0.96f, (float)rng.NextDouble()));
+                float sx = sBase * sizeTier * LerpF(0.86f, 1.16f, (float)rng.NextDouble());
+                float sy = sBase * sizeTier * LerpF(0.82f, 1.32f, (float)rng.NextDouble());
+                float sz = sBase * sizeTier * LerpF(0.86f, 1.16f, (float)rng.NextDouble());
+
+                int variant = 0;
+                if (node.IsGemVein)
+                {
+                    double roll = rng.NextDouble();
+                    if (roll < 0.50) variant = 1;
+                    else if (roll < 0.80) variant = 2;
+                }
+
+                candidates.Add((radius, wx, wz, new Float3(sx, sy, sz), (float)rng.NextDouble() * 360f, variant));
+            }
+
+            candidates.Sort((a, b) => a.Dist.CompareTo(b.Dist));
+            if (candidates.Count == 0) return;
+
+            int activeCount = Math.Min(candidates.Count, Math.Max(1, initialActiveTarget));
+            float weightSum = 0f;
+            var weights = new float[activeCount];
+            for (int k = 0; k < activeCount; k++)
+            {
+                float t = (float)k / Math.Max(1, activeCount - 1);
+                weights[k] = 1.35f - 0.65f * t;
+                weightSum += weights[k];
+            }
+
+            float avgSlotCap = Math.Max(160f, (node.InitialValue / activeCount) * 1.45f);
+            for (int k = 0; k < candidates.Count; k++)
+            {
+                var c = candidates[k];
+                float wy = _map.Terrain.SampleHeight(c.X, c.Z);
+                float initAmt = k < activeCount ? node.InitialValue * (weights[k] / Math.Max(1e-3f, weightSum)) : 0f;
+                float maxAmt = Math.Max(avgSlotCap, initAmt * 1.25f);
+
+                var patch = new SimOrePatch(
+                    _orePatches.Count,
+                    veinIndex,
+                    node.IsGemVein,
+                    c.Variant,
+                    new Float3(c.X, wy, c.Z),
+                    c.Yaw,
+                    c.Scale,
+                    maxAmt,
+                    initAmt);
+                _orePatches.Add(patch);
+                node.Patches.Add(patch);
+                SyncOrePatchBlock(patch);
+            }
+        }
+
+        internal void SyncOrePatchBlock(SimOrePatch patch)
+        {
+            if (patch == null) return;
+            bool shouldBlock = patch.IsActive;
+            if (patch.IsRegisteredBlocking == shouldBlock) return;
+
+            float cellSize = Math.Max(0.25f, _map.Spec.Bounds?.CellSizeMeters ?? 1f);
+            int blockCells = Math.Max(1, (int)Math.Round(2.0f / cellSize, MidpointRounding.AwayFromZero));
+            var cell = _map.Terrain.WorldToCell(patch.Position.X, patch.Position.Z);
+            _map.Nav.AddOreFootprintBlock(cell, blockCells, blockCells, shouldBlock ? 1 : -1);
+            patch.IsRegisteredBlocking = shouldBlock;
+        }
+
+        public void ClearOreInFootprint(Float3 centerPos, float widthMeters, float heightMeters, float suppressSec = 30f)
+        {
+            float halfW = widthMeters * 0.5f + 0.6f;
+            float halfH = heightMeters * 0.5f + 0.6f;
+
+            for (int n = 0; n < _resourceNodes.Count; n++)
+            {
+                var node = _resourceNodes[n];
+                float maxSpan = node.MaxSpreadRadiusMeters + Math.Max(halfW, halfH) + 2f;
+                if (DistanceXZ(centerPos, node.Position) > maxSpan) continue;
+
+                for (int i = 0; i < node.Patches.Count; i++)
+                {
+                    var p = node.Patches[i];
+                    if (Math.Abs(p.Position.X - centerPos.X) <= halfW &&
+                        Math.Abs(p.Position.Z - centerPos.Z) <= halfH)
+                    {
+                        p.SuppressRegrowUntilSec = Math.Max(p.SuppressRegrowUntilSec, MatchTimeSec + suppressSec);
+                        if (p.IsActive)
+                        {
+                            p.Amount = 0f;
+                            SyncOrePatchBlock(p);
+                        }
+                    }
+                }
+            }
+        }
+
+        public SimOrePatch FindNearestActiveOrePatch(Float3 worldPos, float maxRadiusMeters)
+        {
+            SimOrePatch best = null;
+            float bestDistSq = maxRadiusMeters * maxRadiusMeters;
+
+            for (int n = 0; n < _resourceNodes.Count; n++)
+            {
+                var node = _resourceNodes[n];
+                float maxCheck = node.MaxSpreadRadiusMeters + maxRadiusMeters + 2f;
+                if (DistanceXZ(worldPos, node.Position) > maxCheck) continue;
+
+                for (int i = 0; i < node.Patches.Count; i++)
+                {
+                    var p = node.Patches[i];
+                    if (!p.IsActive) continue;
+                    float dx = p.Position.X - worldPos.X;
+                    float dz = p.Position.Z - worldPos.Z;
+                    float dSq = dx * dx + dz * dz;
+                    if (dSq <= bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        best = p;
+                    }
+                }
+            }
+            return best;
+        }
+
+        public int DamageOreAt(Float3 impactPos, float radiusMeters, float rawWeaponDamage, float suppressSec = 18.0f)
+        {
+            if (rawWeaponDamage <= 0f || radiusMeters <= 0f) return 0;
+            float dmgToVal = Math.Max(0.5f, _db.GlobalRules?.OreDamageToValueMul ?? 3.2f);
+            float baseValueDamage = rawWeaponDamage * dmgToVal;
+            int affected = 0;
+
+            for (int n = 0; n < _resourceNodes.Count; n++)
+            {
+                var node = _resourceNodes[n];
+                if (DistanceXZ(impactPos, node.Position) > node.MaxSpreadRadiusMeters + radiusMeters + 2f) continue;
+
+                for (int i = 0; i < node.Patches.Count; i++)
+                {
+                    var p = node.Patches[i];
+                    if (!p.IsActive) continue;
+                    float dx = p.Position.X - impactPos.X;
+                    float dz = p.Position.Z - impactPos.Z;
+                    float d = (float)Math.Sqrt(dx * dx + dz * dz);
+                    float effR = radiusMeters + p.CollisionRadius;
+                    if (d > effR) continue;
+
+                    float falloff = Math.Max(0.35f, 1f - d / Math.Max(0.5f, effR));
+                    p.Amount = Math.Max(0f, p.Amount - baseValueDamage * falloff);
+                    p.SuppressRegrowUntilSec = Math.Max(p.SuppressRegrowUntilSec, MatchTimeSec + suppressSec);
+                    SyncOrePatchBlock(p);
+                    affected++;
+                }
+            }
+            return affected;
+        }
+
+        internal float HarvestOreFromPatch(SimOrePatch patch, float requestedAmount)
+        {
+            if (patch == null || !patch.IsActive || requestedAmount <= 0f) return 0f;
+            float mined = Math.Min(patch.Amount, requestedAmount);
+            patch.Amount -= mined;
+            if (patch.Amount <= 0.5f) patch.Amount = 0f;
+            SyncOrePatchBlock(patch);
+            return mined;
+        }
+
+        private void TickOreGrowth(float dt)
+        {
+            float interval = Math.Max(0.5f, _db.GlobalRules?.OreGrowthIntervalSec ?? 3.5f);
+            _oreGrowthAccumulator += dt;
+            if (_oreGrowthAccumulator < interval) return;
+            _oreGrowthAccumulator -= interval;
+
+            float pulseBudget = Math.Max(10f, _db.GlobalRules?.OreGrowthPerPulse ?? 180f);
+            float maxCapMul = Math.Max(1.0f, _db.GlobalRules?.OreMaxCapacityMul ?? 1.65f);
+            float cellSize = Math.Max(0.25f, _map.Spec.Bounds?.CellSizeMeters ?? 1f);
+            int blockCells = Math.Max(1, (int)Math.Round(2.0f / cellSize, MidpointRounding.AwayFromZero));
+
+            for (int n = 0; n < _resourceNodes.Count; n++)
+            {
+                var node = _resourceNodes[n];
+                if (node.Patches.Count == 0) continue;
+                float cap = node.InitialValue * maxCapMul;
+                if (node.RemainingValue >= cap - 1f) continue;
+
+                // RA2 ore drill rule: central ore drill slowly enriches existing clusters and spreads outward!
+                float remainingPulse = Math.Min(pulseBudget, cap - node.RemainingValue);
+                float enrichBudget = remainingPulse * 0.65f;
+                for (int i = 0; i < node.Patches.Count && enrichBudget > 1f; i++)
+                {
+                    var p = node.Patches[i];
+                    if (!p.IsActive || p.Amount >= p.MaxAmount - 0.5f) continue;
+                    float add = Math.Min(Math.Min(p.MaxAmount - p.Amount, 45f), enrichBudget);
+                    p.Amount += add;
+                    enrichBudget -= add;
+                    remainingPulse -= add;
+                }
+
+                int sprouted = 0;
+                for (int i = 0; i < node.Patches.Count && remainingPulse > 15f && sprouted < 2; i++)
+                {
+                    var p = node.Patches[i];
+                    if (p.IsActive || MatchTimeSec < p.SuppressRegrowUntilSec) continue;
+
+                    var cell = _map.Terrain.WorldToCell(p.Position.X, p.Position.Z);
+                    if (_map.Nav.IsOccupiedByBuilding(cell.X, cell.Y) || !CanSproutClearOfStructures(cell, blockCells))
+                    {
+                        continue;
+                    }
+
+                    float seedAmt = Math.Min(p.MaxAmount * 0.40f, remainingPulse);
+                    p.Amount = seedAmt;
+                    SyncOrePatchBlock(p);
+                    remainingPulse -= seedAmt;
+                    sprouted++;
+                }
+            }
+        }
+
+        private bool CanSproutClearOfStructures(Int2 centerCell, int footprintCells)
+        {
+            int half = footprintCells / 2;
+            for (int dz = -half; dz <= half; dz++)
+            {
+                for (int dx = -half; dx <= half; dx++)
+                {
+                    int cx = centerCell.X + dx;
+                    int cz = centerCell.Y + dz;
+                    if (!_map.Nav.InBounds(cx, cz) || _map.Nav.IsOccupiedByBuilding(cx, cz))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static float LerpF(float a, float b, float t) => a + (b - a) * t;
+
+        private static int StableStringHash(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 19;
+            unchecked
+            {
+                int h = 23;
+                for (int i = 0; i < s.Length; i++) h = h * 31 + s[i];
+                return h;
+            }
         }
 
         public IPlayerSeat RegisterSeat(int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds = 5000)
@@ -171,9 +466,12 @@ namespace Cnc.Simulation
 
             if (entity.IsStructure)
             {
-                GetStructureGridSize(spec, out int fw, out int fh);
+                float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
+                GetStructureFootprintMeters(spec, out float wm, out float hm);
+                GetStructureGridSize(spec, cellSize, out int fw, out int fh);
                 var cell = _map.Terrain.WorldToCell(finalPos.X, finalPos.Z);
                 _map.Nav.SetFootprintOccupied(cell, fw, fh, occupied: true);
+                ClearOreInFootprint(finalPos, wm, hm, suppressSec: 30f);
             }
 
             if (_seats.TryGetValue(ownerSeatId, out var seat))
@@ -244,6 +542,7 @@ namespace Cnc.Simulation
             TickTacticalReflexes();
             _locomotionSystem.Tick(fixedDt, _entities, _spatialHash, _queryScratch);
             TickTerrainHazards(fixedDt);
+            TickOreGrowth(fixedDt);
             _combatSystem.TickWeapons(fixedDt, _entities, _spatialHash, _queryScratch);
             _combatSystem.TickProjectiles(fixedDt, _projectiles, _spatialHash, _queryScratch);
             CleanupDeadEntities();
@@ -304,7 +603,12 @@ namespace Cnc.Simulation
 
         internal bool SetEntityMoveGoal(SimEntity ent, Float3 dest, bool attackMove)
         {
-            var path = GridPathfinder.FindPath(_map.Terrain, _map.Nav, ent.Position, dest, ent.Spec.Locomotor?.Domain ?? "Land");
+            float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
+            int reqClearance = NavStaticGrid.ComputeUnitClearanceCells(ent.Spec.FootprintRadiusMeters, cellSize);
+            int budget = Math.Max(65536, _map.Nav.Width * 96);
+            var path = GridPathfinder.FindPath(
+                _map.Terrain, _map.Nav, ent.Position, dest,
+                ent.Spec.Locomotor?.Domain ?? "Land", budget, reqClearance);
             ent.Waypoints.Clear();
             bool hasPath = path.Count > 0;
             if (hasPath) ent.Waypoints.AddRange(path);
@@ -449,7 +753,8 @@ namespace Cnc.Simulation
 
             if (ent.IsStructure)
             {
-                GetStructureGridSize(ent.Spec, out int fw, out int fh);
+                float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
+                GetStructureGridSize(ent.Spec, cellSize, out int fw, out int fh);
                 var cell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
                 _map.Nav.SetFootprintOccupied(cell, fw, fh, occupied: false);
             }
@@ -550,10 +855,39 @@ namespace Cnc.Simulation
             return false;
         }
 
-        internal static void GetStructureGridSize(EntitySpec spec, out int fw, out int fh)
+        /// <summary>
+        /// Reads BuildingGridSize in canonical 1-meter physical grid units (even integers align with 2m placement snap).
+        /// </summary>
+        public static void GetStructureFootprintMeters(EntitySpec spec, out float widthMeters, out float heightMeters)
         {
-            fw = spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2 ? Math.Max(1, spec.BuildingGridSize[0]) : 2;
-            fh = spec.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2 ? Math.Max(1, spec.BuildingGridSize[1]) : 2;
+            if (spec?.BuildingGridSize != null && spec.BuildingGridSize.Length >= 2)
+            {
+                widthMeters = Math.Max(2f, spec.BuildingGridSize[0]);
+                heightMeters = Math.Max(2f, spec.BuildingGridSize[1]);
+                return;
+            }
+            widthMeters = 8f;
+            heightMeters = 8f;
+        }
+
+        public static void GetStructureGridSize(EntitySpec spec, float cellSizeMeters, out int fw, out int fh)
+        {
+            GetStructureFootprintMeters(spec, out float wm, out float hm);
+            float cs = Math.Max(0.25f, cellSizeMeters);
+            fw = Math.Max(1, (int)Math.Round(wm / cs, MidpointRounding.AwayFromZero));
+            fh = Math.Max(1, (int)Math.Round(hm / cs, MidpointRounding.AwayFromZero));
+        }
+
+        public Float2 SnapStructurePlacementXZ(float worldX, float worldZ)
+        {
+            float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
+            float snapStep = Math.Max(2f, cellSize);
+            float sx = (float)Math.Round(worldX / snapStep, MidpointRounding.AwayFromZero) * snapStep;
+            float sz = (float)Math.Round(worldZ / snapStep, MidpointRounding.AwayFromZero) * snapStep;
+            var rect = _map.Terrain.PlayableBounds;
+            sx = Math.Max(rect.MinX, Math.Min(rect.MaxX, sx));
+            sz = Math.Max(rect.MinZ, Math.Min(rect.MaxZ, sz));
+            return new Float2(sx, sz);
         }
 
         public bool SeatHasPrerequisites(int seatId, List<string> prereqs)

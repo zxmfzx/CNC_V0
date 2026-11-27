@@ -22,8 +22,8 @@
   "portraitUri": "pack://ui/cameos/JapanPowerPlant.png",
   "powerDelta": 100,
   "buildingGridSize": [
-    3,
-    3
+    8,
+    8
   ],
   "prerequisites": [
     "struct_empire_conyard"

@@ -54,7 +54,7 @@ namespace Cnc.Rendering
             _mpb = new MaterialPropertyBlock();
 
             _quadMesh = CreateUnitQuadMesh(scope);
-            var shader = Shader.Find("CNC/WaterRippleInstanced");
+            var shader = Shader.Find(CncShaderIds.ShaderWaterRipple);
             if (shader != null)
             {
                 _rippleMat = new Material(shader)

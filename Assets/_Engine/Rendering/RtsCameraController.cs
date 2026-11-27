@@ -26,7 +26,7 @@ namespace Cnc.Rendering
         private bool _hasSmoothFocusY;
         private bool _isMiddlePanDragging;
         private Vector3 _grabAnchorWorldXZ;
-        private float _height = 80f;
+        private float _height = 95f;
         private float _pitchDeg = 48f;
         private float _yawDeg = 0f;
         private float _fovDeg = 26f;
@@ -123,7 +123,7 @@ namespace Cnc.Rendering
             if (_camera == null) return;
 
             float dt = Time.unscaledDeltaTime;
-            float zoomScale = Mathf.Lerp(0.6f, 1.8f, Mathf.InverseLerp(_rules.MinHeightMeters, _rules.MaxHeightMeters, _height));
+            float zoomScale = Mathf.Lerp(0.55f, 2.2f, Mathf.InverseLerp(_rules.MinHeightMeters, _rules.MaxHeightMeters, _height));
             float panSpeed = _rules.PanSpeedMetersPerSec * zoomScale;
 
             Vector3 fwd = Quaternion.Euler(0f, _yawDeg, 0f) * Vector3.forward;
@@ -197,7 +197,7 @@ namespace Cnc.Rendering
                 }
                 else
                 {
-                    float heightFactor = Mathf.Clamp(_height / 46f, 0.6f, 2.2f);
+                    float heightFactor = Mathf.Clamp(_height / 55f, 0.5f, 4.2f);
                     _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed * heightFactor, _rules.MinHeightMeters, _rules.MaxHeightMeters);
                 }
             }
@@ -209,8 +209,8 @@ namespace Cnc.Rendering
                 // (prevents accidentally sliding half the viewport into empty off-map corners while still reaching corners zoomed in).
                 float maxSafeInsetX = rect.Width * 0.36f;
                 float maxSafeInsetZ = rect.Height * 0.36f;
-                float insetX = Mathf.Min(maxSafeInsetX, Mathf.Clamp(_height * 0.28f, 6f, 68f));
-                float insetZ = Mathf.Min(maxSafeInsetZ, Mathf.Clamp(_height * 0.28f, 6f, 68f));
+                float insetX = Mathf.Min(maxSafeInsetX, Mathf.Clamp(_height * 0.28f, 6f, 110f));
+                float insetZ = Mathf.Min(maxSafeInsetZ, Mathf.Clamp(_height * 0.28f, 6f, 110f));
                 _focusXZ.x = Mathf.Clamp(_focusXZ.x, rect.MinX + insetX, rect.MaxX - insetX);
                 _focusXZ.z = Mathf.Clamp(_focusXZ.z, rect.MinZ + insetZ, rect.MaxZ - insetZ);
             }
@@ -304,16 +304,16 @@ namespace Cnc.Rendering
                 if (_orthographic)
                 {
                     _camera.orthographicSize = _height * 0.44f;
-                    _camera.nearClipPlane = -200f;
-                    _camera.farClipPlane = 850f;
+                    _camera.nearClipPlane = -600f;
+                    _camera.farClipPlane = 2400f;
                 }
                 else
                 {
                     _camera.fieldOfView = _fovDeg;
                     // Push nearClipPlane right up ahead of the battlefield ground plane so URP Shadow Cascade 0 & 1
                     // are NEVER wasted on hundreds of meters of empty mid-air space in front of a high-altitude RTS camera!
-                    _camera.nearClipPlane = Mathf.Clamp(camDist * 0.46f, 2.0f, 170f);
-                    _camera.farClipPlane = Mathf.Max(1600f, camDist * 4.5f);
+                    _camera.nearClipPlane = Mathf.Clamp(camDist * 0.46f, 2.0f, 380f);
+                    _camera.farClipPlane = Mathf.Max(2200f, camDist * 4.5f);
                 }
             }
 
@@ -324,8 +324,8 @@ namespace Cnc.Rendering
                 if (_runtimeUrpClone != null)
                 {
                     float targetShadowDist = _orthographic
-                        ? Mathf.Clamp(_height * 2.8f + 160f, 260f, 900f)
-                        : Mathf.Clamp(camDist + _height * 2.15f + 120f, 260f, 1050f);
+                        ? Mathf.Clamp(_height * 3.1f + 220f, 260f, 1650f)
+                        : Mathf.Clamp(camDist + _height * 2.15f + 160f, 260f, 1950f);
                     if (Mathf.Abs(_runtimeUrpClone.shadowDistance - targetShadowDist) > 12f)
                     {
                         _runtimeUrpClone.shadowDistance = targetShadowDist;

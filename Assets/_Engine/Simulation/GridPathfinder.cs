@@ -105,7 +105,8 @@ namespace Cnc.Simulation
             Float3 startWorld,
             Float3 goalWorld,
             string domain,
-            int maxVisitedNodes = 2048)
+            int maxVisitedNodes = 65536,
+            int requiredClearanceCells = 1)
         {
             var result = new List<Float3>();
             if (terrain == null || nav == null)
@@ -139,6 +140,58 @@ namespace Cnc.Simulation
             int goalIdx = goal.Y * width + goal.X;
 
             var s = t_scratch ?? (t_scratch = new PathfinderScratch());
+            int effClearance = Math.Max(1, Math.Min(NavStaticGrid.MaxClearance, requiredClearanceCells));
+            int budget = Math.Max(1024, maxVisitedNodes);
+
+            int bestClosestIdx = TryRunSearch(s, nav, width, height, total, start, goal, startIdx, goalIdx, domain, budget, effClearance);
+            if (bestClosestIdx == startIdx && bestClosestIdx != goalIdx && effClearance > 1)
+            {
+                // Fallback if unit spawned wedged in a tight c=1 pocket with no higher-clearance exit.
+                effClearance = 1;
+                bestClosestIdx = TryRunSearch(s, nav, width, height, total, start, goal, startIdx, goalIdx, domain, budget, effClearance);
+            }
+
+            if (bestClosestIdx == startIdx && bestClosestIdx != goalIdx)
+            {
+                return result;
+            }
+
+            var rawCellPath = new List<Int2>();
+            int trace = bestClosestIdx;
+            int safety = total;
+            while (trace != startIdx && trace >= 0 && safety-- > 0)
+            {
+                rawCellPath.Add(new Int2(trace % width, trace / width));
+                trace = s.CameFrom[trace];
+            }
+
+            rawCellPath.Reverse();
+            var cellPath = SmoothCellPath(start, rawCellPath, nav, domain, effClearance);
+
+            for (int i = 0; i < cellPath.Count; i++)
+            {
+                var wp2 = terrain.CellToWorld(cellPath[i].X, cellPath[i].Y);
+                float y = SampleDomainElevation(terrain, domain, wp2.X, wp2.Y);
+                result.Add(new Float3(wp2.X, y, wp2.Y));
+            }
+
+            return result;
+        }
+
+        private static int TryRunSearch(
+            PathfinderScratch s,
+            NavStaticGrid nav,
+            int width,
+            int height,
+            int total,
+            Int2 start,
+            Int2 goal,
+            int startIdx,
+            int goalIdx,
+            string domain,
+            int maxVisitedNodes,
+            int requiredClearance)
+        {
             s.EnsureCapacity(total);
             int gen = s.Generation;
 
@@ -147,7 +200,7 @@ namespace Cnc.Simulation
             s.CameFrom[startIdx] = -1;
 
             float startH = Heuristic(start.X, start.Y, goal.X, goal.Y);
-            s.HeapPush(startIdx, startH);
+            s.HeapPush(startIdx, startH * 1.001f);
 
             int bestClosestIdx = startIdx;
             float bestClosestH = startH;
@@ -175,6 +228,7 @@ namespace Cnc.Simulation
                     bestClosestIdx = current;
                 }
 
+                int curClear = nav.GetClearance(cx, cz, domain);
                 float curG = s.GScore[current];
                 for (int dir = 0; dir < 8; dir++)
                 {
@@ -184,9 +238,11 @@ namespace Cnc.Simulation
 
                     int nIdx = nz * width + nx;
                     if (s.ClosedGen[nIdx] == gen) continue;
-                    if (!nav.IsPassable(nx, nz, domain)) continue;
+                    if (!CanStepCell(nav, nx, nz, domain, curClear, requiredClearance)) continue;
 
-                    if (dir >= 4 && (!nav.IsPassable(cx + Dx[dir], cz, domain) || !nav.IsPassable(cx, cz + Dz[dir], domain)))
+                    if (dir >= 4 &&
+                        (!CanStepCell(nav, cx + Dx[dir], cz, domain, curClear, requiredClearance) ||
+                         !CanStepCell(nav, cx, cz + Dz[dir], domain, curClear, requiredClearance)))
                     {
                         continue;
                     }
@@ -197,35 +253,105 @@ namespace Cnc.Simulation
                         s.SeenGen[nIdx] = gen;
                         s.GScore[nIdx] = tentativeG;
                         s.CameFrom[nIdx] = current;
-                        float f = tentativeG + Heuristic(nx, nz, goal.X, goal.Y);
+                        float f = tentativeG + Heuristic(nx, nz, goal.X, goal.Y) * 1.001f;
                         s.HeapPush(nIdx, f);
                     }
                 }
             }
 
-            if (bestClosestIdx == startIdx && bestClosestIdx != goalIdx)
+            return bestClosestIdx;
+        }
+
+        private static bool CanStepCell(NavStaticGrid nav, int nx, int nz, string domain, int curClearance, int requiredClearance)
+        {
+            int nClear = nav.GetClearance(nx, nz, domain);
+            if (nClear <= 0) return false;
+            return nClear >= requiredClearance || (curClearance < requiredClearance && nClear > curClearance);
+        }
+
+        private static List<Int2> SmoothCellPath(
+            Int2 startCell,
+            List<Int2> rawCells,
+            NavStaticGrid nav,
+            string domain,
+            int requiredClearance)
+        {
+            if (rawCells.Count <= 2) return rawCells;
+
+            const int MaxPullSegmentCells = 18;
+            var smoothed = new List<Int2>(Math.Max(4, rawCells.Count / 4));
+            Int2 anchor = startCell;
+            int anchorPos = -1; // -1 == startCell, otherwise index in rawCells
+
+            while (anchorPos < rawCells.Count - 1)
             {
-                return result;
+                int anchorClear = nav.GetClearance(anchor.X, anchor.Y, domain);
+                if (anchorClear < requiredClearance)
+                {
+                    // Do not string-pull out of tight spawn pockets; advance step-by-step until clear.
+                    anchorPos++;
+                    anchor = rawCells[anchorPos];
+                    smoothed.Add(anchor);
+                    continue;
+                }
+
+                int maxLook = Math.Min(rawCells.Count - 1, anchorPos + MaxPullSegmentCells);
+                int chosen = anchorPos + 1;
+                for (int j = maxLook; j > anchorPos + 1; j--)
+                {
+                    if (HasClearLineOfSight(anchor, rawCells[j], nav, domain, requiredClearance))
+                    {
+                        chosen = j;
+                        break;
+                    }
+                }
+
+                anchorPos = chosen;
+                anchor = rawCells[anchorPos];
+                smoothed.Add(anchor);
             }
 
-            var cellPath = new List<Int2>();
-            int trace = bestClosestIdx;
-            int safety = total;
-            while (trace != startIdx && trace >= 0 && safety-- > 0)
+            return smoothed;
+        }
+
+        private static bool HasClearLineOfSight(Int2 a, Int2 b, NavStaticGrid nav, string domain, int minClearance)
+        {
+            int x = a.X;
+            int z = a.Y;
+            int x1 = b.X;
+            int z1 = b.Y;
+
+            int dx = Math.Abs(x1 - x);
+            int dz = Math.Abs(z1 - z);
+            int sx = x < x1 ? 1 : -1;
+            int sz = z < z1 ? 1 : -1;
+            int err = dx - dz;
+
+            while (x != x1 || z != z1)
             {
-                cellPath.Add(new Int2(trace % width, trace / width));
-                trace = s.CameFrom[trace];
+                int e2 = 2 * err;
+                bool stepX = e2 > -dz;
+                bool stepZ = e2 < dx;
+
+                if (stepX && stepZ)
+                {
+                    if (nav.GetClearance(x + sx, z, domain) < minClearance ||
+                        nav.GetClearance(x, z + sz, domain) < minClearance)
+                    {
+                        return false;
+                    }
+                }
+
+                if (stepX) { err -= dz; x += sx; }
+                if (stepZ) { err += dx; z += sz; }
+
+                if (nav.GetClearance(x, z, domain) < minClearance)
+                {
+                    return false;
+                }
             }
 
-            cellPath.Reverse();
-            for (int i = 0; i < cellPath.Count; i++)
-            {
-                var wp2 = terrain.CellToWorld(cellPath[i].X, cellPath[i].Y);
-                float y = SampleDomainElevation(terrain, domain, wp2.X, wp2.Y);
-                result.Add(new Float3(wp2.X, y, wp2.Y));
-            }
-
-            return result;
+            return true;
         }
 
         public static float SampleDomainElevation(ITerrainSampler terrain, string domain, float wx, float wz)

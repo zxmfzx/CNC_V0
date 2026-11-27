@@ -116,6 +116,7 @@ namespace Cnc.Rendering
             UpdateProceduralEnvironmentCubemap(skyCol, eqCol, gndCol, _sunLight.color, -_sunLight.transform.forward);
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = _envCubemap;
+            Shader.SetGlobalTexture(CncShaderIds.GlobalEnvCubemap, _envCubemap);
 
             var cg = style.ColorGrading ?? new StyleColorGradingSpec();
             _tonemapping.mode.value = ParseTonemapper(cg.Tonemapper);

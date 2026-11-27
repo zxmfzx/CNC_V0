@@ -491,8 +491,9 @@ namespace Cnc.LookDev
             {
                 var world = _boot?.World;
                 if (world == null) return;
+                bool isGrand = (world.Map?.Spec?.Bounds?.WidthMeters ?? 512f) >= 900f;
                 float lakeX = 0f;
-                float lakeZ = -82f;
+                float lakeZ = isGrand ? -188f : -82f;
                 for (int i = -1; i <= 1; i++)
                 {
                     var u = world.SpawnEntity("unit_empire_tsunami_tank", 1, new Float3(lakeX - 18f, 0f, lakeZ + i * 7f), 90f);

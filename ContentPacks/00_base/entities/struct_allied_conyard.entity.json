@@ -13,12 +13,12 @@
   "buildTimeSec": 20.0,
   "deployIntoEntityId": "unit_allied_mcv",
   "powerDelta": 50,
-  "providesBuildRadiusMeters": 65.0,
+  "providesBuildRadiusMeters": 105.0,
   "maxHp": 3000.0,
   "armorType": "Structure",
   "buildingGridSize": [
-    4,
-    4
+    12,
+    12
   ],
   "visionRadiusMeters": 55.0,
   "aiCard": {
