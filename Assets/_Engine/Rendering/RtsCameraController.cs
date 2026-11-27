@@ -47,13 +47,17 @@ namespace Cnc.Rendering
         public float HeightMeters => _height;
         public bool IsOrthographic => _orthographic;
 
+        private float EffectiveMaxHeight => _terrain != null
+            ? Mathf.Max(_rules.MaxHeightMeters, Mathf.Min(560f, Mathf.Max(_terrain.WorldWidthMeters, _terrain.WorldHeightMeters) * 0.28f))
+            : _rules.MaxHeightMeters;
+
         public void Initialize(CameraControlRulesSpec rules, ITerrainSampler terrain, Vector3 initialFocusXZ)
         {
             _rules = rules ?? new CameraControlRulesSpec();
             _terrain = terrain;
             _focusXZ = new Vector3(initialFocusXZ.x, 0f, initialFocusXZ.z);
             float initH = _rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 80f;
-            _height = Mathf.Clamp(initH, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+            _height = Mathf.Clamp(initH, _rules.MinHeightMeters, EffectiveMaxHeight);
             _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : 26f, 8f, 60f);
             _yawDeg = _rules.DefaultYawDeg;
             _pitchDeg = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 48f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
@@ -87,7 +91,7 @@ namespace Cnc.Rendering
             if (rules != null)
             {
                 _rules = rules;
-                _height = Mathf.Clamp(_height, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+                _height = Mathf.Clamp(_height, _rules.MinHeightMeters, EffectiveMaxHeight);
                 _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : _fovDeg, 8f, 60f);
                 _pitchDeg = Mathf.Clamp(_pitchDeg, _rules.MinPitchDeg, _rules.MaxPitchDeg);
                 if (_camera != null) _camera.fieldOfView = _fovDeg;
@@ -114,7 +118,7 @@ namespace Cnc.Rendering
         public void SetView(Vector3 worldXZ, float heightMeters)
         {
             _focusXZ = new Vector3(worldXZ.x, 0f, worldXZ.z);
-            _height = Mathf.Clamp(heightMeters, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+            _height = Mathf.Clamp(heightMeters, _rules.MinHeightMeters, EffectiveMaxHeight);
             ApplyTransform(instantFocusY: true);
         }
 
@@ -123,7 +127,7 @@ namespace Cnc.Rendering
             if (_camera == null) return;
 
             float dt = Time.unscaledDeltaTime;
-            float zoomScale = Mathf.Lerp(0.55f, 2.2f, Mathf.InverseLerp(_rules.MinHeightMeters, _rules.MaxHeightMeters, _height));
+            float zoomScale = Mathf.Lerp(0.55f, 2.2f, Mathf.InverseLerp(_rules.MinHeightMeters, EffectiveMaxHeight, _height));
             float panSpeed = _rules.PanSpeedMetersPerSec * zoomScale;
 
             Vector3 fwd = Quaternion.Euler(0f, _yawDeg, 0f) * Vector3.forward;
@@ -198,7 +202,7 @@ namespace Cnc.Rendering
                 else
                 {
                     float heightFactor = Mathf.Clamp(_height / 55f, 0.5f, 4.2f);
-                    _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed * heightFactor, _rules.MinHeightMeters, _rules.MaxHeightMeters);
+                    _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed * heightFactor, _rules.MinHeightMeters, EffectiveMaxHeight);
                 }
             }
 
@@ -312,8 +316,8 @@ namespace Cnc.Rendering
                     _camera.fieldOfView = _fovDeg;
                     // Push nearClipPlane right up ahead of the battlefield ground plane so URP Shadow Cascade 0 & 1
                     // are NEVER wasted on hundreds of meters of empty mid-air space in front of a high-altitude RTS camera!
-                    _camera.nearClipPlane = Mathf.Clamp(camDist * 0.46f, 2.0f, 380f);
-                    _camera.farClipPlane = Mathf.Max(2200f, camDist * 4.5f);
+                    _camera.nearClipPlane = Mathf.Clamp(camDist * 0.46f, 2.0f, 450f);
+                    _camera.farClipPlane = Mathf.Max(2800f, camDist * 4.5f);
                 }
             }
 

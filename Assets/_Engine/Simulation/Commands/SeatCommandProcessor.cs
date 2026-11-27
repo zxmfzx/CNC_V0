@@ -6,6 +6,8 @@ namespace Cnc.Simulation
     internal sealed class SeatCommandProcessor
     {
         private readonly SimulationWorld _world;
+        private readonly System.Collections.Generic.List<SimEntity> _moveGroupScratch =
+            new System.Collections.Generic.List<SimEntity>(64);
 
         public SeatCommandProcessor(SimulationWorld world)
         {
@@ -302,6 +304,7 @@ namespace Cnc.Simulation
                 case SeatCommandKind.Move:
                 case SeatCommandKind.AttackMove:
                     Float3 dest = _world.ResolveDestination(cmd);
+                    _moveGroupScratch.Clear();
                     for (int i = 0; i < cmd.EntityIds.Count; i++)
                     {
                         if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId || ent.IsStructure)
@@ -309,8 +312,9 @@ namespace Cnc.Simulation
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
                         ent.ForceAttackClearingOre = false;
-                        _world.SetEntityMoveGoal(ent, dest, cmd.Kind == SeatCommandKind.AttackMove);
+                        _moveGroupScratch.Add(ent);
                     }
+                    _world.SquadNav.IssueGroupMove(_moveGroupScratch, dest, cmd.Kind == SeatCommandKind.AttackMove);
                     break;
 
                 case SeatCommandKind.AttackTarget:
@@ -323,6 +327,9 @@ namespace Cnc.Simulation
                         ent.ForceAttackGroundActive = false;
                         ent.ForceAttackClearingOre = false;
                         ent.AttackMoveActive = false;
+                        ent.MoveGroupId = 0;
+                        ent.IsMoveSettled = false;
+                        ent.BlockedNearGoalTimerSec = 0f;
                     }
                     break;
 
@@ -368,6 +375,9 @@ namespace Cnc.Simulation
                         }
 
                         ent.ForceAttackActive = true;
+                        ent.MoveGroupId = 0;
+                        ent.IsMoveSettled = false;
+                        ent.BlockedNearGoalTimerSec = 0f;
                         if (cmd.TargetEntityId > 0 && cmd.TargetEntityId != ent.EntityId)
                         {
                             ent.TargetEntityId = cmd.TargetEntityId;
@@ -396,6 +406,9 @@ namespace Cnc.Simulation
                         ent.ForceAttackGroundActive = false;
                         ent.ForceAttackClearingOre = false;
                         ent.AttackMoveActive = false;
+                        ent.MoveGroupId = 0;
+                        ent.IsMoveSettled = false;
+                        ent.BlockedNearGoalTimerSec = 0f;
                     }
                     break;
 

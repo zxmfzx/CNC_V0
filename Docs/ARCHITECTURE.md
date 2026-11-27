@@ -42,8 +42,8 @@ flowchart TD
 | 程序集 | `noEngineReferences` | 关键类型 | 设计边界 |
 | :--- | :---: | :--- | :--- |
 | **`Cnc.Core`** | `true` | `PackFileSystem`, `JObjectDeepMerger`, `SchemaValidator`, `Specs/*` (`SimulationSpecs`, `KeybindingsSpec`, `PresentationSpecs`, `UiThemeSpecs`), `ContentDatabase`, `FrozenRegistry<T>`, `DisposableScope`, `HotReloadBus` | 严格沙箱路径校验（防盘符/UNC/穿越）、64 层 JSON 深度封顶、按优先级深合并与 16 层单亲继承、O(1) 冻结注册表、支持重命名与溢出恢复的文件热重载总线 |
-| **`Cnc.MapData`** | `true` | `MapPackageLoader`, `ParametricMapSynthesizer`, `TerrainHeightGrid`, `NavStaticGrid`, `TacticalTopologyAnalyzer`, `MapSpecs` | 纯 C# 参数化群岛/堤道/海湾/河流/高地/矿床 Splat 合成（含 B 样条平滑）；双线性 16-bit 高度采样；多体型净空预计算与 `_oreBlockCounts` 矿石占地阻挡；`A1..H8` 拓扑区 |
-| **`Cnc.Simulation`** | `true` | `SimulationWorld`, `SimOrePatch`, `MatchInitializer`, `SeatRuntime`, `SeatCommandProcessor`, `ProductionSystem`, `HarvesterSystem`, `StructureOperationsSystem`, `LocomotionCrushSystem`, `CombatBallisticsSystem`, `GridPathfinder`, `SeatFogOfWar`, `TacticalReflexExecutor` | 20Hz 权威仿真内核；按职责拆解为 5 大独立系统 + 命令校验器 + 矿石生长/碰撞/清矿；净空感知 `[ThreadStatic]` 二叉堆零 GC A*；完整 `Z/X/C` 与 `Ctrl+左/右键` 强制攻击闭环 |
+| **`Cnc.MapData`** | `true` | `MapPackageLoader`, `ParametricMapSynthesizer`, `TerrainHeightGrid`, `NavStaticGrid`, `NavChunkGraph`, `TacticalTopologyAnalyzer`, `MapSpecs` | 五级空间金字塔底层：纯 C# 参数化地形（最高 `2048×2048` 1m 精格）；**Dirty-Rect** 增量局部净空刷新；**L3 `32×32` 分块门户图 (`NavChunkGraph`)** 含地表路费与多体型净空 |
+| **`Cnc.Simulation`** | `true` | `SimulationWorld`, `SimOrePatch`, `MatchInitializer`, `SeatRuntime`, `SeatCommandProcessor`, `ProductionSystem`, `HarvesterSystem`, `StructureOperationsSystem`, `SquadNavigationSystem`, `LocomotionCrushSystem`, `CombatBallisticsSystem`, `GridPathfinder`, `SpatialHashGrid`, `SeatFogOfWar`, `TacticalReflexExecutor` | 20Hz 权威仿真内核；HPA\* + 共享丝带走廊与战术分槽 (`SquadNavigationSystem`)、闲置友军礼让推挤/滑墙/传染停驻；`L2 8m` 零 GC 连续链表空间网；`L1 2m` 解耦 10 人迷雾（支持 10 席位配色） |
 | **`Cnc.AgentBridge`** | `true` | `AgentCommanderSession`, `TacticalStreamProtocol`, `LoopbackTacticalChannel`, `TcpJsonlStreamChannel`, `OpenAiCompatibleStreamChannel`, `MatchBlackboxRecorder` | 桥接 `IPlayerSeat` 至本地/TCP/LLM；`MATCH_INIT` 折叠进系统提示词以严格保证 `user/assistant` 交替轮次；仅在 HTTP 200 且解析成功后原子提交对话历史 |
 | **`Cnc.Rendering`** | `false` | `BattlefieldBootstrap`, `IBattlefieldHud`, `AssetProvider`, `MaterialPool`, `StyleDirector`, `MapViewAssembler`, `ScatterPoolInstancer`, `ResourceVeinCarpetRenderer`, `WaterInteractionRenderer`, `EntityViewSync`, `UnitRigDriver`, `DataDrivenFxAndAudioSystem`, `FogOfWarOverlay`, `RtsCameraController`, `HumanInputSeat` | 异步并发去重加载 `.glb`/贴图/音效、100% SRP Batcher 材质池、矿区晶簇动态同步渲染、无反射水波纹、多子网格真树与砂岩巨石 GPU Instancing、Unity `Playables` 骨骼驱动、`_bootGeneration` 异步切图屏障、`Z/X/C` 与 `Ctrl+左/右键` 输入 |
 | **`Cnc.UI`** | `false` | `CncHudController`, `RadarMinimapView`, `PowerMeterElement`, `CardProgressVeilElement`, `UiThemeBinder`, `WorldHealthBarBatchRenderer`, `PanelSettingsFactory`, `CncUiBootstrapRegistration` | 100% Unity 6 `UI Toolkit` 实现 `IBattlefieldHud`（零 `OnGUI`）；296×296+ 大雷达、无顶部工具栏、`Painter2D` 矢量进度蒙版、单 DrawCall GPU Instancing 世界血条 |
@@ -73,13 +73,15 @@ flowchart TD
 
 `SimulationWorld.Step(0.05f)` 作为精简协调器，将权威逻辑拆分为高内聚子系统按固定顺序步进：
 
-1. **`SpatialHashGrid.Rebuild`**：`10m` 网格桶复用对象池零 GC 重建。
+1. **`SpatialHashGrid.Rebuild`**：`L2 (8m)` 连续数组静态链表零 GC 重建（兼容 `2048m` 与 `1,500+` 单位）。
 2. **`TickDynamicSurfaces` & `TickOreGrowth`**：衰减辐射区/弹坑等临时地表；按 `oreGrowthIntervalSec` 驱动权威 `SimOrePatch` 矿簇定期增殖并在有剩余可萌发槽位时向邻近休眠矿位扩边（最高 `oreMaxCapacityMul` 倍），同步更新 `NavStaticGrid._oreBlockCounts` 建筑占地阻挡。
 3. **`ProductionSystem.Tick`**：推进建筑槽位与工厂队列，遵守低电系数 `lowPowerSpeedMul`（默认 `0.5`）与 `IsPowerDisabled`（断电工厂暂停）；最后一座同类工厂被毁或卖除时自动退还全部在排资金。
 4. **`StructureOperationsSystem.Tick`**：驱动 `C` 键激活的持续建筑修理（按 `repairHpPerSec` 与 `repairCostPerHpRatio` 含小数余数精确扣费，满血自动停止）。
-5. **`HarvesterSystem.Tick`**：驱动 `MovingToOre -> Harvesting -> ReturningToRefinery -> Unloading` 四态闭环，通过 `HarvestOreFromPatch` 逐簇采集活跃 `SimOrePatch` 并实时释放对应建筑占地格，使用 `UnloadFundsRemainder` 零精度丢失累计资金，自动跳过已断电精炼厂。
+5. **`HarvesterSystem.Tick`**：驱动 `MovingToOre -> Harvesting -> ReturningToRefinery -> Unloading` 四态闭环，通过 `HarvestOreFromPatch` 逐簇采集活跃 `SimOrePatch` 并实时释放对应建筑占地格，受 `SquadNavigationSystem` 自主寻路预算限流保护防卡顿。
 6. **`TacticalReflexExecutor.Tick`**：仅接收经 `IsEntityTargetableBySeat` 迷雾+反隐过滤后的可见敌军，依据参数化 `retreatHpRatio` 与姿态标签执行 50ms 局部微操；存在玩家显式 `ForceAttackActive` 指令时保持专注不抢占目标。
-7. **`LocomotionCrushSystem.Tick`**：结合净空感知零 GC 二叉堆 `GridPathfinder` 与软体分离转向推进单位；非采矿车地面单位会与活跃 `SimOrePatch` 晶簇及中心矿柱产生实体碰撞滑移（采矿车与空中单位除外）；海军/两栖单位使用 `GridPathfinder.SampleDomainElevation` 浮于 `Math.Max(groundY, waterY)` 水面绝不沉底；执行经典 C&C 载具碾压。
+7. **`SquadNavigationSystem.Tick` & `LocomotionCrushSystem.Tick`**：
+   - 空间分簇使数百单位共享 1 次 **HPA\* (`NavChunkGraph`)** 搜索与自适应宽度的**丝带走廊（Corridor Ribbon）**及终点阵型槽位，若前方块拓扑版本号变更则集体单次重算。
+   - **SC2 式微观群体转向**：待机闲置友军被行军同伴碰撞时主动侧移让路（`Pushable Idle Allies`）、同向行军减斥过窄桥、迎面交会右手偏转防互顶、碰悬崖/岸线切向滑墙（`Wall Sliding`），前排 `IsMoveSettled` 触发后排传染式平滑刹停消除转圈抖动；海军/两栖单位浮于 `Math.Max(groundY, waterY)` 水面。
 8. **`TickTerrainHazards`**：每 `0.5s` 查 `damageArmorMatrix` 结算地表持续伤害。
 9. **`CombatBallisticsSystem.TickWeapons` & `TickProjectiles`**：
    - 自动索敌与显式 `TargetEntityId` 统一受 `IsEntityTargetableBySeat`（战争迷雾 + 反隐 + 最小/最大射程）约束，目标进入迷雾或隐身后立即清除锁定；已断电防御建筑无法瞄准开火。

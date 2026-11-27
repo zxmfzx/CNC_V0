@@ -37,6 +37,7 @@ namespace Cnc.Simulation
         private readonly StructureOperationsSystem _structureOpsSystem;
         private readonly LocomotionCrushSystem _locomotionSystem;
         private readonly CombatBallisticsSystem _combatSystem;
+        private readonly SquadNavigationSystem _squadNavSystem;
 
         private int _nextEntityId = 1;
         private int _nextCreatedOrder = 1;
@@ -57,6 +58,7 @@ namespace Cnc.Simulation
 
         internal SpatialHashGrid SpatialHash => _spatialHash;
         internal List<SimEntity> QueryScratch => _queryScratch;
+        internal SquadNavigationSystem SquadNav => _squadNavSystem;
 
         public SimulationWorld(ContentDatabase db, LoadedMapPackage map)
         {
@@ -64,12 +66,15 @@ namespace Cnc.Simulation
             _map = map ?? throw new ArgumentNullException(nameof(map));
             _rules = new CombatRuleLookup(_db.GlobalRules);
 
+            _spatialHash.ConfigureBounds(_map.Terrain.WorldWidthMeters, _map.Terrain.WorldHeightMeters);
+
             _commandProcessor = new SeatCommandProcessor(this);
             _productionSystem = new ProductionSystem(this);
             _harvesterSystem = new HarvesterSystem(this);
             _structureOpsSystem = new StructureOperationsSystem(this);
             _locomotionSystem = new LocomotionCrushSystem(this);
             _combatSystem = new CombatBallisticsSystem(this);
+            _squadNavSystem = new SquadNavigationSystem(this);
 
             InitializeMapResourceNodes();
         }
@@ -422,8 +427,13 @@ namespace Cnc.Simulation
 
         public IPlayerSeat RegisterSeat(int seatId, string factionId, int houseColorSlot, bool isHuman, int startingFunds = 5000)
         {
+            int tw = _map.Terrain.GridWidth;
+            int th = _map.Terrain.GridHeight;
+            int fogStride = Math.Max(1, (int)Math.Ceiling(Math.Max(tw, th) / 1024.0));
+            int fogW = (tw + fogStride - 1) / fogStride;
+            int fogH = (th + fogStride - 1) / fogStride;
             var seat = new SeatRuntime(this, seatId, factionId, houseColorSlot, isHuman, startingFunds,
-                _map.Terrain.GridWidth, _map.Terrain.GridHeight);
+                fogW, fogH, fogStride);
             _seats[seatId] = seat;
             return seat;
         }
@@ -540,6 +550,7 @@ namespace Cnc.Simulation
             _structureOpsSystem.Tick(fixedDt, _seats, _entities);
             _harvesterSystem.Tick(fixedDt, _seats, _entities, _resourceNodes);
             TickTacticalReflexes();
+            _squadNavSystem.Tick(_entities);
             _locomotionSystem.Tick(fixedDt, _entities, _spatialHash, _queryScratch);
             TickTerrainHazards(fixedDt);
             TickOreGrowth(fixedDt);
@@ -558,7 +569,8 @@ namespace Cnc.Simulation
 
             if (_seats.TryGetValue(seatId, out var seat))
             {
-                var cell = _map.Terrain.WorldToCell(target.Position.X, target.Position.Z);
+                var tCell = _map.Terrain.WorldToCell(target.Position.X, target.Position.Z);
+                var cell = seat.Fog.TerrainToFogCell(tCell.X, tCell.Y);
                 if (seat.Fog.GetCellVisibility(cell.X, cell.Y) != VisibilityState.Visible)
                 {
                     return false;
@@ -615,6 +627,10 @@ namespace Cnc.Simulation
             else ent.Waypoints.Add(dest);
             ent.WaypointIndex = 0;
             ent.TargetEntityId = -1;
+            ent.MoveGroupId = 0;
+            ent.GroupArrivalRadius = 0f;
+            ent.IsMoveSettled = false;
+            ent.BlockedNearGoalTimerSec = 0f;
             ent.AttackMoveActive = attackMove;
             ent.AttackMoveDestination = dest;
             return hasPath;
@@ -804,12 +820,14 @@ namespace Cnc.Simulation
             foreach (var seat in _seats.Values)
             {
                 seat.Fog.BeginVisionRefresh();
+                float effCellSize = cellSize * seat.Fog.CellStride;
                 for (int i = 0; i < _entities.Count; i++)
                 {
                     var ent = _entities[i];
                     if (!ent.IsAlive || ent.OwnerSeatId != seat.SeatId) continue;
-                    var cell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
-                    int radiusCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.VisionRadiusMeters / cellSize));
+                    var tCell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
+                    var cell = seat.Fog.TerrainToFogCell(tCell.X, tCell.Y);
+                    int radiusCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.VisionRadiusMeters / effCellSize));
                     bool isAir = string.Equals(ent.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase);
 
                     seat.Fog.RevealWithLineOfSight(
@@ -817,7 +835,7 @@ namespace Cnc.Simulation
 
                     if (ent.Spec.DetectStealthRadiusMeters > 0.1f)
                     {
-                        int detCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.DetectStealthRadiusMeters / cellSize));
+                        int detCells = Math.Max(1, (int)Math.Ceiling(ent.Spec.DetectStealthRadiusMeters / effCellSize));
                         seat.Fog.RevealDetectorCells(cell.X, cell.Y, detCells);
                     }
                 }

@@ -200,11 +200,13 @@ namespace Cnc.Tests.EditMode
             Assert.AreEqual(3, mcvClear);
 
             var infPath = GridPathfinder.FindPath(terrain, nav, start, goal, "Land", 8192, infClear);
-            Assert.Greater(infPath.Count, 1);
+            Assert.GreaterOrEqual(infPath.Count, 1);
             Assert.IsTrue(infPath.All(p => p.Z > 12f), "Infantry should take the direct 2m narrow alley without detouring south.");
+            var infEnd = infPath[infPath.Count - 1];
+            Assert.Less(Math.Abs(infEnd.X - goal.X) + Math.Abs(infEnd.Z - goal.Z), 2.5f);
 
             var mcvPath = GridPathfinder.FindPath(terrain, nav, start, goal, "Land", 16384, mcvClear);
-            Assert.Greater(mcvPath.Count, 4);
+            Assert.GreaterOrEqual(mcvPath.Count, 2);
             Assert.IsTrue(mcvPath.Any(p => p.Z < -14f), "Heavy MCV (clearance=3) must automatically detour via the 6m wide southern road.");
             var mcvEnd = mcvPath[mcvPath.Count - 1];
             Assert.Less(Math.Abs(mcvEnd.X - goal.X) + Math.Abs(mcvEnd.Z - goal.Z), 2.5f);

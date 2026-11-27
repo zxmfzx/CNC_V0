@@ -42,8 +42,11 @@ namespace Cnc.Simulation
                         }
                         else if (harv.WaypointIndex >= harv.Waypoints.Count && harv.HarvesterRepathCooldownSec <= 0f)
                         {
-                            bool found = _world.SetEntityMoveGoal(harv, harvestSpot, attackMove: false);
-                            if (!found) harv.HarvesterRepathCooldownSec = 1.0f;
+                            if (_world.SquadNav.TryConsumeAutonomousPathBudget())
+                            {
+                                bool found = _world.SetEntityMoveGoal(harv, harvestSpot, attackMove: false);
+                                if (!found) harv.HarvesterRepathCooldownSec = 1.0f;
+                            }
                         }
                         break;
 
@@ -95,8 +98,11 @@ namespace Cnc.Simulation
                         }
                         else if (harv.WaypointIndex >= harv.Waypoints.Count && harv.HarvesterRepathCooldownSec <= 0f)
                         {
-                            bool found = _world.SetEntityMoveGoal(harv, refinery.Position, attackMove: false);
-                            if (!found) harv.HarvesterRepathCooldownSec = 1.0f;
+                            if (_world.SquadNav.TryConsumeAutonomousPathBudget())
+                            {
+                                bool found = _world.SetEntityMoveGoal(harv, refinery.Position, attackMove: false);
+                                if (!found) harv.HarvesterRepathCooldownSec = 1.0f;
+                            }
                         }
                         break;
 

@@ -49,6 +49,24 @@
       "id": "green",
       "primaryHex": "#3AA642",
       "accentHex": "#1B5720"
+    },
+    {
+      "slot": 8,
+      "id": "cyan",
+      "primaryHex": "#22C7E8",
+      "accentHex": "#0E5A6E"
+    },
+    {
+      "slot": 9,
+      "id": "magenta",
+      "primaryHex": "#E0469A",
+      "accentHex": "#6E1B49"
+    },
+    {
+      "slot": 10,
+      "id": "lime",
+      "primaryHex": "#9BE028",
+      "accentHex": "#496E0E"
     }
   ]
 }

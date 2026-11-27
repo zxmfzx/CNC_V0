@@ -31,8 +31,9 @@ namespace Cnc.Simulation
             int houseColorSlot,
             bool isHuman,
             int startingFunds,
-            int gridW,
-            int gridH)
+            int fogGridW,
+            int fogGridH,
+            int fogStride = 1)
         {
             _world = world;
             SeatId = seatId;
@@ -40,7 +41,7 @@ namespace Cnc.Simulation
             HouseColorSlot = houseColorSlot;
             IsHuman = isHuman;
             Funds = startingFunds;
-            Fog = new SeatFogOfWar(seatId, gridW, gridH);
+            Fog = new SeatFogOfWar(seatId, fogGridW, fogGridH, fogStride);
         }
 
         public StructureBuildSlot GetStructureSlot(bool isDefense) => isDefense ? _defenseSlot : _buildingSlot;

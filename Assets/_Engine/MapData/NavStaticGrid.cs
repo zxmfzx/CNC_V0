@@ -21,6 +21,7 @@ namespace Cnc.MapData
     public sealed class NavStaticGrid
     {
         public const byte MaxClearance = 15;
+        public const float MinSurfaceCostFactor = 0.83f;
 
         private readonly NavCellFlags[] _flags;
         private readonly byte[] _surfaceIds;
@@ -29,13 +30,32 @@ namespace Cnc.MapData
         private readonly byte[] _clearanceLand;
         private readonly byte[] _clearanceNaval;
         private readonly byte[] _clearanceAmphibious;
-        private bool _clearanceDirty = true;
+        private readonly float[] _surfaceCostFactors = new float[256];
+        private bool _fullClearanceDirty = true;
+        private bool _hasPartialDirtyRect;
+        private int _dirtyMinX;
+        private int _dirtyMinZ;
+        private int _dirtyMaxX;
+        private int _dirtyMaxZ;
+        private NavChunkGraph _chunkGraph;
         private readonly List<string> _surfacePalette = new List<string> { "Default" };
         private readonly Dictionary<string, byte> _surfaceTagToId =
             new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase) { ["Default"] = 0 };
 
+        private static int s_nextInstanceId;
+
         public int Width { get; }
         public int Height { get; }
+        public int InstanceId { get; } = System.Threading.Interlocked.Increment(ref s_nextInstanceId);
+        public int TopologyVersion { get; private set; } = 1;
+        public NavChunkGraph ChunkGraph
+        {
+            get
+            {
+                EnsureClearanceBuilt();
+                return _chunkGraph ?? (_chunkGraph = new NavChunkGraph(this));
+            }
+        }
 
         public NavStaticGrid(int width, int height, NavCellFlags[] flags = null, byte[] surfaceIds = null)
         {
@@ -54,6 +74,7 @@ namespace Cnc.MapData
             _clearanceLand = new byte[total];
             _clearanceNaval = new byte[total];
             _clearanceAmphibious = new byte[total];
+            for (int i = 0; i < _surfaceCostFactors.Length; i++) _surfaceCostFactors[i] = 1.0f;
         }
 
         public bool InBounds(int x, int z) => x >= 0 && x < Width && z >= 0 && z < Height;
@@ -64,8 +85,16 @@ namespace Cnc.MapData
         {
             if (InBounds(x, z))
             {
-                _flags[z * Width + x] = value;
-                _clearanceDirty = true;
+                int idx = z * Width + x;
+                if (_flags[idx] != value)
+                {
+                    _flags[idx] = value;
+                    TopologyVersion++;
+                    if (!_fullClearanceDirty)
+                    {
+                        MarkClearanceRectDirty(x, z, x, z);
+                    }
+                }
             }
         }
 
@@ -78,8 +107,21 @@ namespace Cnc.MapData
             byte id = (byte)_surfacePalette.Count;
             _surfacePalette.Add(surfaceTag);
             _surfaceTagToId[surfaceTag] = id;
+            _surfaceCostFactors[id] = ComputeSurfaceCostFactor(surfaceTag);
             return id;
         }
+
+        private static float ComputeSurfaceCostFactor(string surfaceTag)
+        {
+            if (string.Equals(surfaceTag, "Road", StringComparison.OrdinalIgnoreCase)) return MinSurfaceCostFactor;
+            if (string.Equals(surfaceTag, "Snow", StringComparison.OrdinalIgnoreCase)) return 1.08f;
+            if (string.Equals(surfaceTag, "ForestCover", StringComparison.OrdinalIgnoreCase)) return 1.16f;
+            if (string.Equals(surfaceTag, "Mud", StringComparison.OrdinalIgnoreCase)) return 1.32f;
+            if (string.Equals(surfaceTag, "RadiationZone", StringComparison.OrdinalIgnoreCase)) return 2.40f;
+            return 1.0f;
+        }
+
+        public float GetMovementCostFactor(int x, int z) => InBounds(x, z) ? _surfaceCostFactors[_surfaceIds[z * Width + x]] : 1.0f;
 
         public byte GetSurfaceId(int x, int z) => InBounds(x, z) ? _surfaceIds[z * Width + x] : (byte)0;
 
@@ -165,8 +207,39 @@ namespace Cnc.MapData
             }
             if (changed)
             {
-                _clearanceDirty = true;
+                TopologyVersion++;
+                if (!_fullClearanceDirty)
+                {
+                    MarkClearanceRectDirty(startX, startZ, startX + footprintW - 1, startZ + footprintH - 1);
+                }
             }
+        }
+
+        private void MarkClearanceRectDirty(int rawMinX, int rawMinZ, int rawMaxX, int rawMaxZ)
+        {
+            const int Pad = MaxClearance + 2;
+            int minX = Math.Max(0, rawMinX - Pad);
+            int minZ = Math.Max(0, rawMinZ - Pad);
+            int maxX = Math.Min(Width - 1, rawMaxX + Pad);
+            int maxZ = Math.Min(Height - 1, rawMaxZ + Pad);
+
+            if (!_hasPartialDirtyRect)
+            {
+                _dirtyMinX = minX;
+                _dirtyMinZ = minZ;
+                _dirtyMaxX = maxX;
+                _dirtyMaxZ = maxZ;
+                _hasPartialDirtyRect = true;
+            }
+            else
+            {
+                if (minX < _dirtyMinX) _dirtyMinX = minX;
+                if (minZ < _dirtyMinZ) _dirtyMinZ = minZ;
+                if (maxX > _dirtyMaxX) _dirtyMaxX = maxX;
+                if (maxZ > _dirtyMaxZ) _dirtyMaxZ = maxZ;
+            }
+
+            _chunkGraph?.InvalidateCellRect(minX, minZ, maxX, maxZ);
         }
 
         /// <summary>
@@ -200,24 +273,48 @@ namespace Cnc.MapData
             return GetClearance(x, z, domain) >= req;
         }
 
-        private void EnsureClearanceBuilt()
+        internal void EnsureClearanceBuilt()
         {
-            if (!_clearanceDirty) return;
-            BuildDomainClearance(_clearanceLand, NavCellFlags.PassableLand);
-            BuildDomainClearance(_clearanceNaval, NavCellFlags.PassableNaval);
-            BuildDomainClearance(_clearanceAmphibious, NavCellFlags.PassableLand | NavCellFlags.PassableNaval | NavCellFlags.PassableAmphibious);
-            _clearanceDirty = false;
+            if (_fullClearanceDirty)
+            {
+                BuildDomainClearance(_clearanceLand, NavCellFlags.PassableLand);
+                BuildDomainClearance(_clearanceNaval, NavCellFlags.PassableNaval);
+                BuildDomainClearance(_clearanceAmphibious, NavCellFlags.PassableLand | NavCellFlags.PassableNaval | NavCellFlags.PassableAmphibious);
+                _fullClearanceDirty = false;
+                _hasPartialDirtyRect = false;
+                return;
+            }
+
+            if (!_hasPartialDirtyRect) return;
+
+            UpdateDomainClearanceWindow(_clearanceLand, NavCellFlags.PassableLand, _dirtyMinX, _dirtyMinZ, _dirtyMaxX, _dirtyMaxZ);
+            UpdateDomainClearanceWindow(_clearanceNaval, NavCellFlags.PassableNaval, _dirtyMinX, _dirtyMinZ, _dirtyMaxX, _dirtyMaxZ);
+            UpdateDomainClearanceWindow(
+                _clearanceAmphibious,
+                NavCellFlags.PassableLand | NavCellFlags.PassableNaval | NavCellFlags.PassableAmphibious,
+                _dirtyMinX, _dirtyMinZ, _dirtyMaxX, _dirtyMaxZ);
+            _hasPartialDirtyRect = false;
         }
 
         private void BuildDomainClearance(byte[] dst, NavCellFlags domainMask)
         {
+            UpdateDomainClearanceWindow(dst, domainMask, 0, 0, Width - 1, Height - 1);
+        }
+
+        private void UpdateDomainClearanceWindow(byte[] dst, NavCellFlags domainMask, int minX, int minZ, int maxX, int maxZ)
+        {
             int w = Width;
             int h = Height;
-            for (int z = 0; z < h; z++)
+            minX = Math.Max(0, minX);
+            minZ = Math.Max(0, minZ);
+            maxX = Math.Min(w - 1, maxX);
+            maxZ = Math.Min(h - 1, maxZ);
+
+            for (int z = minZ; z <= maxZ; z++)
             {
                 int row = z * w;
                 bool borderZ = z == 0 || z == h - 1;
-                for (int x = 0; x < w; x++)
+                for (int x = minX; x <= maxX; x++)
                 {
                     int idx = row + x;
                     if (_occupiedByBuilding[idx] || (_flags[idx] & domainMask) == 0)
@@ -243,14 +340,15 @@ namespace Cnc.MapData
                 }
             }
 
-            for (int z = h - 1; z >= 0; z--)
+            for (int z = maxZ; z >= minZ; z--)
             {
                 int row = z * w;
-                for (int x = w - 1; x >= 0; x--)
+                bool maxBorderZ = z == h - 1;
+                for (int x = maxX; x >= minX; x--)
                 {
                     int idx = row + x;
                     byte cur = dst[idx];
-                    if (cur <= 1) continue;
+                    if (cur <= 1 || maxBorderZ || x == w - 1 || x == 0 || z == 0) continue;
 
                     int m = dst[idx + 1];
                     int dn = dst[idx + w];

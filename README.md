@@ -33,8 +33,8 @@ CNC_V0/
 │   │   └── CNC_URP_Renderer.asset          # URP Universal Renderer
 │   └── _Engine/
 │       ├── Core/                           # [纯 C#] 沙箱虚拟文件系统、Specs 拆分模型、深合并、递归 Schema 校验、热重载总线
-│       ├── MapData/                        # [纯 C#] 纯参数化地图合成器、16-bit 高度网、16-bit 静态导航网、A1..H8 拓扑分析器
-│       ├── Simulation/                     # [纯 C#] 模块化 20Hz 权威仿真内核（Commands/Seats/Systems、SimOrePatch 矿石生长与清矿、净空感知零 GC A*）
+│       ├── MapData/                        # [纯 C#] 纯参数化地图合成器（最高 2048×2048）、16-bit 高度网、Dirty-Rect 净空与 32×32 HPA* 门户图、A1..H8 拓扑分析器
+│       ├── Simulation/                     # [纯 C#] 20Hz 权威仿真内核（HPA* 共享丝带走廊、SC2 群体礼让转向/传染停驻、L2 8m 连续链表网、L1 2m 十人迷雾、矿石生长清矿）
 │       ├── AgentBridge/                    # [纯 C#] AI 指挥官会话、双向 JSONL 协议、黑匣子回放、严格交替轮次 LLM/TCP 通道
 │       ├── Rendering/                      # [Unity URP] GLB/贴图异步去重加载器、SRP 材质池、矿区晶簇/水面波纹/真树实例化、Playables 骨骼驱动、IBattlefieldHud 契约
 │       │   └── Shaders/                    # 9 个核心 URP HLSL Shader（单位/地形/水体/水面波纹/双面风摆实例化真树/贴花/容错/UI 进度蒙版/GPU 实例化血条）

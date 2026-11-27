@@ -296,6 +296,11 @@ namespace Cnc.Simulation
 
         public List<Float3> Waypoints { get; } = new List<Float3>();
         public int WaypointIndex { get; set; }
+        public int MoveGroupId { get; set; }
+        public float GroupArrivalRadius { get; set; }
+        public bool IsMoveSettled { get; set; }
+        public float BlockedNearGoalTimerSec { get; set; }
+        public float LateralLaneRatio { get; set; }
         public float[] WeaponCooldowns { get; set; }
         public Queue<ProductionQueueItem> ProductionQueue { get; } = new Queue<ProductionQueueItem>();
 

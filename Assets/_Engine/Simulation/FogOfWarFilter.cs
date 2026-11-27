@@ -44,11 +44,15 @@ namespace Cnc.Simulation
     /// <summary>
     /// Per-seat authoritative Fog-of-War grid, high-ground Line-of-Sight raycaster,
     /// stealth detector grid, and last-seen structure ghost memory.
+    /// Packs VisibilityState (2 bits) and StealthDetected (bit 2) into 1 byte per cell,
+    /// with optional CellStride (>= 2 on 2048m grand maps) to decouple FoW resolution from 1m pathfinding.
     /// </summary>
     public sealed class SeatFogOfWar
     {
-        private readonly VisibilityState[] _cells;
-        private readonly bool[] _stealthDetectedCells;
+        private const byte VisMask = 0x03;
+        private const byte StealthBit = 0x04;
+
+        private readonly byte[] _packedCells;
         private readonly Dictionary<int, (SimEntitySnapshot Snapshot, float LastSeenSec)> _rememberedStructures =
             new Dictionary<int, (SimEntitySnapshot, float)>();
         private bool _hasActiveBounds;
@@ -60,15 +64,25 @@ namespace Cnc.Simulation
         public int SeatId { get; }
         public int GridWidth { get; }
         public int GridHeight { get; }
+        public int CellStride { get; }
         public int Revision { get; private set; }
 
-        public SeatFogOfWar(int seatId, int gridWidth, int gridHeight)
+        public SeatFogOfWar(int seatId, int gridWidth, int gridHeight, int cellStride = 1)
         {
             SeatId = seatId;
             GridWidth = Math.Max(1, gridWidth);
             GridHeight = Math.Max(1, gridHeight);
-            _cells = new VisibilityState[GridWidth * GridHeight];
-            _stealthDetectedCells = new bool[GridWidth * GridHeight];
+            CellStride = Math.Max(1, cellStride);
+            _packedCells = new byte[GridWidth * GridHeight];
+        }
+
+        public Int2 TerrainToFogCell(int terrainX, int terrainZ)
+        {
+            int fx = CellStride == 1 ? terrainX : terrainX / CellStride;
+            int fz = CellStride == 1 ? terrainZ : terrainZ / CellStride;
+            fx = Math.Max(0, Math.Min(GridWidth - 1, fx));
+            fz = Math.Max(0, Math.Min(GridHeight - 1, fz));
+            return new Int2(fx, fz);
         }
 
         public VisibilityState GetCellVisibility(int x, int z)
@@ -77,21 +91,21 @@ namespace Cnc.Simulation
             {
                 return VisibilityState.Unexplored;
             }
-            return _cells[z * GridWidth + x];
+            return (VisibilityState)(_packedCells[z * GridWidth + x] & VisMask);
         }
 
         public bool IsStealthDetectedAt(int x, int z)
         {
             if (x < 0 || x >= GridWidth || z < 0 || z >= GridHeight) return false;
-            return _stealthDetectedCells[z * GridWidth + x];
+            return (_packedCells[z * GridWidth + x] & StealthBit) != 0;
         }
 
         public void CopyVisibilityBytes(byte[] destination)
         {
-            if (destination == null || destination.Length < _cells.Length) return;
-            for (int i = 0; i < _cells.Length; i++)
+            if (destination == null || destination.Length < _packedCells.Length) return;
+            for (int i = 0; i < _packedCells.Length; i++)
             {
-                destination[i] = (byte)_cells[i];
+                destination[i] = (byte)(_packedCells[i] & VisMask);
             }
         }
 
@@ -105,11 +119,12 @@ namespace Cnc.Simulation
                     for (int x = _activeMinX; x <= _activeMaxX; x++)
                     {
                         int idx = row + x;
-                        if (_cells[idx] == VisibilityState.Visible)
+                        byte v = (byte)(_packedCells[idx] & VisMask);
+                        if (v == (byte)VisibilityState.Visible)
                         {
-                            _cells[idx] = VisibilityState.Explored;
+                            v = (byte)VisibilityState.Explored;
                         }
-                        _stealthDetectedCells[idx] = false;
+                        _packedCells[idx] = v;
                     }
                 }
                 _hasActiveBounds = false;
@@ -155,7 +170,7 @@ namespace Cnc.Simulation
                     int dx = x - centerX;
                     if (dx * dx + dz * dz <= r2)
                     {
-                        _cells[row + x] = VisibilityState.Visible;
+                        _packedCells[row + x] = (byte)((_packedCells[row + x] & ~VisMask) | (byte)VisibilityState.Visible);
                     }
                 }
             }
@@ -181,7 +196,7 @@ namespace Cnc.Simulation
                     int dx = x - centerX;
                     if (dx * dx + dz * dz <= r2)
                     {
-                        _stealthDetectedCells[row + x] = true;
+                        _packedCells[row + x] |= StealthBit;
                     }
                 }
             }
@@ -221,13 +236,13 @@ namespace Cnc.Simulation
                 int row = z * GridWidth;
                 for (int x = minX; x <= maxX; x++)
                 {
-                    if (_cells[row + x] == VisibilityState.Visible) continue;
+                    if ((_packedCells[row + x] & VisMask) == (byte)VisibilityState.Visible) continue;
                     int dx = x - centerX;
                     if (dx * dx + dz * dz > r2) continue;
 
-                    if (HasLineOfSight(terrain, nav, centerX, centerZ, x, z, observerElevationMeters + cliffBlockDeltaMeters))
+                    if (HasLineOfSight(terrain, nav, centerX, centerZ, x, z, observerElevationMeters + cliffBlockDeltaMeters, CellStride))
                     {
-                        _cells[row + x] = VisibilityState.Visible;
+                        _packedCells[row + x] = (byte)((_packedCells[row + x] & ~VisMask) | (byte)VisibilityState.Visible);
                     }
                 }
             }
@@ -241,7 +256,8 @@ namespace Cnc.Simulation
             int z0,
             int x1,
             int z1,
-            float maxVisibleHeight)
+            float maxVisibleHeight,
+            int cellStride)
         {
             int dx = Math.Abs(x1 - x0);
             int dz = Math.Abs(z1 - z0);
@@ -250,12 +266,17 @@ namespace Cnc.Simulation
             int err = dx - dz;
             int cx = x0;
             int cz = z0;
+            int maxTx = terrain.GridWidth - 1;
+            int maxTz = terrain.GridHeight - 1;
+            int halfStride = cellStride >> 1;
 
             while (true)
             {
                 if (cx != x0 || cz != z0)
                 {
-                    float cellH = terrain.GetGridHeight(cx, cz);
+                    int tx = cellStride == 1 ? cx : Math.Min(maxTx, cx * cellStride + halfStride);
+                    int tz = cellStride == 1 ? cz : Math.Min(maxTz, cz * cellStride + halfStride);
+                    float cellH = terrain.GetGridHeight(tx, tz);
                     if (cellH > maxVisibleHeight)
                     {
                         return false;
@@ -263,7 +284,7 @@ namespace Cnc.Simulation
 
                     if (nav != null && (cx != x1 || cz != z1))
                     {
-                        var flags = nav.GetFlags(cx, cz);
+                        var flags = nav.GetFlags(tx, tz);
                         if ((flags & NavCellFlags.VisionBlocker) != 0 && cellH > maxVisibleHeight - 1.5f)
                         {
                             return false;
@@ -284,7 +305,8 @@ namespace Cnc.Simulation
         {
             if (x >= 0 && x < GridWidth && z >= 0 && z < GridHeight)
             {
-                _cells[z * GridWidth + x] = state;
+                int idx = z * GridWidth + x;
+                _packedCells[idx] = (byte)((_packedCells[idx] & ~VisMask) | (byte)state);
                 if (state == VisibilityState.Visible)
                 {
                     ExpandActiveBounds(x, x, z, z);
@@ -329,7 +351,8 @@ namespace Cnc.Simulation
                     continue;
                 }
 
-                var cell = terrain.WorldToCell(ent.Position.X, ent.Position.Z);
+                var tCell = terrain.WorldToCell(ent.Position.X, ent.Position.Z);
+                var cell = seatFog.TerrainToFogCell(tCell.X, tCell.Y);
                 var vis = seatFog.GetCellVisibility(cell.X, cell.Y);
 
                 if (vis == VisibilityState.Visible)
@@ -351,7 +374,8 @@ namespace Cnc.Simulation
             foreach (var kvp in seatFog.RememberedStructures)
             {
                 var ghost = kvp.Value.Snapshot;
-                var cell = terrain.WorldToCell(ghost.Position.X, ghost.Position.Z);
+                var tCell = terrain.WorldToCell(ghost.Position.X, ghost.Position.Z);
+                var cell = seatFog.TerrainToFogCell(tCell.X, tCell.Y);
                 var vis = seatFog.GetCellVisibility(cell.X, cell.Y);
 
                 if (vis == VisibilityState.Visible)
