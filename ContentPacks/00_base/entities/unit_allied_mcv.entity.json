@@ -1,21 +1,26 @@
 {
   "schemaVersion": 1,
   "id": "unit_allied_mcv",
-  "displayName": "Allied MCV",
+  "displayName": "盟军基地车 (MCV)",
   "factionId": "faction_allies",
   "category": "Vehicle",
   "tags": [
     "Builder",
     "MCV"
   ],
-  "modelId": "model_allied_guardian_tank",
+  "modelId": "model_allied_mcv",
+  "iconUri": "pack://ui/cameos/alliedmcv.png",
+  "portraitUri": "pack://ui/portraits/alliedmcv.png",
   "cost": 2500,
   "buildTimeSec": 25.0,
-  "deployIntoEntityId": "struct_allied_conyard",
   "maxHp": 2000.0,
   "armorType": "HeavyArmor",
-  "footprintRadiusMeters": 3.0,
   "visionRadiusMeters": 45.0,
+  "deployIntoEntityId": "struct_allied_conyard",
+  "prerequisites": [
+    "struct_allied_warfactory"
+  ],
+  "footprintRadiusMeters": 2.9,
   "locomotor": {
     "domain": "Amphibious",
     "maxSpeed": 4.8,

@@ -9,21 +9,17 @@
     "Amphibious"
   ],
   "modelId": "model_empire_japanantivehiclevehicletech1",
+  "iconUri": "pack://ui/cameos/japanantivehiclevehicletech1.png",
+  "portraitUri": "pack://ui/portraits/japanantivehiclevehicletech1.png",
   "cost": 1000,
   "buildTimeSec": 9.0,
   "maxHp": 520.0,
   "armorType": "HeavyArmor",
-  "footprintRadiusMeters": 2.17,
   "visionRadiusMeters": 42.0,
-  "aiCard": {
-    "role": "MainBattleTank",
-    "aiUsageHint": "RA3 Empire 海啸坦克"
-  },
-  "iconUri": "pack://ui/cameos/JapanAntiVehicleVehicleTech1.png",
-  "portraitUri": "pack://ui/cameos/JapanAntiVehicleVehicleTech1.png",
-  "weaponIds": [
-    "wpn_tank_cannon_120mm"
+  "prerequisites": [
+    "struct_empire_warfactory"
   ],
+  "footprintRadiusMeters": 2.17,
   "locomotor": {
     "domain": "Amphibious",
     "maxSpeed": 7.5,
@@ -31,7 +27,11 @@
     "crushLevel": 2,
     "crushableLevel": 3
   },
-  "prerequisites": [
-    "struct_empire_warfactory"
-  ]
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
+  "aiCard": {
+    "role": "MainBattleTank",
+    "aiUsageHint": "RA3 Empire 海啸坦克"
+  }
 }

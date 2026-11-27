@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/empire/JapanAntiVehicleVehicleTech3.glb",
   "transform": {
-    "uniformScale": 1.375,
+    "uniformScale": 0.987,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,23 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_empire_japanantivehiclevehicletech3"
+    "JUAntiVehicleVehicleTech3": "mat_ra3_juantivehiclevehicletech3"
+  },
+  "sockets": {
+    "turretYawBone": "TURRET"
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUANTIVEHICLEVEHICLETECH3_ATKA",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUANTIVEHICLEVEHICLETECH3_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUANTIVEHICLEVEHICLETECH3_RUNA",
+      "loop": true
+    }
   }
 }

@@ -1,11 +1,28 @@
 {
   "schemaVersion": 1,
   "id": "struct_soviet_warfactory",
-  "extends": "struct_empire_warfactory",
-  "displayName": "Soviet War Factory",
+  "displayName": "苏联战车工厂",
   "factionId": "faction_soviet",
+  "category": "Structure",
+  "tags": [
+    "Production",
+    "VehicleFactory"
+  ],
+  "modelId": "model_soviet_warfactory",
+  "iconUri": "pack://ui/cameos/sovietwarfactory.png",
+  "portraitUri": "pack://ui/portraits/sovietwarfactory.png",
+  "cost": 2000,
+  "buildTimeSec": 15.0,
+  "maxHp": 2700.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -50,
   "prerequisites": [
     "struct_soviet_refinery"
+  ],
+  "buildingGridSize": [
+    10,
+    10
   ],
   "aiCard": {
     "role": "Production",

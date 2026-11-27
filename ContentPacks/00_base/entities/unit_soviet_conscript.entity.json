@@ -1,19 +1,24 @@
 {
   "schemaVersion": 1,
   "id": "unit_soviet_conscript",
-  "displayName": "Conscript Infantry",
+  "displayName": "苏联动员兵",
   "factionId": "faction_soviet",
   "category": "Infantry",
   "tags": [
     "Infantry"
   ],
-  "modelId": "model_empire_japanantiinfantryinfantry",
+  "modelId": "model_soviet_conscript",
+  "iconUri": "pack://ui/cameos/sovietantiinfantryinfantry.png",
+  "portraitUri": "pack://ui/portraits/sovietantiinfantryinfantry.png",
   "cost": 100,
   "buildTimeSec": 2.5,
   "maxHp": 100.0,
   "armorType": "Infantry",
-  "footprintRadiusMeters": 0.7,
   "visionRadiusMeters": 38.0,
+  "prerequisites": [
+    "struct_soviet_barracks"
+  ],
+  "footprintRadiusMeters": 0.7,
   "locomotor": {
     "domain": "Land",
     "maxSpeed": 4.6,
@@ -21,6 +26,9 @@
     "crushLevel": 0,
     "crushableLevel": 1
   },
+  "weaponIds": [
+    "wpn_infantry_rifle"
+  ],
   "aiCard": {
     "role": "LightInfantry",
     "weakTo": [
@@ -29,8 +37,5 @@
       "HeavyVehicles"
     ],
     "aiUsageHint": "Cheap garrison/scout infantry; vulnerable to tank crush (crushableLevel=1)."
-  },
-  "weaponIds": [
-    "wpn_infantry_rifle"
-  ]
+  }
 }

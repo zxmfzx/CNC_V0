@@ -1,19 +1,40 @@
 {
   "schemaVersion": 1,
   "id": "unit_soviet_hammer_tank",
-  "extends": "unit_allied_guardian_tank",
-  "displayName": "Hammer Tank",
+  "displayName": "铁锤坦克",
   "factionId": "faction_soviet",
+  "category": "Vehicle",
+  "tags": [
+    "Armor",
+    "MainBattleTank"
+  ],
   "modelId": "model_soviet_hammer_tank",
+  "iconUri": "pack://ui/cameos/sovietantivehiclevehicletech1.png",
+  "portraitUri": "pack://ui/portraits/sovietantivehiclevehicletech1.png",
   "cost": 1000,
+  "buildTimeSec": 9.5,
+  "maxHp": 540.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 45.0,
   "prerequisites": [
     "struct_soviet_warfactory"
   ],
-  "maxHp": 540.0,
-  "armorType": "HeavyArmor",
-  "locomotor": {
-    "maxSpeed": 7.6
+  "directionalArmor": {
+    "frontMul": 0.82,
+    "sideMul": 1.0,
+    "rearMul": 1.35
   },
+  "footprintRadiusMeters": 2.2,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 7.6,
+    "turnRateDeg": 155.0,
+    "crushLevel": 2,
+    "crushableLevel": 3
+  },
+  "weaponIds": [
+    "wpn_tank_cannon_120mm"
+  ],
   "aiCard": {
     "role": "AntiArmor",
     "counters": [

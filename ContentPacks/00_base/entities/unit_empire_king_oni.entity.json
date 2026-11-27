@@ -9,21 +9,17 @@
     "SuperUnit"
   ],
   "modelId": "model_empire_japanantivehiclevehicletech3",
+  "iconUri": "pack://ui/cameos/japanantivehiclevehicletech3.png",
+  "portraitUri": "pack://ui/portraits/japanantivehiclevehicletech3.png",
   "cost": 2000,
   "buildTimeSec": 16.0,
   "maxHp": 1300.0,
   "armorType": "HeavyArmor",
-  "footprintRadiusMeters": 2.73,
   "visionRadiusMeters": 42.0,
-  "aiCard": {
-    "role": "HeavyAssault",
-    "aiUsageHint": "RA3 Empire 鬼王机甲"
-  },
-  "iconUri": "pack://ui/cameos/JapanAntiVehicleVehicleTech3.png",
-  "portraitUri": "pack://ui/cameos/JapanAntiVehicleVehicleTech3.png",
-  "weaponIds": [
-    "wpn_particle_beam_oni"
+  "prerequisites": [
+    "struct_empire_warfactory"
   ],
+  "footprintRadiusMeters": 2.73,
   "locomotor": {
     "domain": "Land",
     "maxSpeed": 6.5,
@@ -31,7 +27,11 @@
     "crushLevel": 3,
     "crushableLevel": 4
   },
-  "prerequisites": [
-    "struct_empire_warfactory"
-  ]
+  "weaponIds": [
+    "wpn_particle_beam_oni"
+  ],
+  "aiCard": {
+    "role": "HeavyAssault",
+    "aiUsageHint": "RA3 Empire 鬼王机甲"
+  }
 }

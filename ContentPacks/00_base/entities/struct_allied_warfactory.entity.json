@@ -1,11 +1,28 @@
 {
   "schemaVersion": 1,
   "id": "struct_allied_warfactory",
-  "extends": "struct_empire_warfactory",
-  "displayName": "Allied Armor Facility",
+  "displayName": "盟军装甲工厂",
   "factionId": "faction_allies",
+  "category": "Structure",
+  "tags": [
+    "Production",
+    "VehicleFactory"
+  ],
+  "modelId": "model_allied_warfactory",
+  "iconUri": "pack://ui/cameos/alliedwarfactory.png",
+  "portraitUri": "pack://ui/portraits/alliedwarfactory.png",
+  "cost": 2000,
+  "buildTimeSec": 15.0,
+  "maxHp": 2600.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -50,
   "prerequisites": [
     "struct_allied_refinery"
+  ],
+  "buildingGridSize": [
+    10,
+    10
   ],
   "aiCard": {
     "role": "Production",

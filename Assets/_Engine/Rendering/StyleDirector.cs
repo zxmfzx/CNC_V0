@@ -25,7 +25,8 @@ namespace Cnc.Rendering
         private readonly WhiteBalance _whiteBalance;
         private readonly Bloom _bloom;
         private readonly Cubemap _envCubemap;
-        private const int EnvCubemapSize = 32;
+        // 将程序化天空环境贴图提升至 128 分辨率，使水面与金属反射呈现清晰云带与地平线层次
+        private const int EnvCubemapSize = 128;
 
         public StyleSpec ActiveStyle { get; private set; }
         public float EffectiveSunIntensity => _sunLight != null ? _sunLight.intensity : 0f;
@@ -55,9 +56,9 @@ namespace Cnc.Rendering
             _colorAdjustments = _volumeProfile.Add<ColorAdjustments>(overrides: true);
             _whiteBalance = _volumeProfile.Add<WhiteBalance>(overrides: true);
             _bloom = _volumeProfile.Add<Bloom>(overrides: true);
-            _bloom.threshold.value = 1.05f;
-            _bloom.intensity.value = 0.22f;
-            _bloom.scatter.value = 0.65f;
+            _bloom.threshold.value = 1.15f;
+            _bloom.intensity.value = 0.14f;
+            _bloom.scatter.value = 0.55f;
 
             _envCubemap = new Cubemap(EnvCubemapSize, TextureFormat.RGBAHalf, mipChain: true)
             {
@@ -161,8 +162,11 @@ namespace Cnc.Rendering
             var light = go.AddComponent<Light>();
             light.type = LightType.Directional;
             light.shadows = castShadows ? LightShadows.Soft : LightShadows.None;
-            light.shadowBias = 0.05f;
-            light.shadowNormalBias = 0.4f;
+            if (castShadows)
+            {
+                var urpLight = go.AddComponent<UniversalAdditionalLightData>();
+                urpLight.usePipelineSettings = true;
+            }
             return light;
         }
 
@@ -189,11 +193,28 @@ namespace Cnc.Rendering
                     {
                         float u = ((x + 0.5f) / EnvCubemapSize) * 2f - 1f;
                         Vector3 dir = FaceUVToDir(face, u, v).normalized;
+                        // 上半球构建天顶冷蓝到地平线亮薄雾的渐变，下半球保留柔和地面漫反射色阶
                         Color env = dir.y >= 0f
-                            ? Color.Lerp(equator * 1.25f, sky * 1.45f, Mathf.Pow(dir.y, 0.6f))
-                            : Color.Lerp(equator * 1.05f, ground * 1.15f, Mathf.Pow(-dir.y, 0.7f));
+                            ? Color.Lerp(equator * 1.06f, sky * 1.12f, Mathf.Pow(dir.y, 0.52f))
+                            : Color.Lerp(equator * 0.62f, ground * 0.70f, Mathf.Pow(-dir.y, 0.72f));
+                        // 在天空穹顶叠加多频程序化高空亮云带，让港湾水面倒影具备丰富明暗块面
+                        if (dir.y > 0.03f)
+                        {
+                            float cx = dir.x / (dir.y + 0.32f);
+                            float cz = dir.z / (dir.y + 0.32f);
+                            float bandA = Mathf.Sin(cx * 2.1f + cz * 1.4f) * Mathf.Cos(cx * 0.9f - cz * 2.3f);
+                            float bandB = Mathf.Sin(cx * 4.7f - cz * 3.1f + 1.2f) * 0.5f + 0.5f;
+                            float cloudMask = Mathf.Clamp01((bandA * 0.55f + bandB * 0.45f - 0.12f) * 1.65f);
+                            float horizonFade = Mathf.Clamp01((dir.y - 0.03f) * 4.0f) * Mathf.Clamp01(1.15f - dir.y);
+                            Color cloudCol = Color.Lerp(equator * 1.18f, Color.white * 1.15f, 0.65f);
+                            env = Color.Lerp(env, cloudCol, cloudMask * horizonFade * 0.42f);
+                        }
+                        // 在地平线附近增加暖白散射光带强化水面侧逆光反射层次
+                        float horizonGlow = Mathf.Exp(-Mathf.Abs(dir.y) * 9.5f);
+                        env += Color.Lerp(equator, sunCol, 0.45f) * (horizonGlow * 0.22f);
                         float sunDot = Mathf.Max(0f, Vector3.Dot(dir, sunN));
-                        env += sunCol * (Mathf.Pow(sunDot, 24f) * 2.2f + Mathf.Pow(sunDot, 4f) * 0.28f);
+                        // 强化太阳核心高光与大气光晕以驱动水面闪烁星芒
+                        env += sunCol * (Mathf.Pow(sunDot, 96f) * 3.6f + Mathf.Pow(sunDot, 12f) * 0.18f);
                         pixels[y * EnvCubemapSize + x] = env;
                     }
                 }

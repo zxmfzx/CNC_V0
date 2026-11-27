@@ -27,16 +27,16 @@
     "triplanarTileMeters": 9.5
   },
   "water": {
-    "shallowColorHex": "#368386",
-    "deepColorHex": "#113042",
-    "absorptionDepthMeters": 3.8,
-    "refractionStrength": 0.045,
+    "shallowColorHex": "#266E80",
+    "deepColorHex": "#0D3048",
+    "absorptionDepthMeters": 4.2,
+    "refractionStrength": 0.055,
     "causticsStrength": 0.28,
-    "foamIntensity": 1.05,
-    "waveHeight": 0.08,
-    "waveScale": 0.24,
-    "waveSpeed": 0.62,
-    "shoreWetHeightMeters": 1.15
+    "foamIntensity": 1.15,
+    "waveHeight": 0.09,
+    "waveScale": 0.28,
+    "waveSpeed": 0.65,
+    "shoreWetHeightMeters": 1.35
   },
   "scatterPools": [
     {
@@ -57,6 +57,7 @@
     {
       "id": "archipelago_shore_bushes",
       "modelIds": [
+        "model_prop_diorama_hedge_cluster",
         "model_prop_shrub",
         "model_nature_bush_forest_a",
         "model_nature_bush_forest_b"

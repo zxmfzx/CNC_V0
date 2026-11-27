@@ -9,21 +9,17 @@
     "AntiInfantry"
   ],
   "modelId": "model_empire_japanantiinfantryinfantry",
+  "iconUri": "pack://ui/cameos/japanantiinfantryinfantry.png",
+  "portraitUri": "pack://ui/portraits/japanantiinfantryinfantry.png",
   "cost": 150,
   "buildTimeSec": 3.0,
   "maxHp": 110.0,
   "armorType": "Infantry",
-  "footprintRadiusMeters": 0.84,
   "visionRadiusMeters": 42.0,
-  "aiCard": {
-    "role": "Infantry",
-    "aiUsageHint": "RA3 Empire 帝国武士"
-  },
-  "iconUri": "pack://ui/cameos/JapanAntiInfantryInfantry.png",
-  "portraitUri": "pack://ui/cameos/JapanAntiInfantryInfantry.png",
-  "weaponIds": [
-    "wpn_infantry_rifle"
+  "prerequisites": [
+    "struct_empire_barracks"
   ],
+  "footprintRadiusMeters": 0.84,
   "locomotor": {
     "domain": "Land",
     "maxSpeed": 5.2,
@@ -31,7 +27,11 @@
     "crushLevel": 0,
     "crushableLevel": 1
   },
-  "prerequisites": [
-    "struct_empire_barracks"
-  ]
+  "weaponIds": [
+    "wpn_infantry_rifle"
+  ],
+  "aiCard": {
+    "role": "Infantry",
+    "aiUsageHint": "RA3 Empire 帝国武士"
+  }
 }

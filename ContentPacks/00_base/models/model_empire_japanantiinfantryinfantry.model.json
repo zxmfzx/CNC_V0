@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/empire/JapanAntiInfantryInfantry.glb",
   "transform": {
-    "uniformScale": 1.031,
+    "uniformScale": 1.012,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,20 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_empire_japanantiinfantryinfantry"
+    "JUAntiInfantryInfantry": "mat_ra3_juantiinfantryinfantry"
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUANTIINFANTRYINFANTRY_ATKZ",
+      "loop": false
+    },
+    "Idle": {
+      "clip": "Idle__JUANTIINFANTRYINFANTRY_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUANTIINFANTRYINFANTRY_RUNA",
+      "loop": true
+    }
   }
 }

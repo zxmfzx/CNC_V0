@@ -1,25 +1,31 @@
 {
   "schemaVersion": 1,
   "id": "unit_allied_harvester",
-  "displayName": "Allied Ore Collector",
+  "displayName": "盟军勘探采矿车",
   "factionId": "faction_allies",
   "category": "Vehicle",
   "tags": [
     "Harvester",
     "Economy"
   ],
-  "modelId": "model_allied_guardian_tank",
+  "modelId": "model_allied_harvester",
+  "iconUri": "pack://ui/cameos/alliedminer.png",
+  "portraitUri": "pack://ui/portraits/alliedminer.png",
   "cost": 1400,
   "buildTimeSec": 12.0,
+  "maxHp": 900.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 36.0,
   "harvester": {
     "carryCapacity": 500.0,
     "harvestRatePerSec": 125.0,
     "unloadRatePerSec": 250.0
   },
-  "maxHp": 900.0,
-  "armorType": "HeavyArmor",
-  "footprintRadiusMeters": 2.4,
-  "visionRadiusMeters": 36.0,
+  "prerequisites": [
+    "struct_allied_refinery",
+    "struct_allied_warfactory"
+  ],
+  "footprintRadiusMeters": 2.3,
   "locomotor": {
     "domain": "Amphibious",
     "maxSpeed": 6.5,

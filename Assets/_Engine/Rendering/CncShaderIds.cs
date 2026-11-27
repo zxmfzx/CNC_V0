@@ -26,6 +26,8 @@ namespace Cnc.Rendering
         public static readonly int GlobalFogOfWarWorldRect = Shader.PropertyToID("_CncFogOfWarWorldRect");
         public static readonly int GlobalFogOfWarParams = Shader.PropertyToID("_CncFogOfWarParams");
         public static readonly int GlobalFogOfWarTex = Shader.PropertyToID("_CncFogOfWarTex");
+        // 全局水位参数（x: 水面高度, y: 是否有水），供 3D 护岸与桥墩绘制水线湿石潮痕
+        public static readonly int GlobalWaterParams = Shader.PropertyToID("_CncWaterParams");
 
         // Unit / Prop / Decal Properties
         public static readonly int BaseMap = Shader.PropertyToID("_BaseMap");

@@ -1,11 +1,31 @@
 {
   "schemaVersion": 1,
   "id": "struct_allied_turret",
-  "extends": "struct_empire_defender_vx",
-  "displayName": "Allied Multigunner Turret",
+  "displayName": "多功能步兵炮台",
   "factionId": "faction_allies",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Turret"
+  ],
+  "modelId": "model_allied_turret",
+  "iconUri": "pack://ui/cameos/alliedbasedefense.png",
+  "portraitUri": "pack://ui/portraits/alliedbasedefense.png",
+  "cost": 800,
+  "buildTimeSec": 10.0,
+  "maxHp": 1200.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -35,
   "prerequisites": [
     "struct_allied_powerplant"
+  ],
+  "buildingGridSize": [
+    4,
+    4
+  ],
+  "weaponIds": [
+    "wpn_aa_missile_vx"
   ],
   "aiCard": {
     "role": "BaseDefense",

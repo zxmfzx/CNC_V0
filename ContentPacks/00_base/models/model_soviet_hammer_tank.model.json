@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "model_soviet_hammer_tank",
   "category": "Unit",
-  "meshUri": "pack://models/units/soviet_hammer_tank.glb",
+  "meshUri": "pack://models/soviet/SovietAntiVehicleVehicleTech1.glb",
   "transform": {
-    "uniformScale": 1.3,
+    "uniformScale": 1.338,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,24 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "SUAntiVehicleVehicleTech1": "mat_ra3_suantivehiclevehicletech1",
+    "Soviet_Treads": "mat_ra3_soviet_treads"
+  },
+  "sockets": {
+    "turretYawBone": "BONE_TURRET",
+    "muzzlePrimary": [
+      "FX_WEAPON_02",
+      "FX_WEAPON_01"
+    ]
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__SUANTIVEHICLEVEHICLETECH1_IDLA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__SUANTIVEHICLEVEHICLETECH1_MOVA",
+      "loop": true
+    }
   }
 }

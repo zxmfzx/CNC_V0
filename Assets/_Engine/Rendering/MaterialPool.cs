@@ -321,8 +321,9 @@ namespace Cnc.Rendering
                 mat.SetColor(CncShaderIds.HouseColorPrimary, primary);
                 mat.SetColor(CncShaderIds.HouseColorAccent, accent);
 
+                bool hasAlbedoTex = spec.Textures?.Albedo != null && !string.IsNullOrWhiteSpace(spec.Textures.Albedo.Uri);
                 bool hasHouseMask = spec.Textures?.HouseMask != null && !string.IsNullOrWhiteSpace(spec.Textures.HouseMask.Uri);
-                if (!hasHouseMask && houseColorSlot > 0)
+                if (!hasHouseMask && !hasAlbedoTex && houseColorSlot > 0)
                 {
                     baseColor = Color.Lerp(baseColor, primary, 0.48f);
                 }
@@ -361,10 +362,16 @@ namespace Cnc.Rendering
                 }
                 if (mat.HasProperty(WindParamsId))
                 {
+                    // 将岩石、矿晶及所有硬表面护岸/桥梁/混凝土地基排除在植被风摆之外
                     bool isStaticMineral = spec.Id.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                            spec.Id.IndexOf("stump", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                            spec.Id.IndexOf("ore", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           spec.Id.IndexOf("gem", StringComparison.OrdinalIgnoreCase) >= 0;
+                                           spec.Id.IndexOf("gem", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("diorama", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("seawall", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("concrete", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("asphalt", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                           spec.Id.IndexOf("brick", StringComparison.OrdinalIgnoreCase) >= 0;
                     if (isStaticMineral) mat.SetVector(WindParamsId, new Vector4(0f, 0f, 10f, 0f));
                     else if (alphaClip) mat.SetVector(WindParamsId, new Vector4(0.08f, 1.7f, 0.35f, 0f));
                     else mat.SetVector(WindParamsId, new Vector4(0.025f, 1.4f, 0.8f, 0f));

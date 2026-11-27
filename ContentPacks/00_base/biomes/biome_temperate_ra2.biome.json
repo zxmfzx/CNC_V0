@@ -59,6 +59,7 @@
     {
       "id": "temperate_bushes",
       "modelIds": [
+        "model_prop_diorama_hedge_cluster",
         "model_nature_bush_forest_a",
         "model_nature_bush_forest_b"
       ],

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "model_allied_barracks",
+  "category": "Structure",
+  "meshUri": "pack://models/allies/AlliedBarracks.glb",
+  "transform": {
+    "uniformScale": 0.741,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "ABBarracks": "mat_ra3_abbarracks",
+    "AUAntiInfantryInfantry": "mat_ra3_auantiinfantryinfantry"
+  }
+}

@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/empire/JapanAntiAirVehicleTech1.glb",
   "transform": {
-    "uniformScale": 0.836,
+    "uniformScale": 0.862,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,23 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_empire_japanantiairvehicletech1"
+    "JUAntiAirVehicleTech1": "mat_ra3_juantiairvehicletech1"
+  },
+  "sockets": {
+    "turretYawBone": "TURRET"
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUANTIAIRVEHICLETECH1_ATKA",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUANTIAIRVEHICLETECH1_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUANTIAIRVEHICLETECH1_WLKA",
+      "loop": true
+    }
   }
 }

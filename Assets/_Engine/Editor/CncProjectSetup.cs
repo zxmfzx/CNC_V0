@@ -180,8 +180,8 @@ namespace Cnc.Editor
             pipelineAsset.supportsHDR = true;
             pipelineAsset.supportsCameraDepthTexture = true;
             pipelineAsset.supportsCameraOpaqueTexture = true;
-            pipelineAsset.shadowDistance = 180f;
-            pipelineAsset.shadowCascadeCount = 4;
+            pipelineAsset.shadowDistance = 445f;
+            pipelineAsset.shadowCascadeCount = 1;
             EditorUtility.SetDirty(rendererData);
             EditorUtility.SetDirty(pipelineAsset);
 

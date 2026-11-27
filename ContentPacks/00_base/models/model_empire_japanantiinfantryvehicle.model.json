@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/empire/JapanAntiInfantryVehicle.glb",
   "transform": {
-    "uniformScale": 1.467,
+    "uniformScale": 1.153,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,26 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_empire_japanantiinfantryvehicle"
+    "JUAntiInfantryVehicle": "mat_ra3_juantiinfantryvehicle"
+  },
+  "sockets": {
+    "muzzlePrimary": [
+      "FX_WEAPON01",
+      "FX_WEAPON02"
+    ]
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUANTIINFANTRYVEHICLE_ATKA",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUANTIINFANTRYVEHICLE_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUANTIINFANTRYVEHICLE_RUNA",
+      "loop": true
+    }
   }
 }

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_diorama_bridge_asphalt",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/hardscape/hardscape_bridge_asphalt_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/hardscape/hardscape_bridge_asphalt_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/hardscape/hardscape_bridge_asphalt_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#7A7E84",
+    "normalScale": 1.15,
+    "roughnessRemap": [
+      0.52,
+      0.86
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.68,
+    "alphaCutoff": 0.0
+  }
+}

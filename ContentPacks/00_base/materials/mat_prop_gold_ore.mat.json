@@ -19,19 +19,19 @@
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
-    "targetAlbedoHex": "#FFCA38",
-    "normalScale": 1.2,
+    "targetAlbedoHex": "#D8A438",
+    "normalScale": 1.25,
     "roughnessRemap": [
-      0.2,
-      0.38
+      0.26,
+      0.46
     ],
     "metallicRemap": [
-      0.42,
-      0.64
+      0.38,
+      0.58
     ],
-    "aoStrength": 0.62,
-    "emissiveTintHex": "#D98A00",
-    "emissiveIntensity": 0.08,
+    "aoStrength": 0.72,
+    "emissiveTintHex": "#B87A14",
+    "emissiveIntensity": 0.04,
     "alphaCutoff": 0.0
   }
 }

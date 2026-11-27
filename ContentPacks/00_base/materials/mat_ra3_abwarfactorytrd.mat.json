@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ra3_abwarfactorytrd",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "SpecRemap",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/units_structures/abwarfactorytrd_albedo.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/units_structures/abwarfactorytrd_normal.png",
+      "srgb": false
+    },
+    "specular": {
+      "uri": "pack://textures/units_structures/abwarfactorytrd_spec.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.5,
+    "roughnessRemap": [
+      0.36,
+      0.76
+    ],
+    "metallicRemap": [
+      0.02,
+      0.16
+    ],
+    "aoStrength": 0.8
+  }
+}

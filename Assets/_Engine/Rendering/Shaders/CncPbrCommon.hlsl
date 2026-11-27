@@ -20,6 +20,8 @@ SAMPLER(sampler_CncEnvCubemap);
 float4 _CncFogOfWarWorldRect;   // x: minX, y: minZ, z: invWidth, w: invHeight
 float4 _CncFogOfWarParams;      // x: enabled (0/1), y: shroudBrightness, z: exploredBrightness, w: unused
 float4 _CncCameraFocusPos;      // xyz: ground focus point, w: camera-to-focus distance (telephoto fog stability)
+// 全局水位参数（x: 水面标高, y: 是否启用水体），供硬表面护岸与桥墩计算水线潮痕
+float4 _CncWaterParams;
 TEXTURE2D(_CncFogOfWarTex);
 
 inline half CncLuminance(half3 color)

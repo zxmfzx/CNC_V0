@@ -9,21 +9,17 @@
     "Walker"
   ],
   "modelId": "model_empire_japanantiairvehicletech1",
+  "iconUri": "pack://ui/cameos/japanantiairvehicletech1.png",
+  "portraitUri": "pack://ui/portraits/japanantiairvehicletech1.png",
   "cost": 1200,
   "buildTimeSec": 10.0,
   "maxHp": 440.0,
   "armorType": "MediumArmor",
-  "footprintRadiusMeters": 2.1,
   "visionRadiusMeters": 42.0,
-  "aiCard": {
-    "role": "AntiAir",
-    "aiUsageHint": "RA3 Empire 打击者-VX"
-  },
-  "iconUri": "pack://ui/cameos/JapanAntiAirVehicleTech1.png",
-  "portraitUri": "pack://ui/cameos/JapanAntiAirVehicleTech1.png",
-  "weaponIds": [
-    "wpn_aa_missile_vx"
+  "prerequisites": [
+    "struct_empire_warfactory"
   ],
+  "footprintRadiusMeters": 2.1,
   "locomotor": {
     "domain": "Land",
     "maxSpeed": 8.0,
@@ -31,7 +27,11 @@
     "crushLevel": 1,
     "crushableLevel": 3
   },
-  "prerequisites": [
-    "struct_empire_warfactory"
-  ]
+  "weaponIds": [
+    "wpn_aa_missile_vx"
+  ],
+  "aiCard": {
+    "role": "AntiAir",
+    "aiUsageHint": "RA3 Empire 打击者-VX"
+  }
 }

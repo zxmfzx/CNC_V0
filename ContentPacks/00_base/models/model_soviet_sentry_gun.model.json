@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "model_soviet_sentry_gun",
+  "category": "Structure",
+  "meshUri": "pack://models/soviet/SovietBaseDefenseGround.glb",
+  "transform": {
+    "uniformScale": 1.173,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "SBBaseDefenseGround": "mat_ra3_sbbasedefenseground",
+    "SUAntiInfantryInfantry": "mat_ra3_suantiinfantryinfantry"
+  },
+  "sockets": {
+    "turretYawBone": "TURRET",
+    "muzzlePrimary": [
+      "FXMUZZLEFLASH_01",
+      "FXMUZZLEFLASH_02"
+    ]
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__SBBASEDEFENSEGROUND_ATKA",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__SBBASEDEFENSEGROUND_BIDA",
+      "loop": true
+    }
+  }
+}

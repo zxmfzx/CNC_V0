@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_diorama_building_pad",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_diorama_building_pad.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "FoundationConcrete": "mat_diorama_concrete_pad",
+    "PlazaBrickTrim": "mat_diorama_brick_plaza"
+  }
+}

@@ -9,21 +9,17 @@
     "AntiInfantry"
   ],
   "modelId": "model_empire_japanantiinfantryvehicle",
+  "iconUri": "pack://ui/cameos/japanantiinfantryvehicle.png",
+  "portraitUri": "pack://ui/portraits/japanantiinfantryvehicle.png",
   "cost": 800,
   "buildTimeSec": 7.0,
   "maxHp": 380.0,
   "armorType": "MediumArmor",
-  "footprintRadiusMeters": 1.92,
   "visionRadiusMeters": 42.0,
-  "aiCard": {
-    "role": "Raider",
-    "aiUsageHint": "RA3 Empire 机甲天狗"
-  },
-  "iconUri": "pack://ui/cameos/JapanAntiInfantryVehicle.png",
-  "portraitUri": "pack://ui/cameos/JapanAntiInfantryVehicle.png",
-  "weaponIds": [
-    "wpn_autocannon_25mm"
+  "prerequisites": [
+    "struct_empire_warfactory"
   ],
+  "footprintRadiusMeters": 1.92,
   "locomotor": {
     "domain": "Amphibious",
     "maxSpeed": 9.2,
@@ -31,7 +27,11 @@
     "crushLevel": 1,
     "crushableLevel": 3
   },
-  "prerequisites": [
-    "struct_empire_warfactory"
-  ]
+  "weaponIds": [
+    "wpn_autocannon_25mm"
+  ],
+  "aiCard": {
+    "role": "Raider",
+    "aiUsageHint": "RA3 Empire 机甲天狗"
+  }
 }

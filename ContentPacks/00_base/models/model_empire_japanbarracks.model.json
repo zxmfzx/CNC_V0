@@ -4,7 +4,7 @@
   "category": "Structure",
   "meshUri": "pack://models/empire/JapanBarracks.glb",
   "transform": {
-    "uniformScale": 1.034,
+    "uniformScale": 0.802,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,6 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_empire_japanbarracks"
+    "JBBarracks": "mat_ra3_jbbarracks"
   }
 }

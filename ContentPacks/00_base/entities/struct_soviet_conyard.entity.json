@@ -1,10 +1,28 @@
 {
   "schemaVersion": 1,
   "id": "struct_soviet_conyard",
-  "extends": "struct_allied_conyard",
-  "displayName": "Soviet Construction Yard",
+  "displayName": "苏联建造厂",
   "factionId": "faction_soviet",
+  "category": "Structure",
+  "tags": [
+    "ConstructionYard",
+    "Hub"
+  ],
+  "modelId": "model_soviet_conyard",
+  "iconUri": "pack://ui/cameos/sovietconstructionyard.png",
+  "portraitUri": "pack://ui/portraits/sovietconstructionyard.png",
+  "cost": 2500,
+  "buildTimeSec": 20.0,
+  "maxHp": 3200.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": 50,
+  "providesBuildRadiusMeters": 105.0,
   "deployIntoEntityId": "unit_soviet_mcv",
+  "buildingGridSize": [
+    12,
+    12
+  ],
   "aiCard": {
     "role": "BaseHub",
     "aiUsageHint": "Soviet primary construction hub providing build radius and baseline power."

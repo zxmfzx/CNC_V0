@@ -1,12 +1,34 @@
 {
   "schemaVersion": 1,
   "id": "unit_allied_peacekeeper",
-  "extends": "unit_soviet_conscript",
-  "displayName": "Allied Peacekeeper",
+  "displayName": "盟军维和步兵",
   "factionId": "faction_allies",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "AntiInfantry"
+  ],
+  "modelId": "model_allied_peacekeeper",
+  "iconUri": "pack://ui/cameos/alliedantiinfantryinfantry.png",
+  "portraitUri": "pack://ui/portraits/alliedantiinfantryinfantry.png",
   "cost": 200,
+  "buildTimeSec": 3.0,
+  "maxHp": 120.0,
+  "armorType": "Infantry",
+  "visionRadiusMeters": 40.0,
   "prerequisites": [
     "struct_allied_barracks"
+  ],
+  "footprintRadiusMeters": 0.75,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 4.8,
+    "turnRateDeg": 340.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  },
+  "weaponIds": [
+    "wpn_infantry_rifle"
   ],
   "aiCard": {
     "role": "AntiInfantry",

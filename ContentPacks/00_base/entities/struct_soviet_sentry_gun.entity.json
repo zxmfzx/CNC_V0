@@ -1,11 +1,31 @@
 {
   "schemaVersion": 1,
   "id": "struct_soviet_sentry_gun",
-  "extends": "struct_empire_defender_vx",
-  "displayName": "Soviet Sentry Gun",
+  "displayName": "苏联哨戒机枪碉堡",
   "factionId": "faction_soviet",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Turret"
+  ],
+  "modelId": "model_soviet_sentry_gun",
+  "iconUri": "pack://ui/cameos/sovietbasedefenseground.png",
+  "portraitUri": "pack://ui/portraits/sovietbasedefenseground.png",
+  "cost": 800,
+  "buildTimeSec": 10.0,
+  "maxHp": 1300.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -35,
   "prerequisites": [
     "struct_soviet_powerplant"
+  ],
+  "buildingGridSize": [
+    4,
+    4
+  ],
+  "weaponIds": [
+    "wpn_autocannon_25mm"
   ],
   "aiCard": {
     "role": "BaseDefense",

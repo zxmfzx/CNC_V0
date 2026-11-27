@@ -1,3 +1,4 @@
+using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -6,6 +7,7 @@ using Cnc.Rendering;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Cnc.Tests.EditMode
 {
@@ -121,6 +123,133 @@ namespace Cnc.Tests.EditMode
             Assert.IsTrue(File.Exists(battlePath), "Battlefield.unity must exist.");
             Assert.IsFalse(File.Exists(obsoleteLookDevPath), "Obsolete duplicate LookDev_Benchmark.unity must not exist.");
             Assert.Less(new FileInfo(battlePath).Length, 30 * 1024, "Battlefield.unity must be < 30KB.");
+        }
+
+        [Test]
+        public void RtsCameraController_ResetViewToDefault_RestoresYawPitchAndHeight()
+        {
+            using var scope = new DisposableScope("CamResetTest");
+            var camGo = new GameObject("TestRtsCam");
+            scope.Track(camGo, UnityObjectReleaser.Release);
+            var cam = camGo.AddComponent<RtsCameraController>();
+            var rules = new CameraControlRulesSpec
+            {
+                MinHeightMeters = 36f,
+                MaxHeightMeters = 420f,
+                DefaultHeightMeters = 95f,
+                MinPitchDeg = 32f,
+                MaxPitchDeg = 62f,
+                FieldOfViewDeg = 26f,
+                DefaultYawDeg = 0f,
+                DefaultPitchDeg = 48f
+            };
+            cam.Initialize(rules, null, Vector3.zero);
+            cam.SetCameraPreset(34f, 65f, 35f, orthographic: false);
+            cam.SetView(new Vector3(12f, 0f, -8f), 160f);
+
+            cam.ResetViewToDefault();
+
+            Assert.AreEqual(0f, cam.YawDeg, 1e-3f);
+            Assert.AreEqual(48f, cam.PitchDeg, 1e-3f);
+            Assert.AreEqual(95f, cam.HeightMeters, 1e-3f);
+            Assert.AreEqual(26f, cam.FieldOfViewDeg, 1e-3f);
+        }
+
+        [UnityTest]
+        public IEnumerator AllFactionModels_HaveCleanTangents_MultiSlotMaterials_AndHudMatchedIcons()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            using var scope = new DisposableScope("CleanFactionModelsTest");
+            var sink = new DiagnosticSink();
+            var fs = new PackFileSystem(packsRoot, sink);
+            var db = ContentDatabase.Load(fs, sink);
+
+            Assert.IsFalse(sink.HasErrors, string.Join("\n", sink.Snapshot()));
+            Assert.IsFalse(sink.HasWarnings, string.Join("\n", sink.Snapshot()));
+
+            var assets = new AssetProvider(fs, scope, sink);
+            var pool = new MaterialPool(db, assets, scope, sink);
+
+            string[] factions = { "faction_allies", "faction_soviet", "faction_empire" };
+            var seenModelsByFaction = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.HashSet<string>>();
+            foreach (string fid in factions)
+            {
+                seenModelsByFaction[fid] = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            }
+
+            int checkedEntities = 0;
+            foreach (var ent in db.Entities)
+            {
+                if (string.IsNullOrEmpty(ent.FactionId) || !seenModelsByFaction.ContainsKey(ent.FactionId))
+                {
+                    continue;
+                }
+                checkedEntities++;
+
+                Assert.IsTrue(db.Models.TryGetById(ent.ModelId, out var modelSpec), $"Missing ModelSpec '{ent.ModelId}' for '{ent.Id}'.");
+                Assert.IsTrue(seenModelsByFaction[ent.FactionId].Add(modelSpec.Id), $"Faction '{ent.FactionId}' shares duplicate model '{modelSpec.Id}' on '{ent.Id}'.");
+
+                if (ent.FactionId == "faction_allies")
+                {
+                    StringAssert.StartsWith("model_allied_", modelSpec.Id, $"Allied entity '{ent.Id}' must not borrow non-Allied model.");
+                }
+                else if (ent.FactionId == "faction_soviet")
+                {
+                    StringAssert.StartsWith("model_soviet_", modelSpec.Id, $"Soviet entity '{ent.Id}' must not borrow non-Soviet model.");
+                }
+
+                // HUD-matched Cameo (222x180) & Portrait (314x272) checks
+                Assert.IsFalse(string.IsNullOrEmpty(ent.IconUri), $"Entity '{ent.Id}' missing iconUri.");
+                Assert.IsFalse(string.IsNullOrEmpty(ent.PortraitUri), $"Entity '{ent.Id}' missing portraitUri.");
+                var cameoTex = assets.LoadTextureAsync(ent.IconUri, srgb: true).GetAwaiter().GetResult();
+                var portraitTex = assets.LoadTextureAsync(ent.PortraitUri, srgb: true).GetAwaiter().GetResult();
+                Assert.AreEqual(222, cameoTex.width, $"Cameo '{ent.IconUri}' width mismatch.");
+                Assert.AreEqual(180, cameoTex.height, $"Cameo '{ent.IconUri}' height mismatch.");
+                Assert.AreEqual(314, portraitTex.width, $"Portrait '{ent.PortraitUri}' width mismatch.");
+                Assert.AreEqual(272, portraitTex.height, $"Portrait '{ent.PortraitUri}' height mismatch.");
+            }
+
+            Assert.AreEqual(33, checkedEntities, "Expected all 33 faction entities across Allies, Soviet, and Empire.");
+
+            // Instantiate representative Allied, Soviet, and Empire models and verify TANGENTs + non-tinted treads
+            string[] sampleModels = { "model_allied_guardian_tank", "model_soviet_hammer_tank", "model_empire_japanantivehiclevehicletech1" };
+            foreach (string mid in sampleModels)
+            {
+                Assert.IsTrue(db.Models.TryGetById(mid, out var mSpec));
+                var instTask = assets.InstantiateModelAsync(mSpec, pool, houseColorSlot: 1, parent: null, instanceName: $"Test_{mid}");
+                while (!instTask.IsCompleted)
+                {
+                    yield return null;
+                }
+                Assert.IsFalse(instTask.IsFaulted, instTask.Exception?.ToString());
+                var rootGo = instTask.Result;
+                Assert.IsNotNull(rootGo);
+                scope.Track(rootGo, UnityObjectReleaser.Release);
+
+                var meshFilters = rootGo.GetComponentsInChildren<MeshFilter>(includeInactive: true);
+                var skinnedRenderers = rootGo.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
+                Assert.Greater(meshFilters.Length + skinnedRenderers.Length, 0, $"Model '{mid}' instantiated zero meshes.");
+
+                foreach (var mf in meshFilters)
+                {
+                    Assert.IsNotNull(mf.sharedMesh);
+                    Assert.AreEqual(mf.sharedMesh.vertexCount, mf.sharedMesh.tangents.Length, $"Mesh '{mf.name}' in '{mid}' missing TANGENTs.");
+                }
+                foreach (var smr in skinnedRenderers)
+                {
+                    Assert.IsNotNull(smr.sharedMesh);
+                    Assert.AreEqual(smr.sharedMesh.vertexCount, smr.sharedMesh.tangents.Length, $"SkinnedMesh '{smr.name}' in '{mid}' missing TANGENTs.");
+                }
+            }
+
+            // Textured non-recolor tread material must stay pure white _BaseColor (never 48% house-color tinted)
+            var treadMat = pool.GetOrCreateUnitMaterialAsync("mat_ra3_autreads", houseColorSlot: 1).GetAwaiter().GetResult();
+            Assert.IsNotNull(treadMat);
+            Color baseCol = treadMat.GetColor(CncShaderIds.BaseColor);
+            Assert.Greater(baseCol.r, 0.95f, "Textured non-recolor tread material must not be tinted blue.");
+            Assert.Greater(treadMat.GetColor(CncShaderIds.BaseColor).g, 0.95f);
+
+            Assert.IsFalse(sink.HasErrors, string.Join("\n", sink.Snapshot()));
         }
     }
 }

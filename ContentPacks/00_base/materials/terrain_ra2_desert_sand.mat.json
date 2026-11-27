@@ -23,18 +23,18 @@
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
-    "targetAlbedoHex": "#E2B264",
-    "normalScale": 1.1,
+    "targetAlbedoHex": "#C4AE88",
+    "normalScale": 1.28,
     "roughnessRemap": [
-      0.66,
-      0.88
+      0.68,
+      0.92
     ],
     "metallicRemap": [
       0.0,
       0.0
     ],
-    "aoStrength": 0.45,
-    "wetnessSmoothness": 0.82
+    "aoStrength": 0.62,
+    "wetnessSmoothness": 0.84
   },
   "mapping": {
     "tileMeters": 22.0,

@@ -1,11 +1,27 @@
 {
   "schemaVersion": 1,
   "id": "struct_soviet_powerplant",
-  "extends": "struct_empire_powerplant",
-  "displayName": "Soviet Reactor",
+  "displayName": "苏联磁能反应堆",
   "factionId": "faction_soviet",
+  "category": "Structure",
+  "tags": [
+    "Power"
+  ],
+  "modelId": "model_soviet_powerplant",
+  "iconUri": "pack://ui/cameos/sovietpowerplant.png",
+  "portraitUri": "pack://ui/portraits/sovietpowerplant.png",
+  "cost": 800,
+  "buildTimeSec": 10.0,
+  "maxHp": 1500.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": 100,
   "prerequisites": [
     "struct_soviet_conyard"
+  ],
+  "buildingGridSize": [
+    8,
+    8
   ],
   "aiCard": {
     "role": "PowerPlant",

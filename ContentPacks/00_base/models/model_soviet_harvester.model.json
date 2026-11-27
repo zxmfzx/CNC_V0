@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "model_soviet_harvester",
+  "category": "Unit",
+  "meshUri": "pack://models/soviet/SovietMiner.glb",
+  "transform": {
+    "uniformScale": 1.105,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "Ore_Gold": "mat_ra3_ore_gold",
+    "SUHarvester": "mat_ra3_suharvester",
+    "SUHarvester_BIN": "mat_ra3_suharvester_bin",
+    "SU_HarvArmor": "mat_ra3_su_harvarmor"
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__SUHARVESTER_IDLA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__SUHARVESTER_MOVA",
+      "loop": true
+    }
+  }
+}

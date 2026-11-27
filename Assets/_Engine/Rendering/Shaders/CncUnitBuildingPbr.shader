@@ -84,6 +84,7 @@ Shader "CNC/UnitBuildingPbr"
                 float3 normalWS    : TEXCOORD1;
                 float4 tangentWS   : TEXCOORD2;
                 float2 uv          : TEXCOORD3;
+                float  heightOS    : TEXCOORD4;
             };
 
             Varyings Vert(Attributes input)
@@ -97,6 +98,7 @@ Shader "CNC/UnitBuildingPbr"
                 output.normalWS = normInputs.normalWS;
                 output.tangentWS = float4(normInputs.tangentWS, input.tangentOS.w);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                output.heightOS = input.positionOS.y;
                 return output;
             }
 
@@ -109,11 +111,21 @@ Shader "CNC/UnitBuildingPbr"
 
                 half3 albedo = baseSample.rgb * _BaseColor.rgb;
                 half houseMask = SAMPLE_TEXTURE2D(_HouseMaskMap, sampler_CncLinearRepeat, input.uv).r;
+                half rawLuma = CncLuminance(albedo);
+
                 half houseSat = _CncReadabilityParams.w > 0.01 ? (half)_CncReadabilityParams.w : 1.0h;
-                half lumaBase = max(0.25h, CncLuminance(albedo));
-                half3 houseRaw = lerp(_HouseColorAccent.rgb, _HouseColorPrimary.rgb, saturate(lumaBase * 1.35h));
+                half panelDetail = smoothstep(0.02h, 0.56h, rawLuma);
+                // 略微收敛阵营色亮度跨度，呈现沉稳冷战军用涂装而非玩具塑料漆感
+                half3 houseRaw = lerp(_HouseColorAccent.rgb * 0.84h, _HouseColorPrimary.rgb * 1.02h, panelDetail);
                 half3 houseTint = CncAdjustSaturation(houseRaw, houseSat);
-                albedo = lerp(albedo, houseTint * lumaBase * 1.45h, saturate(houseMask));
+                half paintMask = smoothstep(0.06h, 0.38h, houseMask);
+                // 仅对深色中灰钢板做温和提亮并移除二次高饱和放大，保留写实旧化金属与混凝土质感
+                half midSteelBand = smoothstep(0.012h, 0.045h, rawLuma) * (1.0h - smoothstep(0.10h, 0.42h, rawLuma));
+                half3 crispUnpainted = CncAdjustSaturation(albedo * lerp(1.0h, 1.18h, midSteelBand), 1.02h);
+                // 在世界与贴图空间引入细微风化污渍变化，打破光滑塑料块面的均匀感
+                half weatherGrime = (half)CncAntiTileNoise(input.positionWS.xz * 0.55 + input.uv * 7.5);
+                half grimeMod = lerp(0.91h, 1.05h, weatherGrime);
+                albedo = lerp(crispUnpainted, houseTint * lerp(0.64h, 1.06h, panelDetail), paintMask) * grimeMod;
 
                 half unitSat = _CncReadabilityParams.z > 0.01 ? (half)_CncReadabilityParams.z : 1.0h;
                 albedo = CncAdjustSaturation(albedo, unitSat);
@@ -128,14 +140,49 @@ Shader "CNC/UnitBuildingPbr"
 
                 #ifdef _WORKFLOW_SPEC_REMAP
                     half4 specSample = SAMPLE_TEXTURE2D(_SpecMap, sampler_CncLinearRepeat, input.uv);
-                    roughness = lerp((half)_RoughnessRemap.x, (half)_RoughnessRemap.y, saturate(1.0h - specSample.g));
-                    metallic = lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, saturate(specSample.r));
-                    ao = lerp(1.0h, saturate(specSample.b > 0.01h ? specSample.b : 1.0h), _AoStrength);
+                    half specMask = specSample.r;
+                    half envMask = specSample.g;
+                    half specSignal = saturate(specMask * 0.85h + envMask * 0.55h);
+                    // 叠加微表面颗粒与风化粗糙度扰动，让大面积装甲与屋顶偏向哑光缎面
+                    half microGrain = ((half)CncAntiTileNoise(input.uv * 96.0) - 0.5h) * 0.05h + (0.5h - weatherGrime) * 0.09h;
+                    // 让大面积装甲板保持哑光缎面防止屋顶泛白，仅在高光倒角与炮管处保留紧致金属反光
+                    half tightSpec = smoothstep(0.22h, 0.90h, specSignal);
+                    roughness = saturate(lerp((half)_RoughnessRemap.y, (half)_RoughnessRemap.x, tightSpec) + microGrain);
+                    half bareMetal = lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, smoothstep(0.26h, 0.88h, specSignal));
+                    half enamelMetal = lerp(0.04h, 0.14h, tightSpec);
+                    metallic = lerp(bareMetal, enamelMetal, paintMask);
+                    // 收敛漆面最小粗糙度防止强阳光下产生塑料白光
+                    roughness = lerp(roughness, clamp(roughness * 0.96h, 0.42h, 0.74h), paintMask);
+                    // 加深缝隙腔体 AO，凸显微缩模型接缝与面板凹槽层次
+                    half cavityAo = lerp(0.42h, 1.0h, smoothstep(0.008h, 0.085h, rawLuma));
+                    ao = lerp(1.0h, cavityAo, _AoStrength);
+                    // 仅对地面以上（Y>=0）的单位与建筑施加底座接地 AO，避免误伤 Y<0 的护岸墙与桥体
+                    half baseFactor = smoothstep(0.0h, 1.65h, max(0.0h, (half)input.heightOS));
+                    ao *= lerp(0.66h, 1.0h, baseFactor);
                 #else
                     half3 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_CncLinearRepeat, input.uv).rgb;
                     ao = lerp(1.0h, orm.r, _AoStrength);
-                    roughness = lerp((half)_RoughnessRemap.x, (half)_RoughnessRemap.y, orm.g);
+                    // 为硬表面石材与混凝土同样注入轻微粗糙度微差避免反光呆板
+                    roughness = saturate(lerp((half)_RoughnessRemap.x, (half)_RoughnessRemap.y, orm.g) + (0.5h - weatherGrime) * 0.06h);
                     metallic = lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, orm.b);
+                    // 为入水硬表面砌石护岸与桥墩叠加真实水线湿石潮痕暗化与潮湿光泽
+                    if (_CncWaterParams.y > 0.5)
+                    {
+                        float aboveWater = input.positionWS.y - _CncWaterParams.x;
+                        float tideJitter = (CncAntiTileNoise(input.positionWS.xz * 0.65) - 0.5) * 0.16;
+                        half wetWall = (half)saturate(1.0 - (aboveWater + tideJitter) / 0.72);
+                        // 通过局部负高度识别下探入水的砌石护岸与桥墩，避免浅滩涉水步兵误染青苔色
+                        half submergedMasonry = 1.0h - smoothstep(-0.35h, -0.05h, (half)input.heightOS);
+                        // 仅在入水砌石护岸潮间带叠加微绿青苔水渍
+                        half mossBand = (half)(smoothstep(-0.15, 0.10, aboveWater) * (1.0 - smoothstep(0.18, 0.48, aboveWater + tideJitter))) * submergedMasonry;
+                        // 涉水单位仅保留轻度水湿变暗，入水砌石护岸与桥墩施加完整潮汐浸润暗带
+                        half wetDarkStrength = lerp(0.28h, 0.82h, submergedMasonry);
+                        // 按潮湿强度压暗水线以下固有色
+                        albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.56h, 0.60h, 0.54h), wetWall * wetDarkStrength);
+                        albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.76h, 0.84h, 0.68h), mossBand * 0.45h);
+                        // 降低浸水石面粗糙度以形成真实湿石高光反射
+                        roughness = lerp(roughness, 0.24h, wetWall * lerp(0.35h, 0.78h, submergedMasonry));
+                    }
                 #endif
 
                 half3 emissive = SAMPLE_TEXTURE2D(_EmissiveMap, sampler_CncLinearRepeat, input.uv).rgb * _EmissiveColor.rgb;
@@ -160,7 +207,7 @@ Shader "CNC/UnitBuildingPbr"
                 if (rimStrength > 0.001h)
                 {
                     half ndotv = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
-                    half rim = pow(1.0h - ndotv, 3.0h) * rimStrength;
+                    half rim = pow(1.0h - ndotv, 4.5h) * rimStrength * saturate(inputData.normalWS.y * 0.5h + 0.5h);
                     lit.rgb += lerp(half3(0.85h, 0.92h, 1.0h), houseTint, 0.35h) * rim;
                 }
 
@@ -178,7 +225,7 @@ Shader "CNC/UnitBuildingPbr"
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            Cull [_Cull]
+            Cull Off
 
             HLSLPROGRAM
             #pragma vertex ShadowVert
@@ -276,21 +323,25 @@ Shader "CNC/UnitBuildingPbr"
             Name "DepthNormals"
             Tags { "LightMode" = "DepthNormals" }
             ZWrite On
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex DepthNormalsVert
             #pragma fragment DepthNormalsFrag
+            #pragma shader_feature_local _ALPHATEST_ON
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float2 uv         : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 normalWS   : TEXCOORD0;
+                float2 uv         : TEXCOORD1;
             };
 
             Varyings DepthNormalsVert(Attributes input)
@@ -298,11 +349,15 @@ Shader "CNC/UnitBuildingPbr"
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
 
             half4 DepthNormalsFrag(Varyings input) : SV_Target
             {
+                #ifdef _ALPHATEST_ON
+                    clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a - _AlphaCutoff);
+                #endif
                 return half4(NormalizeNormalPerPixel(input.normalWS), 0.0h);
             }
             ENDHLSL

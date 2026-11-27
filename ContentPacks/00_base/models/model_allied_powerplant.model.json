@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_allied_powerplant",
+  "category": "Structure",
+  "meshUri": "pack://models/allies/AlliedPowerPlant.glb",
+  "transform": {
+    "uniformScale": 0.834,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "ABPowerPlant": "mat_ra3_abpowerplant"
+  }
+}

@@ -5,15 +5,15 @@
   "workflow": "StandardOrm",
   "textures": {
     "albedo": {
-      "uri": "pack://textures/terrain/sand_alb.png",
+      "uri": "pack://textures/hardscape/hardscape_concrete_pad_alb.png",
       "srgb": true
     },
     "normal": {
-      "uri": "pack://textures/terrain/sand_nrm.png",
+      "uri": "pack://textures/hardscape/hardscape_concrete_pad_nrm.png",
       "srgb": false
     },
     "orm": {
-      "uri": "pack://textures/terrain/sand_orm.png",
+      "uri": "pack://textures/hardscape/hardscape_concrete_pad_orm.png",
       "srgb": false
     },
     "height": {
@@ -23,7 +23,7 @@
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
-    "targetAlbedoHex": "#CEAA68",
+    "targetAlbedoHex": "#CFC8B8",
     "normalScale": 1.15,
     "roughnessRemap": [
       0.62,
@@ -33,7 +33,7 @@
       0.0,
       0.0
     ],
-    "aoStrength": 0.5,
+    "aoStrength": 0.62,
     "wetnessSmoothness": 0.8
   },
   "mapping": {

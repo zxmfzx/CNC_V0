@@ -246,6 +246,7 @@ namespace Cnc.Rendering
             _matchScope.Track(camGo, UnityObjectReleaser.Release);
             _cameraController = camGo.AddComponent<RtsCameraController>();
             _cameraController.Initialize(_db.GlobalRules.CameraControls, _map.Terrain, initialCamFocus);
+            ApplyCameraResetKeybinding();
             MapView.ScatterInstancer?.SetCullCamera(_cameraController.Camera);
             MapView.VeinCarpet?.SetCullCamera(_cameraController.Camera);
 
@@ -369,7 +370,19 @@ namespace Cnc.Rendering
                 _materials.RefreshScalarsInPlace(_db.Materials[i]);
             }
             _cameraController?.UpdateRules(_db.GlobalRules.CameraControls);
+            ApplyCameraResetKeybinding();
             HotReloadCount++;
+        }
+
+        private void ApplyCameraResetKeybinding()
+        {
+            if (_cameraController == null) return;
+            string binding = _db?.Keybindings?.GetBinding("ResetCameraView", "Backspace") ?? "Backspace";
+            if (!CncInputReader.TryParseKey(binding, out var key))
+            {
+                key = UnityEngine.InputSystem.Key.Backspace;
+            }
+            _cameraController.SetResetViewKey(key);
         }
 
         private void OnDestroy()

@@ -1,11 +1,27 @@
 {
   "schemaVersion": 1,
   "id": "struct_allied_powerplant",
-  "extends": "struct_empire_powerplant",
-  "displayName": "Allied Power Plant",
+  "displayName": "盟军发电厂",
   "factionId": "faction_allies",
+  "category": "Structure",
+  "tags": [
+    "Power"
+  ],
+  "modelId": "model_allied_powerplant",
+  "iconUri": "pack://ui/cameos/alliedpowerplant.png",
+  "portraitUri": "pack://ui/portraits/alliedpowerplant.png",
+  "cost": 800,
+  "buildTimeSec": 10.0,
+  "maxHp": 1400.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": 100,
   "prerequisites": [
     "struct_allied_conyard"
+  ],
+  "buildingGridSize": [
+    8,
+    8
   ],
   "aiCard": {
     "role": "PowerPlant",

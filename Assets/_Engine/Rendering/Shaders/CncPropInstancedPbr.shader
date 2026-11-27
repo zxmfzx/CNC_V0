@@ -68,6 +68,8 @@ Shader "CNC/PropInstancedPbr"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            // 开启屏幕空间环境光遮蔽接收，使实例化树林、绿篱与海岸礁石融入大尺度 AO
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_local _ _ALPHATEST_ON
 
             struct Attributes
@@ -136,10 +138,11 @@ Shader "CNC/PropInstancedPbr"
                     half instHash = (half)frac(sin(dot(instPos.xz, float2(12.9898, 78.233))) * 43758.5453);
                     albedo *= lerp(half3(0.92h, 0.97h, 0.82h), half3(1.10h, 1.03h, 0.88h), instHash);
 
+                    // 增强树冠内部底部的自遮蔽深度与球面受光过渡，塑造微缩沙盘植被团簇感
                     float3 sphereLocal = float3(input.positionOS.x, max(0.25, input.positionOS.y - 0.9) * 0.85 + 0.25, input.positionOS.z);
                     half3 canopyNormalWS = normalize((half3)TransformObjectToWorldDir(normalize(sphereLocal)));
-                    normalWS = normalize(lerp(normalWS, canopyNormalWS, 0.68h));
-                    foliageAo = lerp(0.68h, 1.05h, saturate((half)(input.positionOS.y * 0.28)));
+                    normalWS = normalize(lerp(normalWS, canopyNormalWS, 0.76h));
+                    foliageAo = lerp(0.54h, 1.08h, saturate((half)(input.positionOS.y * 0.30)));
                 #endif
 
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
@@ -155,13 +158,17 @@ Shader "CNC/PropInstancedPbr"
 
                 half4 lit = UniversalFragmentPBR(inputData, surfaceData);
                 #ifdef _ALPHATEST_ON
-                    // Chlorophyll subsurface scattering & wrap diffuse soften dark leaf-card shadows
-                    Light mainLight = GetMainLight(shadowCoord);
+                    // 采用三参数主光采样并加阴影视锥边界守卫，防止植被透光在阴影边缘拉丝
+                    Light mainLight = GetMainLight(shadowCoord, input.positionWS, half4(1.0h, 1.0h, 1.0h, 1.0h));
+                    bool shadowInBounds = !BEYOND_SHADOW_FAR(shadowCoord) &&
+                        shadowCoord.x > 0.004 && shadowCoord.x < 0.996 &&
+                        shadowCoord.y > 0.004 && shadowCoord.y < 0.996;
+                    half safeShadow = shadowInBounds ? (half)mainLight.shadowAttenuation : 1.0h;
                     half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                     half backLit = pow(saturate(dot(viewDirWS, -mainLight.direction + normalWS * 0.35h)), 2.2h);
                     half wrapLift = saturate(dot(normalWS, mainLight.direction) * 0.5h + 0.5h) * (1.0h - saturate(dot(normalWS, mainLight.direction)));
                     half3 sssTint = albedo * half3(1.14h, 1.24h, 0.54h) * mainLight.color;
-                    lit.rgb += sssTint * (backLit * 0.48h + wrapLift * 0.24h) * surfaceData.occlusion * lerp(0.55h, 1.0h, (half)mainLight.shadowAttenuation);
+                    lit.rgb += sssTint * (backLit * 0.48h + wrapLift * 0.24h) * surfaceData.occlusion * lerp(0.55h, 1.0h, safeShadow);
                 #endif
                 lit.rgb *= CncSampleCloudShadow(input.positionWS);
                 lit.rgb = CncApplyHeightDistanceFog(lit.rgb, input.positionWS);
@@ -220,6 +227,108 @@ Shader "CNC/PropInstancedPbr"
                     clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a - _AlphaCutoff);
                 #endif
                 return 0;
+            }
+            ENDHLSL
+        }
+
+        // 补充实例化深度预通道，供 URP 深度重建与水体岸线深度读取
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            Cull [_Cull]
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma vertex DepthVert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_local _ _ALPHATEST_ON
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv         : TEXCOORD0;
+            };
+
+            // 同步风摆偏移并输出深度裁剪坐标
+            Varyings DepthVert(Attributes input)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 posOS = CncApplyPropWind(input.positionOS.xyz);
+                o.positionCS = TransformObjectToHClip(posOS);
+                o.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                return o;
+            }
+
+            // 按透贴裁切叶片透明区域后写入深度
+            half4 DepthFrag(Varyings input) : SV_Target
+            {
+                #ifdef _ALPHATEST_ON
+                    clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a - _AlphaCutoff);
+                #endif
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        // 补充实例化深度法线通道，支撑 DepthNormals 模式的大尺度树冠与礁石 SSAO
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            Cull [_Cull]
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma vertex DepthNormalsVert
+            #pragma fragment DepthNormalsFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_local _ _ALPHATEST_ON
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS   : TEXCOORD0;
+                float2 uv         : TEXCOORD1;
+            };
+
+            // 同步风摆变换并输出世界法线用于法线缓冲重建
+            Varyings DepthNormalsVert(Attributes input)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 posOS = CncApplyPropWind(input.positionOS.xyz);
+                o.positionCS = TransformObjectToHClip(posOS);
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                o.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                return o;
+            }
+
+            // 裁切透贴边缘并写入归一化世界法线
+            half4 DepthNormalsFrag(Varyings input) : SV_Target
+            {
+                #ifdef _ALPHATEST_ON
+                    clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a - _AlphaCutoff);
+                #endif
+                return half4(NormalizeNormalPerPixel(input.normalWS), 0.0h);
             }
             ENDHLSL
         }

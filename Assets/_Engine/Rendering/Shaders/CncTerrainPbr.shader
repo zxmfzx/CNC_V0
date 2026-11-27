@@ -250,6 +250,20 @@ Shader "CNC/TerrainPbr"
                     roughness = lerp(roughness, 0.78h, causewayDeck * 0.50h);
                 }
 
+                // 4) 在林带树冠下方自然过渡出深绿林下草坪底床（严格排除带道路权重的矿坑与岸坡）
+                float dryAboveWater = input.positionWS.y - _WaterShoreParams.x;
+                half forestTurfMask = smoothstep(0.36h, 0.64h, splat.a)
+                                    * (1.0h - smoothstep(0.03h, 0.12h, splat.b))
+                                    * (half)smoothstep(1.8, 3.0, dryAboveWater)
+                                    * (1.0h - isGrassBase);
+                if (forestTurfMask > 0.01h)
+                {
+                    half3 turfCol = lerp(half3(0.24h, 0.34h, 0.16h), half3(0.36h, 0.48h, 0.22h), (half)fbmMid);
+                    albedo = lerp(albedo, turfCol * microVar, forestTurfMask * 0.82h);
+                    roughness = lerp(roughness, 0.90h, forestTurfMask * 0.65h);
+                    aoAcc *= lerp(1.0h, 0.84h, forestTurfMask);
+                }
+
                 half ao = lerp(1.0h, aoAcc, aoStrength);
                 half3 normalTS = normalize(normalTSAcc + half3(0.0h, 0.0h, 1e-4h));
 
@@ -297,18 +311,26 @@ Shader "CNC/TerrainPbr"
                     worldNormal = normalize(lerp(worldNormal, cliffWorldN, cliffFactor));
                 }
 
-                // Shoreline wetness darkening, high-tide wrack line & wet-tide specular sheen near water level
+                // 在陡坡岸缘顶线叠加风化压顶石高亮带，强化微缩沙盘的硬表面台地边界秩序
                 float aboveWater = input.positionWS.y - _WaterShoreParams.x;
+                half copingBand = smoothstep(0.08h, 0.34h, cliffFactor) * (1.0h - smoothstep(0.42h, 0.78h, cliffFactor));
+                half copingHeightGate = (half)smoothstep(1.35, 2.35, aboveWater);
+                albedo = lerp(albedo, albedo * half3(1.08h, 1.06h, 1.02h), copingBand * copingHeightGate * 0.55h);
+                ao *= lerp(1.0h, 0.86h, smoothstep(0.45h, 0.90h, cliffFactor) * (1.0h - copingHeightGate * 0.4h));
+
+                // 强化岸际潮湿压暗、高潮线水渍以及陡坡护岸下缘湿石暗带
                 float tideWarp = (fbmMid - 0.5) * 0.28;
                 float wrackDist = (aboveWater + tideWarp - 0.92) / 0.18;
                 half wrack = (half)(exp(-wrackDist * wrackDist) * smoothstep(0.30, 0.75, fbmFine)) * w.g * (1.0h - cliffFactor);
                 half wetness = (half)saturate(1.0 - (aboveWater + tideWarp) / max(0.1, _WaterShoreParams.y));
                 half swashZone = (half)saturate(1.0 - (aboveWater + tideWarp * 0.6) / 0.48);
-                half wetDarken = lerp(lerp(0.88h, 0.76h, swashZone), 0.92h, cliffFactor);
-                albedo *= lerp(1.0h, 0.88h, wrack);
+                // 护岸崖壁水线区施加更深邃的湿石暗化，贴合海港砌石潮汐浸润质感
+                half cliffWetDarken = lerp(0.76h, 0.58h, swashZone);
+                half wetDarken = lerp(lerp(0.84h, 0.70h, swashZone), cliffWetDarken, cliffFactor);
+                albedo *= lerp(1.0h, 0.86h, wrack);
                 albedo *= lerp(1.0h, wetDarken, wetness);
                 half wetGlossTarget = lerp((half)_WaterShoreParams.z * 0.72h, min(0.92h, (half)_WaterShoreParams.z + 0.10h), swashZone);
-                half smoothness = lerp(saturate(1.0h - roughness), lerp(wetGlossTarget, 0.35h, cliffFactor), wetness);
+                half smoothness = lerp(saturate(1.0h - roughness), lerp(wetGlossTarget, 0.48h, cliffFactor), wetness);
 
                 // RTS readability: gentle terrain saturation & luminance clamp so units pop cleanly.
                 half terrainSat = _CncReadabilityParams.x > 0.01 ? (half)_CncReadabilityParams.x : 1.0h;

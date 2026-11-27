@@ -93,6 +93,8 @@ namespace Cnc.Rendering
             }
 
             var bounds = map.Spec.Bounds ?? new MapBoundsSpec();
+            // 向全局着色器下发当前地图水位参数，驱动 3D 护岸与桥墩水线湿石潮痕
+            Shader.SetGlobalVector(CncShaderIds.GlobalWaterParams, new Vector4(bounds.WaterLevelMeters, bounds.HasWater ? 1f : 0f, 0f, 0f));
             var terrainMat = await materials.BuildTerrainMaterialAsync(biome, splatTex, bounds.WaterLevelMeters);
 
             // 1. Precompute separable C2 smoothed visual heightfield once (<5ms at 1025x1025), then build chunks + outer apron
@@ -190,6 +192,9 @@ namespace Cnc.Rendering
                     StaticBatchingUtility.Combine(readableBatch.ToArray(), propsRoot);
                 }
             }
+
+            // 4.5 沿参数化群岛与跨海堤道自动装配通用砌石护岸与钢混桥梁模块，塑造硬表面微缩沙盘边缘
+            await AssembleDioramaHardEdgesAsync(map, db, assets, materials, root.transform, scope);
 
             // 5. GPU-instanced biome scatter pools (trees / rocks / boulders)
             var scatterInstancer = root.AddComponent<ScatterPoolInstancer>();
@@ -310,15 +315,19 @@ namespace Cnc.Rendering
             int edgeVertsX = Mathf.Clamp(Mathf.RoundToInt(totalW / visualStep) + 1, 65, 1025);
             int edgeVertsZ = Mathf.Clamp(Mathf.RoundToInt(totalH / visualStep) + 1, 65, 1025);
 
-            BuildApronStrip("Apron_South", -halfW, halfW, -outH, -halfH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
-            BuildApronStrip("Apron_North", -halfW, halfW, halfH, outH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
-            BuildApronStrip("Apron_West", -outW, -halfW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
-            BuildApronStrip("Apron_East", halfW, outW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
+            // 群岛海图在地图外裙紧贴边界压沉入海底，彻底消除长桥底下的浅黄三角沙坡穿帮
+            bool sinkIslandApron = bounds.HasWater && map.Spec.Generator?.Islands != null && map.Spec.Generator.Islands.Count > 0;
+            float seaFloorY = bounds.WaterLevelMeters - 2.8f;
 
-            BuildApronStrip("Apron_SW", -outW, -halfW, -outH, -halfH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
-            BuildApronStrip("Apron_SE", halfW, outW, -outH, -halfH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
-            BuildApronStrip("Apron_NW", -outW, -halfW, halfH, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
-            BuildApronStrip("Apron_NE", halfW, outW, halfH, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope);
+            BuildApronStrip("Apron_South", -halfW, halfW, -outH, -halfH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+            BuildApronStrip("Apron_North", -halfW, halfW, halfH, outH, edgeVertsX, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+            BuildApronStrip("Apron_West", -outW, -halfW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+            BuildApronStrip("Apron_East", halfW, outW, -halfH, halfH, 13, edgeVertsZ, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+
+            BuildApronStrip("Apron_SW", -outW, -halfW, -outH, -halfH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+            BuildApronStrip("Apron_SE", halfW, outW, -outH, -halfH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+            BuildApronStrip("Apron_NW", -outW, -halfW, halfH, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
+            BuildApronStrip("Apron_NE", halfW, outW, halfH, outH, 13, 13, halfW, halfH, totalW, totalH, map.Terrain, smoothGrid, terrainMat, parent, scope, sinkIslandApron, seaFloorY);
         }
 
         private static void BuildApronStrip(
@@ -330,7 +339,9 @@ namespace Cnc.Rendering
             float[] smoothGrid,
             Material terrainMat,
             Transform parent,
-            DisposableScope scope)
+            DisposableScope scope,
+            bool sinkToSeaFloor = false,
+            float seaFloorY = 1.0f)
         {
             var mesh = new Mesh { name = name };
             scope.Track(mesh, UnityObjectReleaser.Release);
@@ -353,6 +364,14 @@ namespace Cnc.Rendering
 
                     float wy = SampleSmoothVisualHeight(terrain, smoothGrid, cx, cz);
                     var wn = SampleSmoothVisualNormal(terrain, smoothGrid, cx, cz);
+                    // 在群岛海图边界外 6m 内迅速降落到海底，避免外裙在跨海长桥下方露出三角沙坡
+                    if (sinkToSeaFloor)
+                    {
+                        float outDist = Mathf.Max(Mathf.Abs(wx - cx), Mathf.Abs(wz - cz));
+                        float sinkT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(outDist / 6f));
+                        wy = Mathf.Lerp(wy, seaFloorY, sinkT);
+                        wn = Vector3.Slerp(wn, Vector3.up, sinkT);
+                    }
 
                     int idx = iz * vxCount + ix;
                     verts[idx] = new Vector3(wx, wy, wz);
@@ -575,6 +594,433 @@ namespace Cnc.Rendering
                 ? UnityEngine.Rendering.ShadowCastingMode.On
                 : UnityEngine.Rendering.ShadowCastingMode.Off;
             return go;
+        }
+
+        // 沿参数化群岛岸线与跨海堤道自动装配通用砌石护岸、棱堡转角与钢混桥梁并静态合批
+        private static async Task AssembleDioramaHardEdgesAsync(
+            LoadedMapPackage map,
+            ContentDatabase db,
+            AssetProvider assets,
+            MaterialPool materials,
+            Transform parent,
+            DisposableScope scope)
+        {
+            var gen = map?.Spec?.Generator;
+            if (gen == null || !gen.Enabled)
+            {
+                return;
+            }
+            bool hasIslands = gen.Islands != null && gen.Islands.Count > 0;
+            bool hasCauseways = gen.Causeways != null && gen.Causeways.Count > 0;
+            if (!hasIslands && !hasCauseways)
+            {
+                return;
+            }
+
+            // 从内容数据库查询通用护岸与桥梁模型定义，缺失时自动降级不阻塞地图加载
+            db.Models.TryGetById("model_prop_diorama_seawall_straight", out var wallSpec);
+            db.Models.TryGetById("model_prop_diorama_seawall_corner", out var cornerSpec);
+            db.Models.TryGetById("model_prop_diorama_bridge_deck", out var bridgeSpec);
+            if (wallSpec == null && cornerSpec == null && bridgeSpec == null)
+            {
+                return;
+            }
+
+            var bounds = map.Spec.Bounds ?? new MapBoundsSpec();
+            float halfMapW = bounds.WidthMeters * 0.5f;
+            float halfMapH = bounds.HeightMeters * 0.5f;
+
+            // 创建硬表面土木工程根节点并收集静态合批对象
+            var edgeRoot = new GameObject("DioramaHardEdges");
+            edgeRoot.transform.SetParent(parent, false);
+            var placedNodes = new List<GameObject>(256);
+
+            // 1. 沿每座岛屿的四条直边与四个转角装配砌石护岸，并自动避让跨海桥梁接口
+            if (hasIslands && (wallSpec != null || cornerSpec != null))
+            {
+                const float wallSegmentLength = 8.0f;
+                for (int i = 0; i < gen.Islands.Count; i++)
+                {
+                    var isl = gen.Islands[i];
+                    if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2)
+                    {
+                        continue;
+                    }
+                    float cx = isl.CenterXZ[0];
+                    float cz = isl.CenterXZ[1];
+                    float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Mathf.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                    float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Mathf.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                    float cr = Mathf.Max(1.5f, isl.CornerRadiusMeters);
+                    // 按与 ParametricMapSynthesizer 相同的正旋转角还原岛屿局部主轴
+                    float rad = isl.RotationDeg * Mathf.Deg2Rad;
+                    float cosA = Mathf.Cos(rad);
+                    float sinA = Mathf.Sin(rad);
+                    Vector2 axisX = new Vector2(cosA, sinA);
+                    Vector2 axisZ = new Vector2(-sinA, cosA);
+                    float deckY = isl.HeightMeters;
+
+                    // 在岛屿四个内缩圆角位置放置齐平紧凑的切角护岸棱堡
+                    if (cornerSpec != null)
+                    {
+                        float cornerInsetX = Mathf.Max(2f, hx - cr * 0.56f);
+                        float cornerInsetZ = Mathf.Max(2f, hz - cr * 0.56f);
+                        Vector2[] cornerSigns =
+                        {
+                            new Vector2(1f, 1f),
+                            new Vector2(-1f, 1f),
+                            new Vector2(-1f, -1f),
+                            new Vector2(1f, -1f)
+                        };
+                        for (int cIdx = 0; cIdx < cornerSigns.Length; cIdx++)
+                        {
+                            Vector2 s = cornerSigns[cIdx];
+                            Vector2 wPos = new Vector2(cx, cz) + axisX * (s.x * cornerInsetX) + axisZ * (s.y * cornerInsetZ);
+                            if (Mathf.Abs(wPos.x) > halfMapW + 8f || Mathf.Abs(wPos.y) > halfMapH + 8f)
+                            {
+                                continue;
+                            }
+                            if (IsInsideCausewayOpening(wPos.x, wPos.y, gen.Causeways, extraMargin: 2.6f))
+                            {
+                                continue;
+                            }
+                            Vector2 bisector = (axisX * s.x + axisZ * s.y).normalized;
+                            var cornerGo = await assets.InstantiateModelAsync(cornerSpec, materials, 0, edgeRoot.transform, $"SeawallCorner_{i}_{cIdx}");
+                            // 若切图作用域在异步加载期间已销毁则立即释放当前节点并中止后续装配
+                            if (scope.IsDisposed)
+                            {
+                                // 销毁尚未随根节点统一回收的挂起实例
+                                if (cornerGo != null)
+                                {
+                                    // 立即释放临时转角护岸对象防止残留
+                                    UnityObjectReleaser.Release(cornerGo);
+                                }
+                                // 提前结束硬表面装配流程避免无效循环
+                                return;
+                            }
+                            // 模型加载为空时跳过该转角继续装配后续护岸
+                            if (cornerGo == null)
+                            {
+                                continue;
+                            }
+                            cornerGo.transform.localPosition = new Vector3(wPos.x, deckY, wPos.y);
+                            cornerGo.transform.localRotation = Quaternion.LookRotation(new Vector3(bisector.x, 0f, bisector.y), Vector3.up);
+                            placedNodes.Add(cornerGo);
+                        }
+                    }
+
+                    // 沿岛屿四条外缘按 8m 标准模数铺设直段斜坡砌石护岸，并紧贴桥头消除楔形缝隙
+                    if (wallSpec != null)
+                    {
+                        float straightSpanX = Mathf.Max(0f, (hx - cr * 0.68f) * 2f);
+                        float straightSpanZ = Mathf.Max(0f, (hz - cr * 0.68f) * 2f);
+                        (Vector2 Outward, Vector2 Tangent, float Offset, float Span)[] sides =
+                        {
+                            (axisZ, axisX, hz + 0.30f, straightSpanX),
+                            (-axisZ, -axisX, hz + 0.30f, straightSpanX),
+                            (axisX, -axisZ, hx + 0.30f, straightSpanZ),
+                            (-axisX, axisZ, hx + 0.30f, straightSpanZ)
+                        };
+                        for (int sIdx = 0; sIdx < sides.Length; sIdx++)
+                        {
+                            var side = sides[sIdx];
+                            if (side.Span < 4f)
+                            {
+                                continue;
+                            }
+                            int segCount = Mathf.Max(1, Mathf.CeilToInt(side.Span / wallSegmentLength));
+                            float step = side.Span / segCount;
+                            float scaleX = step / wallSegmentLength;
+                            Quaternion rot = Quaternion.LookRotation(new Vector3(side.Outward.x, 0f, side.Outward.y), Vector3.up);
+
+                            for (int k = 0; k < segCount; k++)
+                            {
+                                float along = -side.Span * 0.5f + (k + 0.5f) * step;
+                                Vector2 wPos = new Vector2(cx, cz) + side.Outward * side.Offset + side.Tangent * along;
+                                if (Mathf.Abs(wPos.x) > halfMapW + 8f || Mathf.Abs(wPos.y) > halfMapH + 8f)
+                                {
+                                    continue;
+                                }
+                                // 仅避让桥梁行车道净宽加少量桥台余量，让护岸紧密咬合桥头无豁口
+                                if (IsInsideCausewayOpening(wPos.x, wPos.y, gen.Causeways, extraMargin: 2.6f))
+                                {
+                                    continue;
+                                }
+                                var wallGo = await assets.InstantiateModelAsync(wallSpec, materials, 0, edgeRoot.transform, $"Seawall_{i}_{sIdx}_{k}");
+                                // 若切图作用域在异步加载期间已销毁则立即释放当前节点并中止后续装配
+                                if (scope.IsDisposed)
+                                {
+                                    // 销毁尚未随根节点统一回收的挂起实例
+                                    if (wallGo != null)
+                                    {
+                                        // 立即释放临时直段护岸对象防止残留
+                                        UnityObjectReleaser.Release(wallGo);
+                                    }
+                                    // 提前结束硬表面装配流程避免无效循环
+                                    return;
+                                }
+                                // 模型加载为空时跳过当前直段继续铺设后续护岸
+                                if (wallGo == null)
+                                {
+                                    continue;
+                                }
+                                wallGo.transform.localPosition = new Vector3(wPos.x, deckY, wPos.y);
+                                wallGo.transform.localRotation = rot;
+                                wallGo.transform.localScale = new Vector3(scaleX, 1f, 1f);
+                                placedNodes.Add(wallGo);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. 沿所有跨海堤道装配标准钢混桥梁段（自动延伸至外裙海域并紧密咬合岛屿岸缘）
+            if (hasCauseways && bridgeSpec != null)
+            {
+                const float bridgeSpanLength = 16.0f;
+                const float baseBridgeWidth = 20.0f;
+                for (int c = 0; c < gen.Causeways.Count; c++)
+                {
+                    var cw = gen.Causeways[c];
+                    if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2)
+                    {
+                        continue;
+                    }
+                    Vector2 pStart = new Vector2(cw.StartXZ[0], cw.StartXZ[1]);
+                    Vector2 pEnd = new Vector2(cw.EndXZ[0], cw.EndXZ[1]);
+                    Vector2 delta = pEnd - pStart;
+                    float totalLen = delta.magnitude;
+                    if (totalLen < 6f)
+                    {
+                        continue;
+                    }
+                    Vector2 dir = delta / totalLen;
+                    Quaternion rot = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.y), Vector3.up);
+                    float widthScale = Mathf.Clamp(cw.WidthMeters / baseBridgeWidth, 0.45f, 1.8f);
+                    int segCount = Mathf.Max(1, Mathf.RoundToInt(totalLen / bridgeSpanLength));
+                    float step = totalLen / segCount;
+                    float lenScale = step / bridgeSpanLength;
+
+                    for (int k = 0; k < segCount; k++)
+                    {
+                        Vector2 mid = pStart + dir * ((k + 0.5f) * step);
+                        // 允许外围跨海通道顺延覆盖至可视外裙海域，消除边界截断生硬感
+                        if (Mathf.Abs(mid.x) > halfMapW + 130f || Mathf.Abs(mid.y) > halfMapH + 130f)
+                        {
+                            continue;
+                        }
+                        // 允许桥头稍微深入岛屿岸缘 6.5m 以完全封住岸坡衔接缝
+                        if (hasIslands && IsDeepInsideAnyIsland(mid.x, mid.y, gen.Islands, marginMeters: -6.5f))
+                        {
+                            continue;
+                        }
+                        var bridgeGo = await assets.InstantiateModelAsync(bridgeSpec, materials, 0, edgeRoot.transform, $"Bridge_{c}_{k}");
+                        // 若切图作用域在异步加载期间已销毁则立即释放当前节点并中止后续装配
+                        if (scope.IsDisposed)
+                        {
+                            // 销毁尚未随根节点统一回收的挂起实例
+                            if (bridgeGo != null)
+                            {
+                                // 立即释放临时桥面对象防止残留
+                                UnityObjectReleaser.Release(bridgeGo);
+                            }
+                            // 提前结束硬表面装配流程避免无效循环
+                            return;
+                        }
+                        // 模型加载为空时跳过当前桥段继续装配后续跨海通道
+                        if (bridgeGo == null)
+                        {
+                            continue;
+                        }
+                        bridgeGo.transform.localPosition = new Vector3(mid.x, cw.HeightMeters + 0.08f, mid.y);
+                        bridgeGo.transform.localRotation = rot;
+                        bridgeGo.transform.localScale = new Vector3(widthScale, 1f, lenScale);
+                        placedNodes.Add(bridgeGo);
+                    }
+                }
+            }
+
+            // 3. 在群岛滨水步道四角与桥口两侧点缀通用路灯微件，赋予沙盘精致建筑尺度感（统一参与静态合批）
+            if (hasIslands && db.Models.TryGetById("model_prop_street_lamp", out var lampSpec))
+            {
+                for (int i = 0; i < gen.Islands.Count; i++)
+                {
+                    var isl = gen.Islands[i];
+                    if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2)
+                    {
+                        continue;
+                    }
+                    float cx = isl.CenterXZ[0];
+                    float cz = isl.CenterXZ[1];
+                    float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Mathf.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                    float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Mathf.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                    float rad = isl.RotationDeg * Mathf.Deg2Rad;
+                    Vector2 axisX = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                    Vector2 axisZ = new Vector2(-Mathf.Sin(rad), Mathf.Cos(rad));
+                    float insetX = Mathf.Max(4f, hx - 4.2f);
+                    float insetZ = Mathf.Max(4f, hz - 4.2f);
+                    Vector2[] lampOffsets =
+                    {
+                        new Vector2(insetX, insetZ),
+                        new Vector2(-insetX, insetZ),
+                        new Vector2(-insetX, -insetZ),
+                        new Vector2(insetX, -insetZ),
+                        new Vector2(insetX, 13.5f),
+                        new Vector2(insetX, -13.5f),
+                        new Vector2(-insetX, 13.5f),
+                        new Vector2(-insetX, -13.5f),
+                        new Vector2(13.5f, insetZ),
+                        new Vector2(-13.5f, insetZ),
+                        new Vector2(13.5f, -insetZ),
+                        new Vector2(-13.5f, -insetZ)
+                    };
+                    for (int lIdx = 0; lIdx < lampOffsets.Length; lIdx++)
+                    {
+                        Vector2 loc = lampOffsets[lIdx];
+                        Vector2 wPos = new Vector2(cx, cz) + axisX * loc.x + axisZ * loc.y;
+                        if (Mathf.Abs(wPos.x) > halfMapW - 4f || Mathf.Abs(wPos.y) > halfMapH - 4f)
+                        {
+                            continue;
+                        }
+                        if (IsInsideCausewayOpening(wPos.x, wPos.y, gen.Causeways, extraMargin: 1.8f))
+                        {
+                            continue;
+                        }
+                        float py = map.Terrain.SampleHeight(wPos.x, wPos.y);
+                        Vector2 inward = (new Vector2(cx, cz) - wPos).normalized;
+                        var lampGo = await assets.InstantiateModelAsync(lampSpec, materials, 0, edgeRoot.transform, $"PromenadeLamp_{i}_{lIdx}");
+                        // 若切图作用域在异步加载期间已销毁则立即释放当前节点并中止后续装配
+                        if (scope.IsDisposed)
+                        {
+                            // 销毁尚未随根节点统一回收的挂起实例
+                            if (lampGo != null)
+                            {
+                                // 立即释放临时路灯对象防止残留
+                                UnityObjectReleaser.Release(lampGo);
+                            }
+                            // 提前结束硬表面装配流程避免无效循环
+                            return;
+                        }
+                        // 模型加载为空时跳过该点位继续布置其余步道微件
+                        if (lampGo == null)
+                        {
+                            continue;
+                        }
+                        lampGo.transform.localPosition = new Vector3(wPos.x, py, wPos.y);
+                        lampGo.transform.localRotation = Quaternion.LookRotation(new Vector3(inward.x, 0f, inward.y), Vector3.up);
+                        lampGo.transform.localScale = Vector3.one * 0.92f;
+                        placedNodes.Add(lampGo);
+                    }
+                }
+            }
+
+            // 对全部可读硬表面护岸与桥梁网格执行静态合批，将数百段组件压缩至极少 DrawCall
+            if (placedNodes.Count > 1 && !scope.IsDisposed)
+            {
+                // 记录合批前的原始原型网格集合以区分运行时新分配的合并网格
+                var preCombineMeshes = new HashSet<Mesh>();
+                // 缓存参与静态合批的网格过滤器以便合批后回收合并网格资产
+                var batchFilters = new List<MeshFilter>(placedNodes.Count);
+                var readableBatch = new List<GameObject>(placedNodes.Count);
+                for (int i = 0; i < placedNodes.Count; i++)
+                {
+                    var mfs = placedNodes[i].GetComponentsInChildren<MeshFilter>(includeInactive: false);
+                    for (int j = 0; j < mfs.Length; j++)
+                    {
+                        if (mfs[j].sharedMesh != null && mfs[j].sharedMesh.isReadable)
+                        {
+                            // 登记原始 glTF 共享网格避免误将原型网格纳入单局地图销毁列表
+                            preCombineMeshes.Add(mfs[j].sharedMesh);
+                            // 保存过滤器引用用于合批完成后反查动态合并网格
+                            batchFilters.Add(mfs[j]);
+                            readableBatch.Add(mfs[j].gameObject);
+                        }
+                    }
+                }
+                if (readableBatch.Count > 1)
+                {
+                    StaticBatchingUtility.Combine(readableBatch.ToArray(), edgeRoot);
+                    // 去重记录已托管的合并网格防止同一合并资产被重复注册释放
+                    var trackedCombined = new HashSet<Mesh>();
+                    // 遍历合批后的网格过滤器提取 StaticBatchingUtility 新生成的合并网格
+                    for (int i = 0; i < batchFilters.Count; i++)
+                    {
+                        // 读取当前过滤器在静态合批后绑定的共享网格
+                        Mesh postMesh = batchFilters[i] != null ? batchFilters[i].sharedMesh : null;
+                        // 仅将合批新生成的独立网格纳入地图生命周期作用域托管
+                        if (postMesh != null && !preCombineMeshes.Contains(postMesh) && trackedCombined.Add(postMesh))
+                        {
+                            // 在切图或热重载销毁作用域时显式释放合并 GPU 网格防止内存泄漏
+                            scope.Track(postMesh, UnityObjectReleaser.Release);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 判断指定世界坐标是否落入任意跨海堤道/桥梁接口净空范围内
+        private static bool IsInsideCausewayOpening(float wx, float wz, List<MapGeneratorCausewaySpec> causeways, float extraMargin)
+        {
+            if (causeways == null || causeways.Count == 0)
+            {
+                return false;
+            }
+            for (int i = 0; i < causeways.Count; i++)
+            {
+                var cw = causeways[i];
+                if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2)
+                {
+                    continue;
+                }
+                float ax = cw.StartXZ[0];
+                float az = cw.StartXZ[1];
+                float bx = cw.EndXZ[0];
+                float bz = cw.EndXZ[1];
+                float abx = bx - ax;
+                float abz = bz - az;
+                float lenSq = abx * abx + abz * abz;
+                float t = lenSq > 1e-4f ? Mathf.Clamp01(((wx - ax) * abx + (wz - az) * abz) / lenSq) : 0f;
+                float dx = wx - (ax + abx * t);
+                float dz = wz - (az + abz * t);
+                float clearR = Mathf.Max(3.5f, cw.WidthMeters * 0.5f) + extraMargin;
+                if (dx * dx + dz * dz < clearR * clearR)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 判断指定世界坐标是否位于任意岛屿内部台地深处（用于自动裁切跨海桥梁端点）
+        private static bool IsDeepInsideAnyIsland(float wx, float wz, List<MapGeneratorIslandSpec> islands, float marginMeters)
+        {
+            for (int i = 0; i < islands.Count; i++)
+            {
+                var isl = islands[i];
+                if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2)
+                {
+                    continue;
+                }
+                float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Mathf.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Mathf.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                float cr = Mathf.Max(1f, isl.CornerRadiusMeters);
+                float rad = -isl.RotationDeg * Mathf.Deg2Rad;
+                float c = Mathf.Cos(rad);
+                float s = Mathf.Sin(rad);
+                float dx = wx - isl.CenterXZ[0];
+                float dz = wz - isl.CenterXZ[1];
+                float rx = dx * c - dz * s;
+                float rz = dx * s + dz * c;
+                float qx = Mathf.Abs(rx) - Mathf.Max(1f, hx - cr);
+                float qz = Mathf.Abs(rz) - Mathf.Max(1f, hz - cr);
+                float outside = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qz, 0f) * Mathf.Max(qz, 0f));
+                float inside = Mathf.Min(Mathf.Max(qx, qz), 0f);
+                float signedDist = outside + inside - cr;
+                if (signedDist < marginMeters)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

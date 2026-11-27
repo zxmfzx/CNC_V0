@@ -8,24 +8,23 @@
     "Power"
   ],
   "modelId": "model_empire_japanpowerplant",
+  "iconUri": "pack://ui/cameos/japanpowerplant.png",
+  "portraitUri": "pack://ui/portraits/japanpowerplant.png",
   "cost": 800,
   "buildTimeSec": 10.0,
   "maxHp": 1400.0,
   "armorType": "Structure",
-  "footprintRadiusMeters": 3.85,
   "visionRadiusMeters": 55.0,
-  "aiCard": {
-    "role": "PowerPlant",
-    "aiUsageHint": "RA3 Empire 帝国发电厂"
-  },
-  "iconUri": "pack://ui/cameos/JapanPowerPlant.png",
-  "portraitUri": "pack://ui/cameos/JapanPowerPlant.png",
   "powerDelta": 100,
+  "prerequisites": [
+    "struct_empire_conyard"
+  ],
   "buildingGridSize": [
     8,
     8
   ],
-  "prerequisites": [
-    "struct_empire_conyard"
-  ]
+  "aiCard": {
+    "role": "PowerPlant",
+    "aiUsageHint": "RA3 Empire 帝国发电厂"
+  }
 }

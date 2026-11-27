@@ -174,15 +174,15 @@
     "elevationThresholdMeters": 3.0
   },
   "cameraControls": {
-    "minHeightMeters": 24.0,
-    "maxHeightMeters": 420.0,
-    "defaultHeightMeters": 95.0,
-    "minPitchDeg": 32.0,
-    "maxPitchDeg": 62.0,
-    "fieldOfViewDeg": 26.0,
+    "minHeightMeters": 28.0,
+    "maxHeightMeters": 195.0,
+    "defaultHeightMeters": 68.0,
+    "minPitchDeg": 28.0,
+    "maxPitchDeg": 58.0,
+    "fieldOfViewDeg": 20.0,
     "defaultYawDeg": 0.0,
-    "defaultPitchDeg": 48.0,
-    "panSpeedMetersPerSec": 135.0,
-    "zoomSpeed": 24.0
+    "defaultPitchDeg": 38.0,
+    "panSpeedMetersPerSec": 130.0,
+    "zoomSpeed": 16.0
   }
 }

@@ -4,48 +4,48 @@
   "extends": "modern_tactical_bright",
   "displayName": "荒漠烈日 2.5D",
   "lighting": {
-    "sunAzimuthDeg": 104.0,
+    "sunAzimuthDeg": 72.0,
     "sunElevationDeg": 36.0,
     "normalizeGroundIrradiance": true,
-    "sunColorHex": "#FFFDF2",
-    "sunIntensity": 1.48,
+    "sunColorHex": "#FFF0D0",
+    "sunIntensity": 1.82,
     "fillLight1": {
-      "azimuthDeg": 284.0,
-      "elevationDeg": 26.0,
-      "colorHex": "#8CA2BD",
-      "intensity": 0.18
+      "azimuthDeg": 252.0,
+      "elevationDeg": 30.0,
+      "colorHex": "#6B98CC",
+      "intensity": 0.16
     },
-    "ambientSkyHex": "#7E9EC2",
-    "ambientEquatorHex": "#B8A992",
-    "ambientGroundHex": "#5C4E3C",
-    "iblIntensity": 0.88,
-    "shadowStrength": 0.86
+    "ambientSkyHex": "#5E8EC6",
+    "ambientEquatorHex": "#72706C",
+    "ambientGroundHex": "#36312A",
+    "iblIntensity": 0.86,
+    "shadowStrength": 0.94
   },
   "colorGrading": {
-    "tonemapper": "Neutral",
-    "postExposure": 0.0,
-    "contrast": 13.0,
-    "saturation": 4.0,
-    "whiteBalanceTemp": 0.0
+    "tonemapper": "ACES",
+    "postExposure": -0.02,
+    "contrast": 20.0,
+    "saturation": 3.0,
+    "whiteBalanceTemp": 5.0
   },
   "readability": {
-    "terrainSaturationMul": 0.95,
+    "terrainSaturationMul": 0.90,
     "terrainLumaClamp": [
-      0.08,
-      0.94
+      0.06,
+      0.74
     ],
-    "propSaturationMul": 0.96,
-    "unitSaturationMul": 1.05,
-    "houseColorSaturationMul": 0.95,
-    "unitRimHighlight": 0.04
+    "propSaturationMul": 1.0,
+    "unitSaturationMul": 0.96,
+    "houseColorSaturationMul": 0.90,
+    "unitRimHighlight": 0.03
   },
   "atmosphere": {
-    "fogStartMeters": 300.0,
-    "fogEndMeters": 680.0,
+    "fogStartMeters": 680.0,
+    "fogEndMeters": 1600.0,
     "fogHeightFalloff": 0.04,
-    "fogColorHex": "#D4C7B2",
+    "fogColorHex": "#DFD4C2",
     "cloudShadowScaleMeters": 260.0,
-    "cloudShadowStrength": 0.1,
+    "cloudShadowStrength": 0.0,
     "cloudShadowVelocity": [
       0.011,
       0.007

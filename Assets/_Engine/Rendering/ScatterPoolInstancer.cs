@@ -211,10 +211,22 @@ namespace Cnc.Rendering
                             float aboveWater = !float.IsNegativeInfinity(waterY) ? (h - waterY) : 99f;
                             float u = Mathf.Clamp01((wx - playable.MinX) / Mathf.Max(1f, playable.Width));
                             float v = Mathf.Clamp01((wz - playable.MinZ) / Mathf.Max(1f, playable.Height));
+                            // 禁止海岸碎石生成在滨水混凝土步道与桥头硬质地坪上，避免黄石爬上护岸压顶石
+                            if (map.SynthesizedSplat != null && map.SynthesizedSplat.Rgba32Bytes != null)
+                            {
+                                int sx = Mathf.Clamp(Mathf.RoundToInt(u * (map.SynthesizedSplat.Width - 1)), 0, map.SynthesizedSplat.Width - 1);
+                                int sy = Mathf.Clamp(Mathf.RoundToInt(v * (map.SynthesizedSplat.Height - 1)), 0, map.SynthesizedSplat.Height - 1);
+                                byte roadWeight = map.SynthesizedSplat.Rgba32Bytes[(sy * map.SynthesizedSplat.Width + sx) * 4 + 2];
+                                if (roadWeight > 36)
+                                {
+                                    continue;
+                                }
+                            }
+                            bool hasEngineeredSeawalls = map.Spec.Generator?.Islands != null && map.Spec.Generator.Islands.Count > 0;
                             float forestNear = map.SynthesizedSplat != null ? map.SynthesizedSplat.SampleForestDensity(u, v) : 0f;
-                            bool onCliff = slopeDeg >= 9.0f;
-                            bool onForestEdge = forestNear >= 0.20f && slopeDeg >= 3.5f;
-                            bool onCoastalToe = aboveWater >= 0.30f && aboveWater <= 2.6f && slopeDeg >= 5.2f;
+                            bool onCliff = !hasEngineeredSeawalls && slopeDeg >= 9.0f;
+                            bool onForestEdge = forestNear >= 0.24f && slopeDeg >= 2.5f;
+                            bool onCoastalToe = !hasEngineeredSeawalls && aboveWater >= 0.30f && aboveWater <= 2.6f && slopeDeg >= 5.2f;
                             if (!onCliff && !onForestEdge && !onCoastalToe)
                             {
                                 continue;

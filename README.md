@@ -53,6 +53,8 @@ CNC_V0/
     ├── generate_schemas.py                 # 从 C# Spec 类自动同步全部 14 份嵌套 JSON Schema
     ├── validate_packs.py                   # 离线深度校验器（深合并 + 递归嵌套 Schema + 全注册表交叉引用 + 孤立资产扫描）
     ├── fetch_cc0_biomes.py                 # CC0 航拍地表贴图拉取与 ORM 打包工具
+    ├── fetch_diorama_hardscape_pbr.py      # CC0 微缩沙盘硬景贴图拉取与 ORM 标定打包工具
+    ├── generate_diorama_kit_glb.py         # Blender 通用砌石护岸、跨海桥梁、混凝土地基与绿篱 GLB 生成器
     ├── requirements.txt                    # Python 工具链依赖声明
     └── ai_commander/
         └── commander_bot.py                # 外部 Python AI 指挥官客户端

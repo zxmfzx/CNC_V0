@@ -27,10 +27,20 @@ namespace Cnc.Rendering
         private bool _isMiddlePanDragging;
         private Vector3 _grabAnchorWorldXZ;
         private float _height = 95f;
+        // 滚轮缩放的目标高度，通过平滑阻尼收敛消除单格瞬跳感
+        private float _targetHeight = 95f;
+        // 高度平滑插值内部速度缓存
+        private float _heightVelocity;
         private float _pitchDeg = 48f;
+        // 玩家通过 Alt+滚轮叠加的手动俯角偏移量
+        private float _manualPitchOffset;
+        // 通过 SetCameraPreset 显式锁定俯角时跳过自动缩放联动
+        private bool _lockPresetPitch;
         private float _yawDeg = 0f;
         private float _fovDeg = 26f;
         private bool _orthographic;
+        private bool _highAltShadowTier;
+        private Key _resetViewKey = Key.Backspace;
 
         private const float ReferenceFovDeg = 42f;
         private const float EdgeScrollMarginPx = 16f;
@@ -47,9 +57,8 @@ namespace Cnc.Rendering
         public float HeightMeters => _height;
         public bool IsOrthographic => _orthographic;
 
-        private float EffectiveMaxHeight => _terrain != null
-            ? Mathf.Max(_rules.MaxHeightMeters, Mathf.Min(560f, Mathf.Max(_terrain.WorldWidthMeters, _terrain.WorldHeightMeters) * 0.28f))
-            : _rules.MaxHeightMeters;
+        // 严格遵守配置中的战术最大高度上限，避免大地图无限制拉高到卫星视角导致水面与单位细节丢失
+        private float EffectiveMaxHeight => Mathf.Max(_rules.MinHeightMeters + 10f, _rules.MaxHeightMeters);
 
         public void Initialize(CameraControlRulesSpec rules, ITerrainSampler terrain, Vector3 initialFocusXZ)
         {
@@ -58,9 +67,15 @@ namespace Cnc.Rendering
             _focusXZ = new Vector3(initialFocusXZ.x, 0f, initialFocusXZ.z);
             float initH = _rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 80f;
             _height = Mathf.Clamp(initH, _rules.MinHeightMeters, EffectiveMaxHeight);
+            // 初始化时同步目标高度并清空阻尼速度，保证开局直接定位无拖影
+            _targetHeight = _height;
+            _heightVelocity = 0f;
             _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : 26f, 8f, 60f);
             _yawDeg = _rules.DefaultYawDeg;
             _pitchDeg = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 48f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+            // 初始化时清空手动俯角偏移并开启缩放俯角联动曲线
+            _manualPitchOffset = 0f;
+            _lockPresetPitch = false;
             _orthographic = false;
 
             _camera = GetComponent<Camera>();
@@ -92,6 +107,8 @@ namespace Cnc.Rendering
             {
                 _rules = rules;
                 _height = Mathf.Clamp(_height, _rules.MinHeightMeters, EffectiveMaxHeight);
+                // 规则热更新时同步钳制目标缩放高度防止越界回弹
+                _targetHeight = Mathf.Clamp(_targetHeight, _rules.MinHeightMeters, EffectiveMaxHeight);
                 _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : _fovDeg, 8f, 60f);
                 _pitchDeg = Mathf.Clamp(_pitchDeg, _rules.MinPitchDeg, _rules.MaxPitchDeg);
                 if (_camera != null) _camera.fieldOfView = _fovDeg;
@@ -105,6 +122,9 @@ namespace Cnc.Rendering
             _fovDeg = Mathf.Clamp(fovDeg, 8f, 60f);
             _yawDeg = yawDeg;
             _pitchDeg = Mathf.Clamp(pitchDeg, 20f, 80f);
+            // 预设机位显式锁定指定俯角，防止自动俯角曲线覆盖测试或截图预设
+            _manualPitchOffset = 0f;
+            _lockPresetPitch = true;
             if (_camera != null) _camera.fieldOfView = _fovDeg;
             ApplyTransform(instantFocusY: true);
         }
@@ -115,16 +135,47 @@ namespace Cnc.Rendering
             ApplyTransform(instantFocusY: true);
         }
 
+        public void SetResetViewKey(Key key)
+        {
+            _resetViewKey = key != Key.None ? key : Key.Backspace;
+        }
+
+        public void ResetViewToDefault()
+        {
+            _orthographic = false;
+            float initH = _rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 95f;
+            _height = Mathf.Clamp(initH, _rules.MinHeightMeters, EffectiveMaxHeight);
+            // 复位默认视角时立即对齐目标高度并归零阻尼速度
+            _targetHeight = _height;
+            _heightVelocity = 0f;
+            _fovDeg = Mathf.Clamp(_rules.FieldOfViewDeg > 1f ? _rules.FieldOfViewDeg : 26f, 8f, 60f);
+            _yawDeg = _rules.DefaultYawDeg;
+            _pitchDeg = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 48f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+            // 复位默认视角时清零手动俯角偏移并恢复自动俯角联动
+            _manualPitchOffset = 0f;
+            _lockPresetPitch = false;
+            ApplyTransform(instantFocusY: true);
+        }
+
         public void SetView(Vector3 worldXZ, float heightMeters)
         {
             _focusXZ = new Vector3(worldXZ.x, 0f, worldXZ.z);
             _height = Mathf.Clamp(heightMeters, _rules.MinHeightMeters, EffectiveMaxHeight);
+            // 脚本瞬时定机位时同步目标高度，确保单元测试与离屏截图精确到位
+            _targetHeight = _height;
+            _heightVelocity = 0f;
             ApplyTransform(instantFocusY: true);
         }
 
         private void Update()
         {
             if (_camera == null) return;
+
+            if (CncInputReader.WasKeyPressed(_resetViewKey))
+            {
+                ResetViewToDefault();
+                return;
+            }
 
             float dt = Time.unscaledDeltaTime;
             float zoomScale = Mathf.Lerp(0.55f, 2.2f, Mathf.InverseLerp(_rules.MinHeightMeters, EffectiveMaxHeight, _height));
@@ -197,13 +248,35 @@ namespace Cnc.Rendering
             {
                 if (CncInputReader.IsAltHeld)
                 {
-                    _pitchDeg = Mathf.Clamp(_pitchDeg - scroll * AltScrollPitchStepDeg, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+                    // 若刚从锁定预设机位切回手动调角则先继承当前俯角差值避免视角瞬跳
+                    if (_lockPresetPitch)
+                    {
+                        // 将预设俯角折算为相对于当前高度联动基准角的初始手动偏移
+                        _manualPitchOffset = _pitchDeg - ComputeBaseZoomPitchDeg();
+                        // 解除预设机位俯角锁定以恢复平滑缩放联动
+                        _lockPresetPitch = false;
+                    }
+                    // Alt+滚轮在联动俯角曲线基础上叠加手动偏移，兼顾自由调角度与缩放联动
+                    _manualPitchOffset = Mathf.Clamp(_manualPitchOffset - scroll * AltScrollPitchStepDeg, -18f, 22f);
                 }
                 else
                 {
-                    float heightFactor = Mathf.Clamp(_height / 55f, 0.5f, 4.2f);
-                    _height = Mathf.Clamp(_height - scroll * _rules.ZoomSpeed * heightFactor, _rules.MinHeightMeters, EffectiveMaxHeight);
+                    // 按目标高度比例累积缩放步长，避免长焦 20 度视场下滚轮单格瞬间跃迁
+                    float heightFactor = Mathf.Clamp(_targetHeight / 55f, 0.5f, 4.2f);
+                    _targetHeight = Mathf.Clamp(_targetHeight - scroll * _rules.ZoomSpeed * heightFactor, _rules.MinHeightMeters, EffectiveMaxHeight);
                 }
+            }
+
+            // 以紧凑阻尼时间平滑追踪目标高度，并在接近静止时精确吸附避免微小蠕动
+            if (Mathf.Abs(_targetHeight - _height) > 0.02f)
+            {
+                float safeDt = Mathf.Clamp(dt, 0.0001f, 0.05f);
+                _height = Mathf.SmoothDamp(_height, _targetHeight, ref _heightVelocity, 0.095f, Mathf.Infinity, safeDt);
+            }
+            else
+            {
+                _height = _targetHeight;
+                _heightVelocity = 0f;
             }
 
             if (_terrain != null)
@@ -278,6 +351,12 @@ namespace Cnc.Rendering
                 _smoothFocusY = Mathf.SmoothDamp(_smoothFocusY, targetFocusY, ref _focusYVelocity, 0.28f, Mathf.Infinity, dt);
             }
 
+            // 根据当前缩放高度实时计算联动俯角曲线（近景压低看立面与水波，高空抬高防遮挡）
+            if (!_lockPresetPitch)
+            {
+                _pitchDeg = ComputeZoomCoupledPitchDeg();
+            }
+
             Vector3 target = new Vector3(_focusXZ.x, _smoothFocusY, _focusXZ.z);
             float radPitch = _pitchDeg * Mathf.Deg2Rad;
             Quaternion yawRot = Quaternion.Euler(0f, _yawDeg, 0f);
@@ -302,6 +381,15 @@ namespace Cnc.Rendering
             Vector3 offset = yawRot * new Vector3(0f, effHeight, -backDist);
             float camDist = offset.magnitude;
 
+            // 放宽高低空阴影切换阈值至 215m 以上，保证 28m..195m 大人口团战缩放全程不跳档、不抖动
+            if (!_highAltShadowTier && _height > 215f) _highAltShadowTier = true;
+            else if (_highAltShadowTier && _height < 195f) _highAltShadowTier = false;
+
+            // 战术档内锁定恒定 36m 近裁剪面与 720m 阴影距离，完整覆盖 195m 视角下相邻两座岛屿战线
+            float stableNear = _highAltShadowTier ? 140f : Mathf.Min(36f, Mathf.Max(2.0f, camDist * 0.36f));
+            float stableFar = _highAltShadowTier ? 4000f : 3200f;
+            float stableShadowDist = _highAltShadowTier ? 1280f : 720f;
+
             if (_camera != null)
             {
                 _camera.orthographic = _orthographic;
@@ -314,10 +402,9 @@ namespace Cnc.Rendering
                 else
                 {
                     _camera.fieldOfView = _fovDeg;
-                    // Push nearClipPlane right up ahead of the battlefield ground plane so URP Shadow Cascade 0 & 1
-                    // are NEVER wasted on hundreds of meters of empty mid-air space in front of a high-altitude RTS camera!
-                    _camera.nearClipPlane = Mathf.Clamp(camDist * 0.46f, 2.0f, 450f);
-                    _camera.farClipPlane = Mathf.Max(2800f, camDist * 4.5f);
+                    // 在同一缩放档位内保持恒定近远裁剪面，确保 URP 阴影片段包围球半径稳定无闪烁
+                    _camera.nearClipPlane = stableNear;
+                    _camera.farClipPlane = stableFar;
                 }
             }
 
@@ -327,12 +414,25 @@ namespace Cnc.Rendering
                 EnsureRuntimeUrpClone();
                 if (_runtimeUrpClone != null)
                 {
-                    float targetShadowDist = _orthographic
-                        ? Mathf.Clamp(_height * 3.1f + 220f, 260f, 1650f)
-                        : Mathf.Clamp(camDist + _height * 2.15f + 160f, 260f, 1950f);
-                    if (Mathf.Abs(_runtimeUrpClone.shadowDistance - targetShadowDist) > 12f)
+                    // 战术视角采用稳定双级联（近级联覆盖 48m..330m 聚焦微缩细节），高空总览采用单级联消除横穿战场的级联缝
+                    int targetCascades = _highAltShadowTier ? 1 : 2;
+                    if (_runtimeUrpClone.shadowCascadeCount != targetCascades)
                     {
-                        _runtimeUrpClone.shadowDistance = targetShadowDist;
+                        _runtimeUrpClone.shadowCascadeCount = targetCascades;
+                    }
+                    // 固定双级联分割比例，避免长焦缩放时级联线反复扫过屏幕中心引起阴影闪烁
+                    if (Mathf.Abs(_runtimeUrpClone.cascade2Split - 0.48f) > 0.01f)
+                    {
+                        _runtimeUrpClone.cascade2Split = 0.48f;
+                    }
+                    // 设置平滑级联过渡边带软化双级联交界
+                    if (Mathf.Abs(_runtimeUrpClone.cascadeBorder - 0.15f) > 0.01f)
+                    {
+                        _runtimeUrpClone.cascadeBorder = 0.15f;
+                    }
+                    if (Mathf.Abs(_runtimeUrpClone.shadowDistance - stableShadowDist) > 1f)
+                    {
+                        _runtimeUrpClone.shadowDistance = stableShadowDist;
                     }
                 }
             }
@@ -340,6 +440,37 @@ namespace Cnc.Rendering
             transform.position = target + offset;
             transform.LookAt(target);
             Shader.SetGlobalVector(s_cameraFocusPosId, new Vector4(target.x, target.y, target.z, Mathf.Max(2f, _height)));
+        }
+
+        // 计算不含手动偏移的纯高度联动基准俯角（默认高度对齐基准角，近景压低 5 度、最高 195m 抬升 12 度）
+        private float ComputeBaseZoomPitchDeg()
+        {
+            float minH = _rules.MinHeightMeters;
+            float maxH = EffectiveMaxHeight;
+            float defaultH = Mathf.Clamp(_rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 68f, minH, maxH);
+            float basePitch = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 38f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+
+            float pitchDelta = 0f;
+            if (_height < defaultH && defaultH > minH + 0.5f)
+            {
+                float tIn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(defaultH, minH, _height));
+                pitchDelta = -5.0f * tIn;
+            }
+            else if (_height > defaultH && maxH > defaultH + 0.5f)
+            {
+                float tOut = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(defaultH, maxH, _height));
+                pitchDelta = 12.0f * tOut;
+            }
+
+            // 返回未叠加手动滚轮偏移的联动俯角值
+            return basePitch + pitchDelta;
+        }
+
+        // 计算叠加玩家手动微调并经配置上下限钳制后的最终联动俯角
+        private float ComputeZoomCoupledPitchDeg()
+        {
+            // 汇总高度联动基准角与手动偏移并限制在合法俯仰区间内
+            return Mathf.Clamp(ComputeBaseZoomPitchDeg() + _manualPitchOffset, _rules.MinPitchDeg, _rules.MaxPitchDeg);
         }
 
         private void EnsureRuntimeUrpClone()

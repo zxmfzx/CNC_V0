@@ -386,10 +386,17 @@ namespace Cnc.MapData
                             }
                             else if (!hasDistinctInnerCore)
                             {
-                                float bridgeFactor = cwCoreUnion * SmoothStep(-4.0f, 3.0f, dIslEdgeMin);
-                                cwDeck = Math.Max(cwDeck, bridgeFactor * 0.58f);
-                                wRoad = Math.Max(wRoad, bridgeFactor * 0.62f);
+                                float bridgeFactor = cwCoreUnion * SmoothStep(-14.0f, 1.5f, dIslEdgeMin);
+                                cwDeck = Math.Max(cwDeck, bridgeFactor * 0.78f);
+                                wRoad = Math.Max(wRoad, bridgeFactor * 0.86f);
                             }
+                        }
+                        // 在每座岛屿护岸内侧铺设 7.5m 宽的滨水硬化混凝土步道环带，打破大片空白裸沙感
+                        if (dIslEdgeMin < 0.8f && dIslEdgeMin > -8.8f)
+                        {
+                            float promenadeMask = SmoothStep(-8.8f, -6.4f, dIslEdgeMin) * (1f - SmoothStep(-0.4f, 0.8f, dIslEdgeMin));
+                            wRoad = Math.Max(wRoad, promenadeMask * 0.84f);
+                            cwDeck = Math.Max(cwDeck, promenadeMask * 0.62f);
                         }
                     }
 

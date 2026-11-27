@@ -1,13 +1,33 @@
 {
   "schemaVersion": 1,
   "id": "unit_soviet_mcv",
-  "extends": "unit_allied_mcv",
-  "displayName": "Soviet MCV",
+  "displayName": "苏联基地车 (MCV)",
   "factionId": "faction_soviet",
+  "category": "Vehicle",
+  "tags": [
+    "Builder",
+    "MCV"
+  ],
+  "modelId": "model_soviet_mcv",
+  "iconUri": "pack://ui/cameos/sovietmcv.png",
+  "portraitUri": "pack://ui/portraits/sovietmcv.png",
+  "cost": 2500,
+  "buildTimeSec": 25.0,
+  "maxHp": 2200.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 45.0,
   "deployIntoEntityId": "struct_soviet_conyard",
   "prerequisites": [
     "struct_soviet_warfactory"
   ],
+  "footprintRadiusMeters": 2.9,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 4.8,
+    "turnRateDeg": 95.0,
+    "crushLevel": 3,
+    "crushableLevel": 4
+  },
   "aiCard": {
     "role": "Expansion",
     "aiUsageHint": "Deploys into a Soviet Construction Yard."

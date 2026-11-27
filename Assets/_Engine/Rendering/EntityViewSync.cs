@@ -250,14 +250,26 @@ namespace Cnc.Rendering
                 go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
                 go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
 
-                // Grounding contact AO shadow directly underneath hull / foundation (skip Airborne units).
+                // 为所有非空军地面单位与建筑挂载接地接触阴影，消除等距微缩视角下的漂浮感
                 if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
                 {
                     AttachContactShadow(go.transform, entity.Spec);
                 }
 
+                // 为所有己方与敌方建筑自动铺设通用切角混凝土地基垫板，使其自然落座于各类地形之上
+                if (entity.IsStructure)
+                {
+                    await AttachStructureFoundationPadAsync(go.transform, entity.Spec);
+                    if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)
+                    {
+                        if (go != null) UnityObjectReleaser.Release(go);
+                        return;
+                    }
+                }
+
                 var rig = go.AddComponent<UnitRigDriver>();
-                rig.Bind(modelSpec);
+                var clips = _assets.GetCachedAnimationClips(modelSpec?.MeshUri);
+                rig.Bind(modelSpec, clips);
                 _entityViews[entity.EntityId] = (go, rig);
             }
             finally
@@ -271,14 +283,15 @@ namespace Cnc.Rendering
             if (_contactShadowMat == null || _contactShadowQuadMesh == null || spec == null) return;
             var shadowGo = new GameObject("ContactShadow");
             shadowGo.transform.SetParent(parent, false);
-            shadowGo.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            shadowGo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
 
             float sx, sz;
             if (string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
             {
                 SimulationWorld.GetStructureFootprintMeters(spec, out float wm, out float hm);
-                sx = Mathf.Max(2.5f, wm * 0.96f);
-                sz = Mathf.Max(2.5f, hm * 0.96f);
+                // 建筑接触阴影适度外扩包裹地基垫板边缘以强化微缩接地暗框
+                sx = Mathf.Max(3.2f, wm * 1.18f);
+                sz = Mathf.Max(3.2f, hm * 1.18f);
             }
             else
             {
@@ -317,8 +330,9 @@ namespace Cnc.Rendering
                     float fx = (x + 0.5f) / res * 2f - 1f;
                     float r = Mathf.Sqrt(fx * fx + fy * fy);
                     float a = Mathf.Clamp01(1f - Mathf.SmoothStep(0.20f, 1.0f, r));
-                    a = a * a * 0.48f;
-                    px[y * res + x] = new Color32(12, 16, 22, (byte)Mathf.RoundToInt(a * 255f));
+                    // 增强接触阴影中心浓度以匹配微缩沙盘的紧凑落地遮蔽
+                    a = a * a * 0.38f;
+                    px[y * res + x] = new Color32(10, 14, 20, (byte)Mathf.RoundToInt(a * 255f));
                 }
             }
             tex.SetPixels32(px);
@@ -358,6 +372,34 @@ namespace Cnc.Rendering
             mesh.RecalculateBounds();
             scope.Track(mesh, UnityObjectReleaser.Release);
             return mesh;
+        }
+
+        // 按建筑实际占格尺寸异步实例化并挂载通用切角混凝土地基垫板
+        private async System.Threading.Tasks.Task AttachStructureFoundationPadAsync(Transform parent, EntitySpec spec)
+        {
+            // 若数据包未提供地基垫板模型则静默跳过，保持向后兼容
+            if (parent == null || spec == null || !_world.Database.Models.TryGetById("model_prop_diorama_building_pad", out var padSpec))
+            {
+                return;
+            }
+            // 读取建筑占地宽高并在四周外扩留出清晰路缘边沿
+            SimulationWorld.GetStructureFootprintMeters(spec, out float wm, out float hm);
+            // 实例化通用地基垫板并挂载为建筑子节点
+            var padGo = await _assets.InstantiateModelAsync(padSpec, _materials, houseColorSlot: 0, parent, "FoundationPad");
+            if (padGo == null)
+            {
+                return;
+            }
+            // 异步等待后若宿主已销毁则立即释放避免孤立对象残留
+            if (_scope.IsDisposed || parent == null)
+            {
+                UnityObjectReleaser.Release(padGo);
+                return;
+            }
+            // 将垫板微沉贴地并按占格尺寸水平缩放，保持斜坡裙边吃入地面防悬空
+            padGo.transform.localPosition = new Vector3(0f, -0.03f, 0f);
+            padGo.transform.localRotation = Quaternion.identity;
+            padGo.transform.localScale = new Vector3(Mathf.Max(3.0f, wm + 1.6f), 1f, Mathf.Max(3.0f, hm + 1.6f));
         }
 
         private async System.Threading.Tasks.Task SpawnWreckProjectileViewAsync(SimProjectile p, ModelSpec wreckModel)

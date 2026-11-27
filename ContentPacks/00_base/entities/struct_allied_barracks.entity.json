@@ -1,14 +1,31 @@
 {
   "schemaVersion": 1,
   "id": "struct_allied_barracks",
-  "extends": "struct_empire_barracks",
-  "displayName": "Allied Boot Camp",
+  "displayName": "盟军兵营",
   "factionId": "faction_allies",
+  "category": "Structure",
+  "tags": [
+    "Production",
+    "InfantryFactory"
+  ],
+  "modelId": "model_allied_barracks",
+  "iconUri": "pack://ui/cameos/alliedbarracks.png",
+  "portraitUri": "pack://ui/portraits/alliedbarracks.png",
+  "cost": 500,
+  "buildTimeSec": 8.0,
+  "maxHp": 1600.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -25,
   "prerequisites": [
     "struct_allied_powerplant"
   ],
+  "buildingGridSize": [
+    8,
+    8
+  ],
   "aiCard": {
     "role": "Production",
-    "aiUsageHint": "Trains Allied infantry squads."
+    "aiUsageHint": "Trains Allied Peacekeeper infantry squads."
   }
 }

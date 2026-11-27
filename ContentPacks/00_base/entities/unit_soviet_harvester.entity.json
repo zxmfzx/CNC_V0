@@ -1,13 +1,38 @@
 {
   "schemaVersion": 1,
   "id": "unit_soviet_harvester",
-  "extends": "unit_allied_harvester",
-  "displayName": "Soviet Ore Collector",
+  "displayName": "苏联重型采矿车",
   "factionId": "faction_soviet",
+  "category": "Vehicle",
+  "tags": [
+    "Harvester",
+    "Economy"
+  ],
+  "modelId": "model_soviet_harvester",
+  "iconUri": "pack://ui/cameos/sovietminer.png",
+  "portraitUri": "pack://ui/portraits/sovietminer.png",
+  "cost": 1400,
+  "buildTimeSec": 12.0,
+  "maxHp": 1100.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 36.0,
+  "harvester": {
+    "carryCapacity": 550.0,
+    "harvestRatePerSec": 125.0,
+    "unloadRatePerSec": 250.0
+  },
   "prerequisites": [
     "struct_soviet_refinery",
     "struct_soviet_warfactory"
   ],
+  "footprintRadiusMeters": 2.3,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 6.2,
+    "turnRateDeg": 125.0,
+    "crushLevel": 2,
+    "crushableLevel": 3
+  },
   "aiCard": {
     "role": "Harvester",
     "aiUsageHint": "Heavy armored Soviet ore harvester."

@@ -1,11 +1,30 @@
 {
   "schemaVersion": 1,
   "id": "struct_soviet_refinery",
-  "extends": "struct_allied_refinery",
-  "displayName": "Soviet Ore Refinery",
+  "displayName": "苏联矿石精炼厂",
   "factionId": "faction_soviet",
+  "category": "Structure",
+  "tags": [
+    "Economy",
+    "Refinery"
+  ],
+  "modelId": "model_soviet_refinery",
+  "iconUri": "pack://ui/cameos/sovietrefinery.png",
+  "portraitUri": "pack://ui/portraits/sovietrefinery.png",
+  "cost": 2000,
+  "buildTimeSec": 16.0,
+  "maxHp": 2400.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 42.0,
+  "powerDelta": -25,
+  "providesBuildRadiusMeters": 36.0,
+  "isRefinery": true,
   "prerequisites": [
-    "struct_soviet_conyard"
+    "struct_soviet_powerplant"
+  ],
+  "buildingGridSize": [
+    10,
+    10
   ],
   "aiCard": {
     "role": "Economy",

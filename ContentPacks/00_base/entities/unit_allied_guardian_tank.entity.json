@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "unit_allied_guardian_tank",
-  "displayName": "Guardian Tank",
+  "displayName": "守护者坦克",
   "factionId": "faction_allies",
   "category": "Vehicle",
   "tags": [
@@ -9,18 +9,22 @@
     "MainBattleTank"
   ],
   "modelId": "model_allied_guardian_tank",
+  "iconUri": "pack://ui/cameos/alliedantivehiclevehicletech1.png",
+  "portraitUri": "pack://ui/portraits/alliedantivehiclevehicletech1.png",
   "cost": 950,
   "buildTimeSec": 9.0,
-  "powerDelta": 0,
   "maxHp": 480.0,
   "armorType": "MediumArmor",
+  "visionRadiusMeters": 46.0,
+  "prerequisites": [
+    "struct_allied_warfactory"
+  ],
   "directionalArmor": {
     "frontMul": 0.85,
     "sideMul": 1.05,
     "rearMul": 1.4
   },
   "footprintRadiusMeters": 2.2,
-  "visionRadiusMeters": 46.0,
   "locomotor": {
     "domain": "Land",
     "maxSpeed": 8.5,

@@ -1,29 +1,31 @@
 {
   "schemaVersion": 1,
   "id": "struct_allied_refinery",
-  "displayName": "Allied Ore Refinery",
+  "displayName": "盟军矿石精炼厂",
   "factionId": "faction_allies",
   "category": "Structure",
   "tags": [
     "Economy",
     "Refinery"
   ],
-  "modelId": "model_allied_airfield",
+  "modelId": "model_allied_refinery",
+  "iconUri": "pack://ui/cameos/alliedrefinery.png",
+  "portraitUri": "pack://ui/portraits/alliedrefinery.png",
   "cost": 2000,
   "buildTimeSec": 16.0,
+  "maxHp": 2200.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 42.0,
   "powerDelta": -25,
   "providesBuildRadiusMeters": 36.0,
   "isRefinery": true,
   "prerequisites": [
     "struct_allied_conyard"
   ],
-  "maxHp": 2200.0,
-  "armorType": "Structure",
   "buildingGridSize": [
     10,
     10
   ],
-  "visionRadiusMeters": 42.0,
   "aiCard": {
     "role": "Economy",
     "aiUsageHint": "Place adjacent to ore nodes so harvesters minimize travel distance."

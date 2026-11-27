@@ -25,6 +25,8 @@ namespace Cnc.Rendering
         private AnimationPlayableOutput _playableOutput;
         private bool _graphCreated;
         private string _activeLogicalState = string.Empty;
+        private float _localTurretYawDeg;
+        private bool _hasTurretState;
 
         public Transform TurretBone => _turretBone;
         public IReadOnlyList<Transform> Muzzles => _muzzles;
@@ -38,6 +40,8 @@ namespace Cnc.Rendering
             _damageSmokeNodes.Clear();
             _clipByName.Clear();
             _activeLogicalState = string.Empty;
+            _localTurretYawDeg = 0f;
+            _hasTurretState = false;
 
             if (externalClips != null)
             {
@@ -93,8 +97,9 @@ namespace Cnc.Rendering
         {
             if (_turretBone != null)
             {
-                float localTurretYaw = Mathf.DeltaAngle(worldBodyYawDeg, worldTurretYawDeg);
-                _turretBone.localRotation = Quaternion.Euler(0f, localTurretYaw, 0f);
+                _localTurretYawDeg = Mathf.DeltaAngle(worldBodyYawDeg, worldTurretYawDeg);
+                _hasTurretState = true;
+                _turretBone.localRotation = Quaternion.Euler(0f, _localTurretYawDeg, 0f);
             }
 
             bool damaged = hpRatio01 < 0.5f;
@@ -114,6 +119,14 @@ namespace Cnc.Rendering
             }
         }
 
+        private void LateUpdate()
+        {
+            if (_hasTurretState && _turretBone != null)
+            {
+                _turretBone.localRotation = Quaternion.Euler(0f, _localTurretYawDeg, 0f);
+            }
+        }
+
         private void TryPlayMappedAnimation(string logicalState)
         {
             if (_spec?.Animations == null || _clipByName.Count == 0) return;
@@ -121,14 +134,18 @@ namespace Cnc.Rendering
             {
                 return;
             }
-            if (!_clipByName.TryGetValue(binding.Clip, out var clip) || clip == null)
+            if (!_clipByName.TryGetValue(binding.Clip, out var clip) || clip == null || clip.legacy)
             {
                 return;
             }
 
             if (_animator == null)
             {
-                _animator = gameObject.AddComponent<Animator>();
+                _animator = GetComponentInChildren<Animator>(includeInactive: true);
+                if (_animator == null)
+                {
+                    _animator = gameObject.AddComponent<Animator>();
+                }
             }
 
             DisposeGraph();

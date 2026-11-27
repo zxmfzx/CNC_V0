@@ -113,8 +113,8 @@ namespace Cnc.Rendering
             _lastVisibilityHash = hash;
             _hasUploadedOnce = true;
 
-            // 2-pass separable 5-tap blur removes grid cell staircase artifacts along circular vision perimeters (zero GC).
-            for (int pass = 0; pass < 2; pass++)
+            // 采用四遍可分离高斯近似模糊柔化圆形视野边界，消除生硬手电筒光圈观感
+            for (int pass = 0; pass < 4; pass++)
             {
                 for (int z = 0; z < th; z++)
                 {
@@ -160,7 +160,8 @@ namespace Cnc.Rendering
             _fogTex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
 
             Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarWorldRect, _worldRect);
-            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.28f, 0.40f, 0f));
+            // 适度抬升冷蓝战术迷雾明度与饱和度，使未探索区保持通透可读而非死灰
+            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.38f, 0.50f, 0f));
             Shader.SetGlobalTexture(CncShaderIds.GlobalFogOfWarTex, _fogTex);
         }
 

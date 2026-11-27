@@ -326,6 +326,20 @@ namespace Cnc.Rendering
             }
         }
 
+        public AnimationClip[] GetCachedAnimationClips(string meshUri)
+        {
+            if (string.IsNullOrWhiteSpace(meshUri)) return Array.Empty<AnimationClip>();
+            if (!PackFileSystem.TryNormalizeRelativePath(meshUri, out string normalizedUri) || string.IsNullOrEmpty(normalizedUri))
+            {
+                return Array.Empty<AnimationClip>();
+            }
+            if (_gltfPrototypeCache.TryGetValue(normalizedUri, out var gltf) && gltf != null)
+            {
+                return gltf.GetAnimationClips() ?? Array.Empty<AnimationClip>();
+            }
+            return Array.Empty<AnimationClip>();
+        }
+
         private Task<GltfImport> LoadGltfPrototypeAsync(string meshUri)
         {
             if (!PackFileSystem.TryNormalizeRelativePath(meshUri, out string normalizedUri) || string.IsNullOrEmpty(normalizedUri))
@@ -360,8 +374,13 @@ namespace Cnc.Rendering
 
                 byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
                 IDeferAgent deferAgent = Application.isPlaying ? null : new UninterruptedDeferAgent();
+                var importSettings = new ImportSettings
+                {
+                    AnimationMethod = AnimationMethod.Mecanim,
+                    NodeNameMethod = NameImportMethod.Original
+                };
                 var gltf = new GltfImport(deferAgent: deferAgent, materialGenerator: _slotTagMatGen);
-                bool ok = await gltf.Load(bytes, new Uri(physicalPath));
+                bool ok = await gltf.Load(bytes, new Uri(physicalPath), importSettings);
                 if (_scope.IsDisposed)
                 {
                     gltf.Dispose();

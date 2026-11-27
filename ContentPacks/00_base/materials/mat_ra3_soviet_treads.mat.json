@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ra3_soviet_treads",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "SpecRemap",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/units_structures/soviet_treads_albedo.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/units_structures/soviet_treads_normal.png",
+      "srgb": false
+    },
+    "specular": {
+      "uri": "pack://textures/units_structures/soviet_treads_spec.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.5,
+    "roughnessRemap": [
+      0.36,
+      0.76
+    ],
+    "metallicRemap": [
+      0.02,
+      0.16
+    ],
+    "aoStrength": 0.8,
+    "alphaCutoff": 0.38
+  }
+}

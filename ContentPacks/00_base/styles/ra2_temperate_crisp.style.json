@@ -4,48 +4,48 @@
   "extends": "modern_tactical_bright",
   "displayName": "红警2温带清晰",
   "lighting": {
-    "sunAzimuthDeg": 120.0,
-    "sunElevationDeg": 34.0,
+    "sunAzimuthDeg": 72.0,
+    "sunElevationDeg": 36.0,
     "normalizeGroundIrradiance": true,
-    "sunColorHex": "#FFFBF2",
-    "sunIntensity": 1.68,
+    "sunColorHex": "#FFF2D6",
+    "sunIntensity": 1.82,
     "fillLight1": {
-      "azimuthDeg": 300.0,
-      "elevationDeg": 24.0,
-      "colorHex": "#82ACDA",
-      "intensity": 0.24
+      "azimuthDeg": 252.0,
+      "elevationDeg": 30.0,
+      "colorHex": "#6B98CC",
+      "intensity": 0.16
     },
-    "ambientSkyHex": "#709ECE",
-    "ambientEquatorHex": "#90A2B4",
-    "ambientGroundHex": "#3A3D3A",
-    "iblIntensity": 0.94,
-    "shadowStrength": 0.86
+    "ambientSkyHex": "#5E8EC6",
+    "ambientEquatorHex": "#6E7472",
+    "ambientGroundHex": "#30342D",
+    "iblIntensity": 0.86,
+    "shadowStrength": 0.94
   },
   "colorGrading": {
-    "tonemapper": "Neutral",
-    "postExposure": 0.08,
-    "contrast": 12.0,
-    "saturation": 2.0,
-    "whiteBalanceTemp": 0.0
+    "tonemapper": "ACES",
+    "postExposure": -0.02,
+    "contrast": 20.0,
+    "saturation": 4.0,
+    "whiteBalanceTemp": 4.0
   },
   "readability": {
-    "terrainSaturationMul": 0.95,
+    "terrainSaturationMul": 0.94,
     "terrainLumaClamp": [
-      0.08,
-      0.94
+      0.06,
+      0.76
     ],
-    "propSaturationMul": 0.98,
-    "unitSaturationMul": 1.08,
-    "houseColorSaturationMul": 0.96,
-    "unitRimHighlight": 0.04
+    "propSaturationMul": 1.02,
+    "unitSaturationMul": 0.96,
+    "houseColorSaturationMul": 0.90,
+    "unitRimHighlight": 0.03
   },
   "atmosphere": {
-    "fogStartMeters": 160.0,
-    "fogEndMeters": 520.0,
+    "fogStartMeters": 620.0,
+    "fogEndMeters": 1500.0,
     "fogHeightFalloff": 0.04,
-    "fogColorHex": "#B8CADB",
+    "fogColorHex": "#C8DCEB",
     "cloudShadowScaleMeters": 230.0,
-    "cloudShadowStrength": 0.1,
+    "cloudShadowStrength": 0.0,
     "cloudShadowVelocity": [
       0.01,
       0.007

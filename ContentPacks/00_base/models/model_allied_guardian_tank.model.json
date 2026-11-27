@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "model_allied_guardian_tank",
   "category": "Unit",
-  "meshUri": "pack://models/units/allied_guardian_tank.glb",
+  "meshUri": "pack://models/allies/AlliedAntiVehicleVehicleTech1.glb",
   "transform": {
-    "uniformScale": 1.0,
+    "uniformScale": 0.756,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,12 +17,23 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "AUAntiVehicleVehicleTech1": "mat_ra3_auantivehiclevehicletech1",
+    "AUTreads": "mat_ra3_autreads"
   },
   "sockets": {
-    "turretYawBone": "Turret",
+    "turretYawBone": "BONE_TURRET",
     "muzzlePrimary": [
-      "FX_Muzzle_01"
+      "BONE_GUN_MUZZLE",
+      "FXBONE_MUZZLE"
+    ],
+    "damageSmoke": [
+      "FX_DAMAGE01"
     ]
+  },
+  "animations": {
+    "Move": {
+      "clip": "Move__AUANTIVEHICLEVEHICLETECH1_MOVA",
+      "loop": true
+    }
   }
 }

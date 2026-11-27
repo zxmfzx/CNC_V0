@@ -14,6 +14,7 @@
     "Stop": "S",
     "Deploy": "F",
     "FocusHome": "Space",
+    "ResetCameraView": "Backspace",
     "PauseMenu": "Escape",
     "ToggleLookDev": "F1",
     "ToggleFog": "F9"

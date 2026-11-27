@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_diorama_hedge_cluster",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_diorama_hedge_cluster.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "HedgeFoliage": "mat_nature_bush_forest_sprigs"
+  }
+}

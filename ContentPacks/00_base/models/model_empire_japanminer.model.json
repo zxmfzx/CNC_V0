@@ -4,7 +4,7 @@
   "category": "Unit",
   "meshUri": "pack://models/empire/JapanMiner.glb",
   "transform": {
-    "uniformScale": 1.286,
+    "uniformScale": 1.088,
     "yawOffsetDeg": 0.0,
     "pivotOffset": [
       0.0,
@@ -17,6 +17,22 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "*": "mat_unit_metallic_pbr"
+    "AUTreads": "mat_ra3_autreads",
+    "JUHarvester": "mat_ra3_juharvester",
+    "Ore_Gold": "mat_ra3_ore_gold",
+    "SUHarvester_BIN": "mat_ra3_suharvester_bin"
+  },
+  "sockets": {
+    "turretYawBone": "BONE_TURRET",
+    "muzzlePrimary": [
+      "FX_WEAPON_01",
+      "FX_WEAPON_02"
+    ]
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__JUHARVESTER_GIDLA",
+      "loop": true
+    }
   }
 }
