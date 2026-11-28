@@ -28,6 +28,14 @@
     "aiUsageHint": "RA3 Empire 帝国建造厂"
   },
   "deployTransitionModelId": "model_empire_jumcv_trans",
-  "deployTransitionDurationSec": 2.37,
-  "deployTransitionReverse": true
+  "deployTransitionDurationSec": 2.0,
+  "deployTransitionReverse": true,
+  "factoryExitStartOffset": [
+    0.0,
+    2.2
+  ],
+  "factoryRallyOffset": [
+    0.0,
+    10.5
+  ]
 }

@@ -33,5 +33,13 @@
     "role": "Production",
     "aiUsageHint": "RA3 Empire 帝国船坞（水面建造并生产帝国海军舰艇）"
   },
-  "nanoCoreEntityId": "unit_empire_core_navalyard"
+  "nanoCoreEntityId": "unit_empire_core_navalyard",
+  "factoryExitStartOffset": [
+    0.0,
+    0.5
+  ],
+  "factoryRallyOffset": [
+    0.0,
+    11.5
+  ]
 }

@@ -28,5 +28,13 @@
     "role": "Production",
     "aiUsageHint": "RA3 Empire 帝国武士道场"
   },
-  "nanoCoreEntityId": "unit_empire_core_barracks"
+  "nanoCoreEntityId": "unit_empire_core_barracks",
+  "factoryExitStartOffset": [
+    0.0,
+    1.2
+  ],
+  "factoryRallyOffset": [
+    0.0,
+    7.8
+  ]
 }

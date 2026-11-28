@@ -373,7 +373,9 @@ namespace Cnc.Rendering
                 }
 
                 byte[] bytes = PackFileSystem.ReadBytesShared(physicalPath);
-                IDeferAgent deferAgent = Application.isPlaying ? null : new UninterruptedDeferAgent();
+                // Always use UninterruptedDeferAgent so InstantiateMainSceneAsync finishes cleanly in 1 frame
+                // without glTFast's default time-budget frame-splitting causing end-of-transform visual hitches.
+                IDeferAgent deferAgent = new UninterruptedDeferAgent();
                 var importSettings = new ImportSettings
                 {
                     AnimationMethod = AnimationMethod.Legacy,
@@ -418,12 +420,33 @@ namespace Cnc.Rendering
             MaterialPool materialPool,
             int houseColorSlot = 0)
         {
+            return LoadInstancedPartsInternalAsync(spec, materialPool, houseColorSlot, useUnitShader: false);
+        }
+
+        /// <summary>
+        /// Extracts cached multi-submesh Mesh (including baked SkinnedMeshRenderer rest poses) + GPU-instanced
+        /// CNC/UnitBuildingPbr materials for Tier-1 10,000+ unit crowd rendering with zero GameObjects!
+        /// </summary>
+        public Task<List<ModelSubmeshBatchPart>> LoadInstancedUnitPartsAsync(
+            ModelSpec spec,
+            MaterialPool materialPool,
+            int houseColorSlot = 0)
+        {
+            return LoadInstancedPartsInternalAsync(spec, materialPool, houseColorSlot, useUnitShader: true);
+        }
+
+        private Task<List<ModelSubmeshBatchPart>> LoadInstancedPartsInternalAsync(
+            ModelSpec spec,
+            MaterialPool materialPool,
+            int houseColorSlot,
+            bool useUnitShader)
+        {
             if (spec == null || string.IsNullOrWhiteSpace(spec.MeshUri))
             {
                 return Task.FromResult<List<ModelSubmeshBatchPart>>(null);
             }
 
-            string cacheKey = $"{spec.Id.ToLowerInvariant()}:{houseColorSlot}";
+            string cacheKey = $"{spec.Id.ToLowerInvariant()}:{houseColorSlot}:{(useUnitShader ? "u" : "p")}";
             if (_instancedModelCache.TryGetValue(cacheKey, out var cached))
             {
                 return Task.FromResult(cached);
@@ -434,7 +457,7 @@ namespace Cnc.Rendering
                 return pending;
             }
 
-            var task = LoadInstancedModelPartsCoreAsync(spec, materialPool, houseColorSlot, cacheKey);
+            var task = LoadInstancedModelPartsCoreAsync(spec, materialPool, houseColorSlot, cacheKey, useUnitShader);
             _inFlightInstancedModels[cacheKey] = task;
             return task;
         }
@@ -443,7 +466,8 @@ namespace Cnc.Rendering
             ModelSpec spec,
             MaterialPool materialPool,
             int houseColorSlot,
-            string cacheKey)
+            string cacheKey,
+            bool useUnitShader)
         {
             GameObject tempRoot = null;
             try
@@ -496,7 +520,9 @@ namespace Cnc.Rendering
                         Material instMat = null;
                         if (!string.IsNullOrEmpty(targetMatId) && materialPool != null)
                         {
-                            instMat = await materialPool.GetOrCreatePropInstancedMaterialAsync(targetMatId, houseColorSlot);
+                            instMat = useUnitShader
+                                ? await materialPool.GetOrCreateUnitInstancedMaterialAsync(targetMatId, houseColorSlot)
+                                : await materialPool.GetOrCreatePropInstancedMaterialAsync(targetMatId, houseColorSlot);
                         }
                         else if (origMat != null)
                         {
@@ -508,6 +534,52 @@ namespace Cnc.Rendering
                         {
                             parts.Add(new ModelSubmeshBatchPart(
                                 mesh, s, instMat, localMtx, mesh.bounds, castShadows, receiveShadows));
+                        }
+                    }
+                }
+
+                // Also bake SkinnedMeshRenderer rest poses for unit models so walkers/infantry/tanks batch via GPU Instancing!
+                if (useUnitShader)
+                {
+                    var skinned = meshPivot.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
+                    for (int i = 0; i < skinned.Length; i++)
+                    {
+                        var smr = skinned[i];
+                        if (smr == null || smr.sharedMesh == null || smr.sharedMesh.vertexCount == 0) continue;
+                        var bakedMesh = new Mesh { name = $"{spec.Id}_{smr.name}_InstBaked" };
+                        smr.BakeMesh(bakedMesh, useScale: false);
+                        bakedMesh.RecalculateBounds();
+                        _scope.Track(bakedMesh, UnityObjectReleaser.Release);
+
+                        var sharedMats = smr.sharedMaterials ?? Array.Empty<Material>();
+                        Matrix4x4 localMtx = rootInv * smr.transform.localToWorldMatrix;
+                        int subCount = Math.Max(1, bakedMesh.subMeshCount);
+                        for (int s = 0; s < subCount; s++)
+                        {
+                            Material origMat = s < sharedMats.Length ? sharedMats[s] : null;
+                            string matSlotName = origMat != null && !string.IsNullOrWhiteSpace(origMat.name)
+                                ? origMat.name
+                                : ResolveGltfSourceMaterialName(gltf, smr.name, s);
+                            string targetMatId = spec.MaterialSlots != null && spec.MaterialSlots.Count > 0
+                                ? ResolveSlotMaterialId(spec.MaterialSlots, matSlotName, smr.name, defaultSlotMatId)
+                                : null;
+
+                            Material instMat = null;
+                            if (!string.IsNullOrEmpty(targetMatId) && materialPool != null)
+                            {
+                                instMat = await materialPool.GetOrCreateUnitInstancedMaterialAsync(targetMatId, houseColorSlot);
+                            }
+                            else if (origMat != null)
+                            {
+                                instMat = new Material(origMat) { enableInstancing = true };
+                                _scope.Track(instMat, UnityObjectReleaser.Release);
+                            }
+
+                            if (instMat != null)
+                            {
+                                parts.Add(new ModelSubmeshBatchPart(
+                                    bakedMesh, s, instMat, localMtx, bakedMesh.bounds, castShadows, receiveShadows));
+                            }
                         }
                     }
                 }

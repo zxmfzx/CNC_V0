@@ -305,13 +305,21 @@ namespace Cnc.Simulation
         public bool TransformReverse { get; set; }
         public bool IsTransforming => !string.IsNullOrEmpty(TransformTargetDefId);
 
+        // Factory roll-out state: newly produced unit rolls out from inside parent bay ignoring parent footprint until clear
+        public int ExitingFactoryEntityId { get; set; }
+        public float DoorOpenRemainingSec { get; set; }
+        public bool IsFactoryDoorOpen => DoorOpenRemainingSec > 0.01f;
+
         public List<Float3> Waypoints { get; } = new List<Float3>();
         public int WaypointIndex { get; set; }
+        public int ActiveFlowFieldId { get; set; }
+        public Float3 FlowGoalPosition { get; set; }
         public int MoveGroupId { get; set; }
         public float GroupArrivalRadius { get; set; }
         public bool IsMoveSettled { get; set; }
         public float BlockedNearGoalTimerSec { get; set; }
         public float LateralLaneRatio { get; set; }
+        public bool HasActiveNavigation => WaypointIndex < Waypoints.Count || ActiveFlowFieldId > 0;
         public float[] WeaponCooldowns { get; set; }
         public Queue<ProductionQueueItem> ProductionQueue { get; } = new Queue<ProductionQueueItem>();
 

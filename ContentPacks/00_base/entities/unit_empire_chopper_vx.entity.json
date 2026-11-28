@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_chopper_vx",
+  "displayName": "直升机-VX",
+  "factionId": "faction_empire",
+  "category": "Aircraft",
+  "tags": [
+    "Air",
+    "AntiArmor",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_chopper_vx",
+  "iconUri": "pack://ui/cameos/japanantiairvehicletech1.png",
+  "portraitUri": "pack://ui/portraits/japanantiairvehicletech1.png",
+  "cost": 1200,
+  "buildTimeSec": 10.0,
+  "maxHp": 440.0,
+  "armorType": "Aircraft",
+  "visionRadiusMeters": 52.0,
+  "deployIntoEntityId": "unit_empire_striker_vx",
+  "deployTransitionModelId": "model_empire_vx_to_ground_trans",
+  "deployTransitionDurationSec": 1.5,
+  "deployTransitionReverse": false,
+  "footprintRadiusMeters": 2.1,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 13.0,
+    "turnRateDeg": 220.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_photon_rocket"
+  ],
+  "aiCard": {
+    "role": "Gunship",
+    "aiUsageHint": "RA3 Empire 直升机-VX（对地反装甲形态，按F降落变形为防空打击者-VX）"
+  }
+}

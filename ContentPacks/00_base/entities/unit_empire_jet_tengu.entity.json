@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_jet_tengu",
+  "displayName": "天狗喷气机",
+  "factionId": "faction_empire",
+  "category": "Aircraft",
+  "tags": [
+    "Air",
+    "AntiAir",
+    "Scout",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_jet_tengu",
+  "iconUri": "pack://ui/cameos/japanantiinfantryvehicle.png",
+  "portraitUri": "pack://ui/portraits/japanantiinfantryvehicle.png",
+  "cost": 800,
+  "buildTimeSec": 7.0,
+  "maxHp": 380.0,
+  "armorType": "Aircraft",
+  "visionRadiusMeters": 56.0,
+  "deployIntoEntityId": "unit_empire_mecha_tengu",
+  "deployTransitionModelId": "model_empire_jet_to_tengu_trans",
+  "deployTransitionDurationSec": 1.2,
+  "deployTransitionReverse": false,
+  "footprintRadiusMeters": 1.92,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 15.5,
+    "turnRateDeg": 260.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_aa_missile_vx"
+  ],
+  "aiCard": {
+    "role": "AirSuperiority",
+    "aiUsageHint": "RA3 Empire 天狗喷气机（制空形态，按F降落变形为机甲天狗）"
+  }
+}

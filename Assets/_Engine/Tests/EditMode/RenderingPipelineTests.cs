@@ -213,9 +213,9 @@ namespace Cnc.Tests.EditMode
                 Assert.AreEqual(272, portraitTex.height, $"Portrait '{ent.PortraitUri}' height mismatch.");
             }
 
-            Assert.AreEqual(65, checkedEntities, "Expected all 65 faction entities across Allies (10), Soviet (10), Empire (35), and Empire Nano-Cores (10).");
+            Assert.AreEqual(69, checkedEntities, "Expected all 69 faction entities across Allies (10), Soviet (10), Empire (35), Empire Nano-Cores (10), and Empire dual-mode transforms (4).");
 
-            // Instantiate representative Allied, Soviet, and Empire models (land, naval, air, Uprising, transforms, Nano-Core) and verify TANGENTs + non-tinted treads
+            // Instantiate representative Allied, Soviet, and Empire models (land, naval, air, Uprising, transforms, Nano-Core, EggUnpack) and verify TANGENTs + non-tinted treads
             string[] sampleModels =
             {
                 "model_allied_guardian_tank",
@@ -228,7 +228,12 @@ namespace Cnc.Tests.EditMode
                 "model_empire_japangigafortresshead",
                 "model_empire_jumcv_trans",
                 "model_empire_japangigafortress_trans",
-                "model_empire_core_powerplant"
+                "model_empire_core_powerplant",
+                "model_empire_egg_unpack",
+                "model_empire_jet_tengu",
+                "model_empire_chopper_vx",
+                "model_empire_sky_wing",
+                "model_empire_defender_vx_aa"
             };
             foreach (string mid in sampleModels)
             {

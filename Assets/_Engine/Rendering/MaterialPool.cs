@@ -50,15 +50,20 @@ namespace Cnc.Rendering
 
         public Task<Material> GetOrCreateUnitMaterialAsync(string materialId, int houseColorSlot)
         {
-            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: false);
+            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: false, usePropShader: false);
+        }
+
+        public Task<Material> GetOrCreateUnitInstancedMaterialAsync(string materialId, int houseColorSlot)
+        {
+            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: true, usePropShader: false);
         }
 
         public Task<Material> GetOrCreatePropInstancedMaterialAsync(string materialId, int houseColorSlot = 0)
         {
-            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: true);
+            return GetOrCreatePooledMaterialAsync(materialId, houseColorSlot, forceInstancing: true, usePropShader: true);
         }
 
-        private Task<Material> GetOrCreatePooledMaterialAsync(string materialId, int houseColorSlot, bool forceInstancing)
+        private Task<Material> GetOrCreatePooledMaterialAsync(string materialId, int houseColorSlot, bool forceInstancing, bool usePropShader)
         {
             if (string.IsNullOrWhiteSpace(materialId))
             {
@@ -73,7 +78,9 @@ namespace Cnc.Rendering
             }
 
             bool wantInstanced = forceInstancing || string.Equals(spec.ShaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase);
-            var key = (materialId.ToLowerInvariant(), houseColorSlot, wantInstanced);
+            bool wantPropShader = usePropShader || string.Equals(spec.ShaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase);
+            string keyMat = wantPropShader ? $"{materialId.ToLowerInvariant()}#prop" : materialId.ToLowerInvariant();
+            var key = (keyMat, houseColorSlot, wantInstanced);
 
             if (_unitMaterials.TryGetValue(key, out var existing) && existing != null)
             {
@@ -85,7 +92,7 @@ namespace Cnc.Rendering
                 return pending;
             }
 
-            var task = CreatePooledMaterialCoreAsync(spec, houseColorSlot, wantInstanced, key);
+            var task = CreatePooledMaterialCoreAsync(spec, houseColorSlot, wantInstanced, wantPropShader, key);
             _inFlightMaterials[key] = task;
             return task;
         }
@@ -94,11 +101,12 @@ namespace Cnc.Rendering
             MaterialSpec spec,
             int houseColorSlot,
             bool wantInstanced,
+            bool wantPropShader,
             (string MatId, int HouseSlot, bool Instanced) key)
         {
             try
             {
-                string shaderName = wantInstanced && !string.Equals(spec.ShaderProfile, "Decal", StringComparison.OrdinalIgnoreCase)
+                string shaderName = wantPropShader && !string.Equals(spec.ShaderProfile, "Decal", StringComparison.OrdinalIgnoreCase)
                     ? CncShaderIds.ShaderPropInstanced
                     : ResolveShaderName(spec.ShaderProfile);
 
@@ -111,7 +119,7 @@ namespace Cnc.Rendering
 
                 var mat = new Material(shader)
                 {
-                    name = wantInstanced ? $"{spec.Id}_Inst" : $"{spec.Id}_House{houseColorSlot}",
+                    name = wantInstanced ? $"{spec.Id}_House{houseColorSlot}_Inst" : $"{spec.Id}_House{houseColorSlot}",
                     enableInstancing = wantInstanced
                 };
                 _scope.Track(mat, UnityObjectReleaser.Release);
@@ -131,9 +139,12 @@ namespace Cnc.Rendering
         public void RefreshScalarsInPlace(MaterialSpec updatedSpec)
         {
             if (updatedSpec == null || string.IsNullOrEmpty(updatedSpec.Id)) return;
+            string propKey = $"{updatedSpec.Id}#prop";
             foreach (var kvp in _unitMaterials)
             {
-                if (string.Equals(kvp.Key.MatId, updatedSpec.Id, StringComparison.OrdinalIgnoreCase) && kvp.Value != null)
+                if ((string.Equals(kvp.Key.MatId, updatedSpec.Id, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(kvp.Key.MatId, propKey, StringComparison.OrdinalIgnoreCase)) &&
+                    kvp.Value != null)
                 {
                     ApplyScalarProperties(kvp.Value, updatedSpec, kvp.Key.HouseSlot);
                 }

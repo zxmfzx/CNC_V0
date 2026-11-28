@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_defender_vx_aa",
+  "displayName": "防御者-VX (防空)",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Turret",
+    "AntiAir",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_defender_vx_aa",
+  "iconUri": "pack://ui/cameos/japanbasedefense.png",
+  "portraitUri": "pack://ui/portraits/japanbasedefense.png",
+  "cost": 800,
+  "buildTimeSec": 10.0,
+  "maxHp": 1200.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 60.0,
+  "powerDelta": -35,
+  "prerequisites": [
+    "struct_empire_powerplant"
+  ],
+  "buildingGridSize": [
+    4,
+    4
+  ],
+  "deployIntoEntityId": "struct_empire_defender_vx",
+  "deployTransitionModelId": "model_empire_defender_vx_trans",
+  "deployTransitionDurationSec": 1.0,
+  "deployTransitionReverse": true,
+  "weaponIds": [
+    "wpn_aa_missile_vx"
+  ],
+  "aiCard": {
+    "role": "BaseDefense",
+    "aiUsageHint": "RA3 Empire 防御者-VX 防空导弹模式（按F切换回对地反装甲炮塔）"
+  }
+}

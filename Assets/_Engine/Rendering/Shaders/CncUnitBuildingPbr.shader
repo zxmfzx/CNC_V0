@@ -17,6 +17,7 @@ Shader "CNC/UnitBuildingPbr"
         _MetallicRemap ("Metallic Remap (Min,Max)", Vector) = (0.0,1.0,0,0)
         _AoStrength ("AO Strength", Range(0,1)) = 0.85
         _AlphaCutoff ("Alpha Cutoff", Range(0,1)) = 0.0
+        _BuildClipParams ("Build/Sell Wipe (On, ClipYWS, BandW, IsSell)", Vector) = (0, 9999, 0.55, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull Mode", Float) = 2
     }
 
@@ -40,6 +41,7 @@ Shader "CNC/UnitBuildingPbr"
             half4 _HouseColorAccent;
             float4 _RoughnessRemap;
             float4 _MetallicRemap;
+            float4 _BuildClipParams;
             half _BumpScale;
             half _AoStrength;
             half _AlphaCutoff;
@@ -62,6 +64,7 @@ Shader "CNC/UnitBuildingPbr"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
@@ -75,6 +78,7 @@ Shader "CNC/UnitBuildingPbr"
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -90,6 +94,7 @@ Shader "CNC/UnitBuildingPbr"
             Varyings Vert(Attributes input)
             {
                 Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
                 VertexPositionInputs posInputs = GetVertexPositionInputs(input.positionOS.xyz);
                 VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS, input.tangentOS);
 
@@ -104,6 +109,11 @@ Shader "CNC/UnitBuildingPbr"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                if (_BuildClipParams.x > 0.5)
+                {
+                    clip(_BuildClipParams.y - input.positionWS.y);
+                }
+
                 half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv);
                 #ifdef _ALPHATEST_ON
                     clip(baseSample.a - _AlphaCutoff);
@@ -187,6 +197,17 @@ Shader "CNC/UnitBuildingPbr"
                 #endif
 
                 half3 emissive = SAMPLE_TEXTURE2D(_EmissiveMap, sampler_CncLinearRepeat, input.uv).rgb * _EmissiveColor.rgb;
+                if (_BuildClipParams.x > 0.5)
+                {
+                    float distToCut = max(0.0, _BuildClipParams.y - input.positionWS.y);
+                    float bandW = max(0.08, _BuildClipParams.z);
+                    half band = (half)(1.0 - smoothstep(0.0, bandW, distToCut));
+                    half scanGrid = (half)(0.78 + 0.22 * sin(input.positionWS.y * 28.0 + input.positionWS.x * 6.0));
+                    half3 buildCol = half3(0.32h, 1.35h, 1.85h);
+                    half3 sellCol = half3(1.75h, 0.92h, 0.28h);
+                    half3 wipeCol = lerp(buildCol, sellCol, step(0.5h, (half)_BuildClipParams.w));
+                    emissive += wipeCol * (band * band * 2.35h * scanGrid);
+                }
 
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 InputData inputData = CncBuildInputData(input.positionWS, normalWS, shadowCoord);
@@ -231,6 +252,7 @@ Shader "CNC/UnitBuildingPbr"
             HLSLPROGRAM
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
+            #pragma multi_compile_instancing
             #pragma shader_feature_local _ALPHATEST_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
@@ -241,18 +263,22 @@ Shader "CNC/UnitBuildingPbr"
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
+                float  posYWS     : TEXCOORD1;
             };
 
             Varyings ShadowVert(Attributes input)
             {
                 Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
                 float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.posYWS = posWS.y;
                 float3 normWS = TransformObjectToWorldNormal(input.normalOS);
                 posWS = ApplyShadowBias(posWS, normWS, _LightDirection);
                 output.positionCS = TransformWorldToHClip(posWS);
@@ -267,6 +293,10 @@ Shader "CNC/UnitBuildingPbr"
 
             half4 ShadowFrag(Varyings input) : SV_Target
             {
+                if (_BuildClipParams.x > 0.5)
+                {
+                    clip(_BuildClipParams.y - input.posYWS);
+                }
                 #ifdef _ALPHATEST_ON
                     half alpha = SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a;
                     clip(alpha - _AlphaCutoff);
@@ -287,30 +317,40 @@ Shader "CNC/UnitBuildingPbr"
             HLSLPROGRAM
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
             #pragma shader_feature_local _ALPHATEST_ON
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
+                float  posYWS     : TEXCOORD1;
             };
 
             Varyings DepthVert(Attributes input)
             {
                 Varyings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.posYWS = posWS.y;
+                output.positionCS = TransformWorldToHClip(posWS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
 
             half4 DepthFrag(Varyings input) : SV_Target
             {
+                if (_BuildClipParams.x > 0.5)
+                {
+                    clip(_BuildClipParams.y - input.posYWS);
+                }
                 #ifdef _ALPHATEST_ON
                     clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a - _AlphaCutoff);
                 #endif
@@ -329,6 +369,7 @@ Shader "CNC/UnitBuildingPbr"
             HLSLPROGRAM
             #pragma vertex DepthNormalsVert
             #pragma fragment DepthNormalsFrag
+            #pragma multi_compile_instancing
             #pragma shader_feature_local _ALPHATEST_ON
 
             struct Attributes
@@ -336,6 +377,7 @@ Shader "CNC/UnitBuildingPbr"
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -343,12 +385,16 @@ Shader "CNC/UnitBuildingPbr"
                 float4 positionCS : SV_POSITION;
                 float3 normalWS   : TEXCOORD0;
                 float2 uv         : TEXCOORD1;
+                float  posYWS     : TEXCOORD2;
             };
 
             Varyings DepthNormalsVert(Attributes input)
             {
                 Varyings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.posYWS = posWS.y;
+                output.positionCS = TransformWorldToHClip(posWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
@@ -356,6 +402,10 @@ Shader "CNC/UnitBuildingPbr"
 
             half4 DepthNormalsFrag(Varyings input) : SV_Target
             {
+                if (_BuildClipParams.x > 0.5)
+                {
+                    clip(_BuildClipParams.y - input.posYWS);
+                }
                 #ifdef _ALPHATEST_ON
                     clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_CncLinearRepeat, input.uv).a - _AlphaCutoff);
                 #endif

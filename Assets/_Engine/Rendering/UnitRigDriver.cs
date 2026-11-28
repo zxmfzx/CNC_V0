@@ -9,13 +9,15 @@ namespace Cnc.Rendering
     /// Stateless visual rig binder attached to instantiated .glb models.
     /// Drives glTFast's native runtime Legacy Animation component via deterministic manual sampling
     /// (zero Avatar requirement, 100% compatible with both SkinnedMesh rigs and multi-part rigid transforms,
-    /// full support for looping, forward/reverse timed transforms, and one-shot Build/Die playback).
-    /// Also provides tracked-vehicle tread UV scrolling + subtle chassis suspension motion and RA3 Nano-Core unpack rise.
+    /// full support for looping, forward/reverse timed transforms, independent layer-1 factory door animations,
+    /// and one-shot Build/Die playback).
+    /// Also provides tracked-vehicle tread UV scrolling + subtle chassis suspension motion,
+    /// authentic RA3 shader height-wipe Nano-Core buildup, and 2.0s top-down sell reverse dissolve.
     /// </summary>
     public sealed class UnitRigDriver : MonoBehaviour
     {
         private static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
-        private static readonly int EmissiveColorId = Shader.PropertyToID("_EmissiveColor");
+        private static readonly int BuildClipParamsId = Shader.PropertyToID("_BuildClipParams");
 
         private ModelSpec _spec;
         private Transform _visualRoot;
@@ -27,11 +29,12 @@ namespace Cnc.Rendering
         private readonly List<Transform> _muzzles = new List<Transform>(2);
         private readonly List<GameObject> _damageSmokeNodes = new List<GameObject>(2);
         private readonly List<Renderer> _treadRenderers = new List<Renderer>(4);
-        private readonly List<Renderer> _unpackRenderers = new List<Renderer>(8);
+        private readonly List<Renderer> _wipeRenderers = new List<Renderer>(8);
         private readonly Dictionary<string, AnimationClip> _clipByName = new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
 
         private Animation _legacyAnim;
         private AnimationState _activeState;
+        private AnimationState _doorState;
         private MaterialPropertyBlock _mpb;
 
         private string _activeLogicalState = string.Empty;
@@ -44,6 +47,12 @@ namespace Cnc.Rendering
         private bool _playingDie;
         private bool _playingTransform;
 
+        // Independent layer-1 factory door animation (WarFactory / Barracks)
+        private float _doorClipLength;
+        private float _doorNormalized;
+        private bool _doorShouldOpen;
+        private const float DoorTransitionSec = 0.66f;
+
         // Tracked vehicle locomotion feedback (tread UV scroll + gentle suspension pitch/rumble)
         private bool _isTrackedVehicle;
         private bool _isMovingNow;
@@ -53,10 +62,17 @@ namespace Cnc.Rendering
         private float _pitchVelocityImpulse;
         private float _currentSuspensionPitch;
 
-        // RA3 Empire Nano-Core unpack rise visual
+        // RA3 shader height-wipe Nano-Core buildup & Sell reverse dissolve
         private bool _playingNanoUnpack;
         private float _nanoUnpackElapsed;
-        private const float NanoUnpackDurationSec = 1.65f;
+        private const float NanoUnpackDurationSec = 1.85f;
+
+        private bool _playingSellDissolve;
+        private float _sellDissolveElapsed;
+        private float _sellDissolveDuration = 2.0f;
+
+        private float _wipeMinY;
+        private float _wipeMaxY;
 
         private float _localTurretYawDeg;
         private bool _hasTurretState;
@@ -78,7 +94,7 @@ namespace Cnc.Rendering
             _muzzles.Clear();
             _damageSmokeNodes.Clear();
             _treadRenderers.Clear();
-            _unpackRenderers.Clear();
+            _wipeRenderers.Clear();
             _clipByName.Clear();
             _activeLogicalState = string.Empty;
             _activeClipLength = 0f;
@@ -91,6 +107,13 @@ namespace Cnc.Rendering
             _playingTransform = false;
             _playingNanoUnpack = false;
             _nanoUnpackElapsed = 0f;
+            _playingSellDissolve = false;
+            _sellDissolveElapsed = 0f;
+            _sellDissolveDuration = 2.0f;
+            _doorState = null;
+            _doorClipLength = 0f;
+            _doorNormalized = 0f;
+            _doorShouldOpen = false;
             _isTrackedVehicle = isTrackedVehicle;
             _isMovingNow = false;
             _wasMovingPrev = false;
@@ -183,14 +206,15 @@ namespace Cnc.Rendering
                 }
             }
 
-            if (_visualRoot != null && (isTrackedVehicle || useNanoUnpackRise))
+            bool isStructureSpec = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+            if (_visualRoot != null && (isTrackedVehicle || useNanoUnpackRise || isStructureSpec))
             {
                 var renderers = _visualRoot.GetComponentsInChildren<Renderer>(includeInactive: true);
                 for (int i = 0; i < renderers.Length; i++)
                 {
                     var r = renderers[i];
                     if (r == null) continue;
-                    if (useNanoUnpackRise) _unpackRenderers.Add(r);
+                    if (useNanoUnpackRise || isStructureSpec) _wipeRenderers.Add(r);
 
                     if (isTrackedVehicle)
                     {
@@ -215,11 +239,38 @@ namespace Cnc.Rendering
                 }
             }
 
-            if (playBuildIntro && useNanoUnpackRise && _visualRoot != null)
+            // Setup independent layer-1 Door clip if present (WarFactory / Barracks hangar doors)
+            if (_legacyAnim != null &&
+                spec.Animations != null &&
+                spec.Animations.TryGetValue("Door", out var doorBinding) &&
+                !string.IsNullOrWhiteSpace(doorBinding.Clip) &&
+                _clipByName.TryGetValue(doorBinding.Clip, out var doorClip) &&
+                doorClip != null && doorClip.legacy)
             {
+                if (_legacyAnim.GetClip(doorClip.name) == null)
+                {
+                    _legacyAnim.AddClip(doorClip, doorClip.name);
+                }
+                _doorState = _legacyAnim[doorClip.name];
+                if (_doorState != null)
+                {
+                    _doorClipLength = Mathf.Max(0.05f, doorClip.length);
+                    _doorState.layer = 1;
+                    _doorState.blendMode = AnimationBlendMode.Blend;
+                    _doorState.wrapMode = WrapMode.ClampForever;
+                    _doorState.weight = 1f;
+                    _doorState.speed = 0f;
+                    _doorState.time = 0f;
+                    _doorState.enabled = true;
+                }
+            }
+
+            if (playBuildIntro && useNanoUnpackRise && _wipeRenderers.Count > 0)
+            {
+                MeasureWorldHeightBounds(out _wipeMinY, out _wipeMaxY);
                 _playingNanoUnpack = true;
                 _nanoUnpackElapsed = 0f;
-                ApplyNanoUnpackVisual(0f);
+                ApplyHeightWipeVisual(0f, isSell: false);
             }
 
             if (playBuildIntro && TryPlayMappedAnimation("Build", forceLoopOverride: false))
@@ -233,10 +284,26 @@ namespace Cnc.Rendering
             }
         }
 
+        public bool PlayOneShotBuild(float durationSec)
+        {
+            if (!TryPlayMappedAnimation("Build", forceLoopOverride: false)) return false;
+            _activeLogicalState = "Build";
+            _playingBuildIntro = false;
+            _playingDie = false;
+            _playingTransform = false;
+            _activeClipReverse = false;
+            _activeClipSpeedScale = durationSec > 0.05f ? (_activeClipLength / durationSec) : 1f;
+            _activeClipTime = 0f;
+            SampleActiveClip();
+            return true;
+        }
+
         public bool PlayTransform(float durationSec, bool reverse)
         {
             ResetVisualRootTransform();
             _playingNanoUnpack = false;
+            _playingSellDissolve = false;
+            ClearWipeMpb();
 
             string state = (_spec?.Animations != null && _spec.Animations.ContainsKey("Transform")) ? "Transform" : "Build";
             if (!TryPlayMappedAnimation(state, forceLoopOverride: false))
@@ -254,12 +321,36 @@ namespace Cnc.Rendering
             return true;
         }
 
+        public void PlaySellDissolve(float durationSec = 2.0f)
+        {
+            ResetVisualRootTransform();
+            _playingNanoUnpack = false;
+            _playingBuildIntro = false;
+            _playingTransform = false;
+            _playingDie = true;
+            if (_wipeRenderers.Count == 0 && _visualRoot != null)
+            {
+                var renderers = _visualRoot.GetComponentsInChildren<Renderer>(includeInactive: true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null) _wipeRenderers.Add(renderers[i]);
+                }
+            }
+            MeasureWorldHeightBounds(out _wipeMinY, out _wipeMaxY);
+            _playingSellDissolve = true;
+            _sellDissolveElapsed = 0f;
+            _sellDissolveDuration = Mathf.Max(0.25f, durationSec);
+            ApplyHeightWipeVisual(1f, isSell: true);
+        }
+
         public bool TryPlayDie(out float durationSec)
         {
             durationSec = 0f;
             if (_playingDie) return false;
             ResetVisualRootTransform();
             _playingNanoUnpack = false;
+            _playingSellDissolve = false;
+            ClearWipeMpb();
             if (TryPlayMappedAnimation("Die", forceLoopOverride: false))
             {
                 _activeLogicalState = "Die";
@@ -270,6 +361,11 @@ namespace Cnc.Rendering
                 return true;
             }
             return false;
+        }
+
+        public void ApplyFactoryDoorState(bool shouldOpen)
+        {
+            _doorShouldOpen = shouldOpen;
         }
 
         public void ApplyVisualState(float worldBodyYawDeg, float worldTurretYawDeg, bool isMoving, bool recentlyFired, float hpRatio01)
@@ -335,16 +431,23 @@ namespace Cnc.Rendering
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
+            if (_playingSellDissolve)
+            {
+                _sellDissolveElapsed += dt;
+                float u = Mathf.Clamp01(_sellDissolveElapsed / _sellDissolveDuration);
+                ApplyHeightWipeVisual(1f - u, isSell: true);
+                return;
+            }
+
             if (_playingNanoUnpack)
             {
                 _nanoUnpackElapsed += dt;
                 float u = Mathf.Clamp01(_nanoUnpackElapsed / NanoUnpackDurationSec);
-                ApplyNanoUnpackVisual(u);
+                ApplyHeightWipeVisual(u, isSell: false);
                 if (u >= 1f)
                 {
                     _playingNanoUnpack = false;
-                    ResetVisualRootTransform();
-                    ClearUnpackEmissive();
+                    ClearWipeMpb();
                 }
             }
             else if (_isTrackedVehicle && !_playingTransform && !_playingDie)
@@ -352,7 +455,27 @@ namespace Cnc.Rendering
                 UpdateTrackedVehicleLocomotion(dt);
             }
 
-            if (_legacyAnim == null || _activeState == null || _activeClipLength <= 1e-4f) return;
+            // Advance independent layer-1 factory door animation (0.66s open / 0.66s close)
+            bool doorMoved = false;
+            if (_doorState != null && _doorClipLength > 1e-4f)
+            {
+                float targetDoor = _doorShouldOpen ? 1f : 0f;
+                if (Mathf.Abs(_doorNormalized - targetDoor) > 1e-4f)
+                {
+                    _doorNormalized = Mathf.MoveTowards(_doorNormalized, targetDoor, dt / DoorTransitionSec);
+                    doorMoved = true;
+                }
+                _doorState.enabled = true;
+                _doorState.weight = 1f;
+                _doorState.time = _doorNormalized * _doorClipLength;
+            }
+
+            if (_legacyAnim == null) return;
+            if (_activeState == null || _activeClipLength <= 1e-4f)
+            {
+                if (doorMoved) _legacyAnim.Sample();
+                return;
+            }
 
             float step = dt * _activeClipSpeedScale;
             if (_activeClipReverse)
@@ -439,42 +562,55 @@ namespace Cnc.Rendering
             }
         }
 
-        private void ApplyNanoUnpackVisual(float u01)
+        private void MeasureWorldHeightBounds(out float minY, out float maxY)
         {
-            if (_visualRoot == null) return;
-            // Smooth cubic ease-out rise from Nano-Core foundation with crisp lock-in settle
-            float inv = 1f - u01;
-            float ease = 1f - inv * inv * inv;
-            float scaleY = Mathf.Lerp(0.08f, 1.0f, ease);
-            float scaleXZ = Mathf.Lerp(0.84f, 1.0f, Mathf.SmoothStep(0f, 1f, u01));
-            _visualRoot.localScale = new Vector3(
-                _visualBaseLocalScale.x * scaleXZ,
-                _visualBaseLocalScale.y * scaleY,
-                _visualBaseLocalScale.z * scaleXZ);
-
-            // Subtle RA3 Empire cyan-gold nano assembly glow that peaks mid-unpack and fades completely at u=1
-            float glow = Mathf.Sin(u01 * Mathf.PI) * (1f - u01 * 0.35f) * 0.55f;
-            if (_unpackRenderers.Count > 0)
+            minY = float.MaxValue;
+            maxY = float.MinValue;
+            for (int i = 0; i < _wipeRenderers.Count; i++)
             {
-                _mpb ??= new MaterialPropertyBlock();
-                var emCol = new Color(0.28f * glow, 0.78f * glow, 1.0f * glow, 1f);
-                for (int i = 0; i < _unpackRenderers.Count; i++)
-                {
-                    var r = _unpackRenderers[i];
-                    if (r == null) continue;
-                    r.GetPropertyBlock(_mpb);
-                    _mpb.SetColor(EmissiveColorId, emCol);
-                    r.SetPropertyBlock(_mpb);
-                }
+                var r = _wipeRenderers[i];
+                if (r == null) continue;
+                Bounds b = r.bounds;
+                if (b.size.sqrMagnitude < 1e-5f) continue;
+                if (b.min.y < minY) minY = b.min.y;
+                if (b.max.y > maxY) maxY = b.max.y;
+            }
+            if (minY > maxY || (maxY - minY) < 0.25f)
+            {
+                minY = transform.position.y - 0.1f;
+                maxY = transform.position.y + 8.0f;
             }
         }
 
-        private void ClearUnpackEmissive()
+        private void ApplyHeightWipeVisual(float progress01, bool isSell)
         {
-            if (_unpackRenderers.Count == 0) return;
-            for (int i = 0; i < _unpackRenderers.Count; i++)
+            if (_wipeRenderers.Count == 0) return;
+            float eased = isSell
+                ? Mathf.Clamp01(progress01)
+                : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress01));
+            float padBottom = 0.25f;
+            float padTop = 0.65f;
+            float clipY = Mathf.Lerp(_wipeMinY - padBottom, _wipeMaxY + padTop, eased);
+            float bandWidth = Mathf.Clamp((_wipeMaxY - _wipeMinY) * 0.16f, 0.45f, 1.35f);
+            var vec = new Vector4(1f, clipY, bandWidth, isSell ? 1f : 0f);
+
+            _mpb ??= new MaterialPropertyBlock();
+            for (int i = 0; i < _wipeRenderers.Count; i++)
             {
-                var r = _unpackRenderers[i];
+                var r = _wipeRenderers[i];
+                if (r == null) continue;
+                r.GetPropertyBlock(_mpb);
+                _mpb.SetVector(BuildClipParamsId, vec);
+                r.SetPropertyBlock(_mpb);
+            }
+        }
+
+        private void ClearWipeMpb()
+        {
+            if (_wipeRenderers.Count == 0) return;
+            for (int i = 0; i < _wipeRenderers.Count; i++)
+            {
+                var r = _wipeRenderers[i];
                 if (r != null) r.SetPropertyBlock(null);
             }
         }
@@ -517,7 +653,7 @@ namespace Cnc.Rendering
 
             foreach (AnimationState st in _legacyAnim)
             {
-                if (st != null && st != targetState)
+                if (st != null && st != targetState && st != _doorState)
                 {
                     st.enabled = false;
                     st.weight = 0f;
@@ -549,6 +685,12 @@ namespace Cnc.Rendering
             _activeState.enabled = true;
             _activeState.weight = 1f;
             _activeState.time = _activeClipTime;
+            if (_doorState != null)
+            {
+                _doorState.enabled = true;
+                _doorState.weight = 1f;
+                _doorState.time = _doorNormalized * _doorClipLength;
+            }
             _legacyAnim.Sample();
         }
 
@@ -567,6 +709,7 @@ namespace Cnc.Rendering
                 _legacyAnim.Stop();
             }
             _activeState = null;
+            _doorState = null;
         }
 
         private void OnDestroy()

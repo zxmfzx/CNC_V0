@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Cnc.Core;
 using Cnc.MapData;
 using Cnc.Simulation;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using Debug = UnityEngine.Debug;
 
 namespace Cnc.Rendering
 {
@@ -282,6 +285,8 @@ namespace Cnc.Rendering
         {
             if (!_isReady || _world == null) return;
 
+            PollStressBenchmarkHotkeys();
+
             _hotReload?.DrainOnMainThread(ApplyHotReloadIncremental);
             if (!_isReady || _world == null) return;
 
@@ -291,7 +296,9 @@ namespace Cnc.Rendering
             while (_simAccumulator >= fixedStep)
             {
                 _simAccumulator -= fixedStep;
+                long t0 = Stopwatch.GetTimestamp();
                 _world.Step(fixedStep);
+                _lastSimTickMs = (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
                 _viewSync.ConsumeSimEvents();
                 MapView?.ScatterInstancer?.TickVehicleClutterReactions(_world);
                 OnAfterSimTick?.Invoke();
@@ -304,8 +311,21 @@ namespace Cnc.Rendering
                 {
                     _fogOverlay?.SyncIfDirty();
                 }
-                _humanInput?.RefreshObservationCache();
+                // Throttle expensive full-roster observation snapshot rebuilds in massive battles (>300 units)
+                float nowRt = Time.realtimeSinceStartup;
+                if (_world.Entities.Count <= 300 || (nowRt - _lastObsRefreshRealtime) >= 0.25f)
+                {
+                    _humanInput?.RefreshObservationCache();
+                    _lastObsRefreshRealtime = nowRt;
+                }
                 RefreshCachedVisibilityFilter();
+
+                if (_stressBenchmarkActive && (nowRt - _lastStressLogRealtime) >= 2.0f)
+                {
+                    _lastStressLogRealtime = nowRt;
+                    float fps = Time.smoothDeltaTime > 1e-4f ? 1f / Time.smoothDeltaTime : 0f;
+                    Debug.Log($"[CNC-STRESS] Entities={_world.Entities.Count} | SimTick={_lastSimTickMs:F2}ms | Render={fps:F1} FPS | Tier0_GO={_viewSync.ActiveEntityViewCount} | Tier1_GPUInst={_viewSync.LastInstancedUnitCount} | InstProj={_viewSync.LastInstancedProjectileCount}");
+                }
             }
 
             float alpha = _simAccumulator / fixedStep;
@@ -314,16 +334,96 @@ namespace Cnc.Rendering
             _waterInteraction?.RenderFrame(Time.deltaTime, alpha, enforceLocalFogOfWar ? _cachedVisibleEntityIds : null);
         }
 
+        private float _lastSimTickMs;
+        private float _lastStressLogRealtime;
+        private bool _stressBenchmarkActive;
+
+        private void PollStressBenchmarkHotkeys()
+        {
+            var kb = Keyboard.current;
+            if (kb == null) return;
+            bool mods = (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) &&
+                        (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+            if (!mods) return;
+
+            if (kb.f9Key.wasPressedThisFrame) SpawnStressBattle(1000);
+            else if (kb.f10Key.wasPressedThisFrame) SpawnStressBattle(5000);
+            else if (kb.f11Key.wasPressedThisFrame) SpawnStressBattle(10000);
+        }
+
+        public void SpawnStressBattle(int totalUnits)
+        {
+            if (_world == null || _map == null || totalUnits <= 0) return;
+            string[] p1Roster = { "unit_empire_tsunami_tank", "unit_empire_mecha_tengu", "unit_empire_imperial_warrior" };
+            string[] p2Roster = { "unit_allied_guardian_tank", "unit_allied_ifv", "unit_allied_peacekeeper" };
+
+            var p1Ids = new List<int>(totalUnits / 2 + 1);
+            var p2Ids = new List<int>(totalUnits / 2 + 1);
+            var playable = _map.Terrain.PlayableBounds;
+            int cols = Math.Max(10, (int)Math.Ceiling(Math.Sqrt(totalUnits * 0.5)));
+
+            int p1Seat = _humanSeat != null ? _humanSeat.SeatId : 1;
+            int p2Seat = _aiSeat != null ? _aiSeat.SeatId : 2;
+            var sw = Stopwatch.StartNew();
+
+            for (int i = 0; i < totalUnits; i++)
+            {
+                bool isP1 = (i & 1) == 0;
+                int halfIdx = i >> 1;
+                int row = halfIdx / cols;
+                int col = halfIdx % cols;
+                float cx = isP1 ? -190f + (col - cols * 0.5f) * 1.15f : 185f + (col - cols * 0.5f) * 1.15f;
+                float cz = isP1 ? 150f + (row - cols * 0.25f) * 1.15f : -155f + (row - cols * 0.25f) * 1.15f;
+                cx = Math.Max(playable.MinX + 4f, Math.Min(playable.MaxX - 4f, cx));
+                cz = Math.Max(playable.MinZ + 4f, Math.Min(playable.MaxZ - 4f, cz));
+                string defId = isP1 ? p1Roster[halfIdx % p1Roster.Length] : p2Roster[halfIdx % p2Roster.Length];
+                var e = _world.SpawnEntity(defId, isP1 ? p1Seat : p2Seat, new Float3(cx, 0f, cz));
+                if (e != null)
+                {
+                    if (isP1) p1Ids.Add(e.EntityId);
+                    else p2Ids.Add(e.EntityId);
+                }
+            }
+
+            if (_humanSeat != null && p1Ids.Count > 0)
+            {
+                _humanSeat.SubmitCommand(new SeatCommand
+                {
+                    CommandId = $"stress_p1_{totalUnits}_{_world.WorldTick}",
+                    SeatId = p1Seat,
+                    Kind = SeatCommandKind.AttackMove,
+                    EntityIds = p1Ids,
+                    TargetPosition = new Float3(-10f, 0f, 10f)
+                });
+            }
+            if (_aiSeat != null && p2Ids.Count > 0)
+            {
+                _aiSeat.SubmitCommand(new SeatCommand
+                {
+                    CommandId = $"stress_p2_{totalUnits}_{_world.WorldTick}",
+                    SeatId = p2Seat,
+                    Kind = SeatCommandKind.AttackMove,
+                    EntityIds = p2Ids,
+                    TargetPosition = new Float3(10f, 0f, -10f)
+                });
+            }
+
+            sw.Stop();
+            _stressBenchmarkActive = true;
+            _lastStressLogRealtime = Time.realtimeSinceStartup - 2.0f;
+            Debug.Log($"[CNC-STRESS] Spawned {p1Ids.Count + p2Ids.Count} mixed units & dispatched Sparse Flow Field march in {sw.Elapsed.TotalMilliseconds:F1}ms! (Hotkeys: Ctrl+Shift+F9=1K, F10=5K, F11=10K)");
+        }
+
+        private float _lastObsRefreshRealtime = -999f;
+
         private void RefreshCachedVisibilityFilter()
         {
-            _cachedVisibleEntityIds.Clear();
-            if (!enforceLocalFogOfWar || _humanSeat == null) return;
-
-            var obs = _humanSeat.CaptureObservation();
-            for (int i = 0; i < obs.VisibleEntities.Count; i++)
+            if (!enforceLocalFogOfWar || _humanSeat == null || _world == null)
             {
-                _cachedVisibleEntityIds.Add(obs.VisibleEntities[i].EntityId);
+                _cachedVisibleEntityIds.Clear();
+                return;
             }
+            _world.CollectVisibleEntityIds(_humanSeat.SeatId, _cachedVisibleEntityIds);
         }
 
         private FactionSpec ResolveSeatFactionFromMap(int seatIndex)

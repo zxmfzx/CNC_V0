@@ -218,7 +218,7 @@ namespace Cnc.Simulation
                             db.Entities.TryGetById(actor.Spec.DeployIntoEntityId, out var targetDef))
                         {
                             bool targetIsStruct = string.Equals(targetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
-                            if (targetIsStruct)
+                            if (targetIsStruct && !actor.IsStructure)
                             {
                                 SimulationWorld.GetStructureGridSize(targetDef, map.Spec.Bounds?.CellSizeMeters ?? 1f, out int fw, out int fh);
                                 bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
@@ -458,6 +458,7 @@ namespace Cnc.Simulation
                         {
                             ent.Waypoints.Clear();
                             ent.WaypointIndex = 0;
+                            ent.ActiveFlowFieldId = 0;
                             ent.AttackMoveActive = false;
                         }
 
@@ -488,6 +489,7 @@ namespace Cnc.Simulation
                         if (!_world.TryGetEntity(cmd.EntityIds[i], out var ent) || !ent.IsAlive || ent.OwnerSeatId != seat.SeatId)
                             continue;
                         ent.Waypoints.Clear();
+                        ent.ActiveFlowFieldId = 0;
                         ent.TargetEntityId = -1;
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
@@ -597,6 +599,7 @@ namespace Cnc.Simulation
                         {
                             deployer.Waypoints.Clear();
                             deployer.WaypointIndex = 0;
+                            deployer.ActiveFlowFieldId = 0;
                             deployer.TargetEntityId = -1;
                             deployer.ForceAttackActive = false;
                             deployer.ForceAttackGroundActive = false;

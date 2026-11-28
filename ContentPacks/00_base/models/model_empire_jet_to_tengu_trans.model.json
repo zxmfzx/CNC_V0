@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_jet_to_tengu_trans",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanJetToTenguTrans.glb",
+  "transform": {
+    "uniformScale": 1.153,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUAntiInfantryVehicle": "mat_ra3_juantiinfantryvehicle"
+  },
+  "animations": {
+    "Transform": {
+      "clip": "Transform__JUANTIINFANTRYVEHICLEFLYING_TRANS",
+      "loop": false
+    }
+  }
+}

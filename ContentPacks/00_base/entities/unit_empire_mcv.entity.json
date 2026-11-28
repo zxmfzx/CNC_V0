@@ -33,6 +33,6 @@
     "aiUsageHint": "RA3 Empire 帝国基地车 (MCV)"
   },
   "deployTransitionModelId": "model_empire_jumcv_trans",
-  "deployTransitionDurationSec": 2.37,
+  "deployTransitionDurationSec": 2.0,
   "deployTransitionReverse": false
 }

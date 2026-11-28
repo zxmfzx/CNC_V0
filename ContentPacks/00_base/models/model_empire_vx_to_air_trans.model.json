@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_vx_to_air_trans",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanStrikerToChopperTrans.glb",
+  "transform": {
+    "uniformScale": 0.862,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUAntiAirVehicleTech1": "mat_ra3_juantiairvehicletech1"
+  },
+  "animations": {
+    "Transform": {
+      "clip": "Transform__JUANTIAIRVEHICLETECH1_TRANS",
+      "loop": false
+    }
+  }
+}

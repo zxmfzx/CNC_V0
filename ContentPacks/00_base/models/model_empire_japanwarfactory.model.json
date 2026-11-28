@@ -27,6 +27,10 @@
     "Idle": {
       "clip": "Idle__JBWARFACTORY_ARM_IDLA",
       "loop": true
+    },
+    "Door": {
+      "clip": "Door__JBWARFACTORY_DOOR_OPN",
+      "loop": false
     }
   }
 }

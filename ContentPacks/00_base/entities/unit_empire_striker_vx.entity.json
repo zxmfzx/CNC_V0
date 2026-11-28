@@ -33,5 +33,9 @@
   "aiCard": {
     "role": "AntiAir",
     "aiUsageHint": "RA3 Empire 打击者-VX"
-  }
+  },
+  "deployIntoEntityId": "unit_empire_chopper_vx",
+  "deployTransitionModelId": "model_empire_vx_to_air_trans",
+  "deployTransitionDurationSec": 1.63,
+  "deployTransitionReverse": false
 }

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_sky_wing",
+  "displayName": "天翼战机",
+  "factionId": "faction_empire",
+  "category": "Aircraft",
+  "tags": [
+    "Air",
+    "AntiGround",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_sky_wing",
+  "iconUri": "pack://ui/cameos/japanantiairship.png",
+  "portraitUri": "pack://ui/portraits/japanantiairship.png",
+  "cost": 1100,
+  "buildTimeSec": 10.0,
+  "maxHp": 460.0,
+  "armorType": "Aircraft",
+  "visionRadiusMeters": 58.0,
+  "deployIntoEntityId": "unit_empire_sea_wing",
+  "deployTransitionModelId": "model_empire_skywing_to_sea_trans",
+  "deployTransitionDurationSec": 2.0,
+  "deployTransitionReverse": false,
+  "footprintRadiusMeters": 2.1,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 14.5,
+    "turnRateDeg": 240.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_photon_rocket"
+  ],
+  "aiCard": {
+    "role": "StrikeAircraft",
+    "aiUsageHint": "RA3 Empire 天翼对地战机（按F潜回水面变形为海翼防空潜艇）"
+  }
+}

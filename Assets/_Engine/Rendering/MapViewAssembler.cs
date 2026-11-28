@@ -652,7 +652,8 @@ namespace Cnc.Rendering
             edgeRoot.transform.SetParent(parent, false);
             var placedNodes = new List<GameObject>(256);
 
-            // 1. 沿每座岛屿的四条直边与四个转角装配砌石护岸，并自动避让跨海桥梁接口
+            // 1. 沿每座岛屿的四条直边与四个转角装配砌石护岸，并自动避让跨海桥梁接口与两栖下水坡道口
+            var solvedSlipways = hasIslands ? ParametricMapSynthesizer.SolveIslandSlipways(gen) : null;
             if (hasIslands && (wallSpec != null || cornerSpec != null))
             {
                 const float wallSegmentLength = 8.0f;
@@ -764,8 +765,9 @@ namespace Cnc.Rendering
                                 {
                                     continue;
                                 }
-                                // 仅避让桥梁行车道净宽加少量桥台余量，让护岸紧密咬合桥头无豁口
-                                if (IsInsideCausewayOpening(wPos.x, wPos.y, gen.Causeways, extraMargin: 2.6f))
+                                // 避让桥梁行车道与两栖下水坡道口，让护岸紧密咬合桥头与滑道两侧
+                                if (IsInsideCausewayOpening(wPos.x, wPos.y, gen.Causeways, extraMargin: 2.6f) ||
+                                    ParametricMapSynthesizer.IsInsideIslandSlipwayOpening(wPos.x, wPos.y, solvedSlipways, extraMargin: 2.0f))
                                 {
                                     continue;
                                 }
@@ -915,6 +917,10 @@ namespace Cnc.Rendering
                             continue;
                         }
                         if (IsInsideCausewayOpening(wPos.x, wPos.y, gen.Causeways, extraMargin: 1.8f))
+                        {
+                            continue;
+                        }
+                        if (ParametricMapSynthesizer.IsInsideIslandSlipwayOpening(wPos.x, wPos.y, solvedSlipways, extraMargin: 2.2f))
                         {
                             continue;
                         }

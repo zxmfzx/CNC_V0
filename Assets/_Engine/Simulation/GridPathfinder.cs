@@ -337,6 +337,26 @@ namespace Cnc.Simulation
                 cellPath = RunHierarchicalHpaPath(s, nav, start, goal, domain, requiredClearance: 1);
             }
 
+            // 4. Unreachable goal safe convergence: walk to the closest reachable safe cell in our connected region
+            // (never feed raw impassable ocean/cliff targets into waypoints!)
+            if (cellPath == null || cellPath.Count == 0)
+            {
+                int pad = 56;
+                int wMinX = Math.Max(0, Math.Min(start.X, goal.X) - pad);
+                int wMinZ = Math.Max(0, Math.Min(start.Y, goal.Y) - pad);
+                int wMaxX = Math.Min(width - 1, Math.Max(start.X, goal.X) + pad);
+                int wMaxZ = Math.Min(height - 1, Math.Max(start.Y, goal.Y) + pad);
+                cellPath = RunBoundedAStarAndSmooth(s, nav, start, goal, wMinX, wMinZ, wMaxX, wMaxZ, domain, 16384, effClearance, allowPartialBest: true);
+                if (cellPath != null && cellPath.Count > 0)
+                {
+                    Int2 lastC = cellPath[cellPath.Count - 1];
+                    if (Math.Abs(lastC.X - start.X) <= 1 && Math.Abs(lastC.Y - start.Y) <= 1)
+                    {
+                        cellPath = null;
+                    }
+                }
+            }
+
             if (cellPath == null || cellPath.Count == 0)
             {
                 return result;
@@ -346,7 +366,7 @@ namespace Cnc.Simulation
             for (int i = 0; i < cellPath.Count; i++)
             {
                 Int2 c = cellPath[i];
-                bool isFinalExact = i == cellPath.Count - 1 && goal.Equals(rawGoal);
+                bool isFinalExact = i == cellPath.Count - 1 && c.Equals(goal) && goal.Equals(rawGoal);
                 var wp2 = isFinalExact ? new Float2(goalWorld.X, goalWorld.Z) : terrain.CellToWorld(c.X, c.Y);
                 float y = SampleDomainElevation(terrain, domain, wp2.X, wp2.Y);
                 float halfW = Math.Min(14f, Math.Max(0f, (nav.GetClearance(c.X, c.Y, domain) - effClearance) * cellSize));

@@ -75,7 +75,8 @@ namespace Cnc.MapData
             float cwBx = hasCauseway ? gen.River.CausewayEndXZ[0] : 0f;
             float cwBz = hasCauseway ? gen.River.CausewayEndXZ[1] : 0f;
 
-            // Pre-compute resource node center elevations for gentle level mining terraces (prevents flat OreDecal clipping)
+            // Pre-compute island amphibious slipways and resource node center elevations
+            var solvedSlipways = (gen.Islands != null && gen.Islands.Count > 0) ? SolveIslandSlipways(gen) : null;
             var resourceNodes = spec.GameplayAnchors?.ResourceNodes;
             var spawnPoints = spec.GameplayAnchors?.SpawnPoints;
             float[] oreCenterHeights = null;
@@ -89,7 +90,7 @@ namespace Cnc.MapData
                     {
                         float uxOre = Clamp01((rn[0] + widthM * 0.5f) / widthM);
                         float vzOre = Clamp01((rn[1] + heightM * 0.5f) / heightM);
-                        oreCenterHeights[i] = EvaluateHeight(rn[0], rn[1], uxOre, vzOre, widthM, gen, noise, bounds);
+                        oreCenterHeights[i] = EvaluateHeight(rn[0], rn[1], uxOre, vzOre, widthM, gen, noise, bounds, solvedSlipways);
                     }
                 }
             }
@@ -106,7 +107,7 @@ namespace Cnc.MapData
                 {
                     float ux = x * invH;
                     float wx = (ux - 0.5f) * widthM;
-                    float h = EvaluateHeight(wx, wz, ux, vz, widthM, gen, noise, bounds);
+                    float h = EvaluateHeight(wx, wz, ux, vz, widthM, gen, noise, bounds, solvedSlipways);
 
                     // Gently level dry land under ore deposits so OreDecal & 43m mineral fields seat flush on uneven slopes
                     if (oreCenterHeights != null && h > waterLevel + 1.5f)
@@ -577,6 +578,158 @@ namespace Cnc.MapData
             return new SynthesizedMapResult(terrain, nav, splat);
         }
 
+        public readonly struct SolvedIslandSlipway
+        {
+            public readonly int IslandIndex;
+            public readonly Float2 MouthCenterXZ;
+            public readonly Float2 OutwardDirXZ;
+            public readonly float HalfWidthMeters;
+            public readonly float InlandLengthMeters;
+            public readonly float SeaLengthMeters;
+            public readonly float DeckHeightMeters;
+
+            public SolvedIslandSlipway(
+                int islandIndex,
+                Float2 mouthCenterXZ,
+                Float2 outwardDirXZ,
+                float halfWidthMeters,
+                float inlandLengthMeters,
+                float seaLengthMeters,
+                float deckHeightMeters)
+            {
+                IslandIndex = islandIndex;
+                MouthCenterXZ = mouthCenterXZ;
+                OutwardDirXZ = outwardDirXZ;
+                HalfWidthMeters = halfWidthMeters;
+                InlandLengthMeters = inlandLengthMeters;
+                SeaLengthMeters = seaLengthMeters;
+                DeckHeightMeters = deckHeightMeters;
+            }
+        }
+
+        /// <summary>
+        /// Deterministically places 1 gentle amphibious landing slipway (slope ~9 deg, 13m wide) per archipelago island
+        /// on a coast clear of causeway bridges so amphibious units (Empire Nano-Cores, MCV, Tsunami Tank) can drive
+        /// cleanly between island land and open sea while masonry seawalls open neatly around the slipway mouth.
+        /// </summary>
+        public static List<SolvedIslandSlipway> SolveIslandSlipways(MapGeneratorSpec gen)
+        {
+            var slipways = new List<SolvedIslandSlipway>(16);
+            if (gen == null || gen.Islands == null || gen.Islands.Count == 0)
+            {
+                return slipways;
+            }
+
+            const float SlipwayHalfWidth = 7.5f;
+            const float InlandLen = 19.0f;
+            const float SeaLen = 19.0f;
+
+            for (int i = 0; i < gen.Islands.Count; i++)
+            {
+                var isl = gen.Islands[i];
+                if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2) continue;
+                float cx = isl.CenterXZ[0];
+                float cz = isl.CenterXZ[1];
+                float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Math.Max(8f, isl.HalfSizeXZ[0]) : 35f;
+                float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Math.Max(8f, isl.HalfSizeXZ[1]) : hx;
+                double rad = isl.RotationDeg * (Math.PI / 180.0);
+                float cosA = (float)Math.Cos(rad);
+                float sinA = (float)Math.Sin(rad);
+                Float2 axisX = new Float2(cosA, sinA);
+                Float2 axisZ = new Float2(-sinA, cosA);
+
+                (Float2 Outward, Float2 Tangent, float EdgeDist, float HalfSpan)[] sides =
+                {
+                    (axisZ, axisX, hz, Math.Max(0f, hx - 12f)),
+                    (new Float2(-axisZ.X, -axisZ.Y), new Float2(-axisX.X, -axisX.Y), hz, Math.Max(0f, hx - 12f)),
+                    (axisX, new Float2(-axisZ.X, -axisZ.Y), hx, Math.Max(0f, hz - 12f)),
+                    (new Float2(-axisX.X, -axisX.Y), axisZ, hx, Math.Max(0f, hz - 12f))
+                };
+
+                float toCenterX = -cx;
+                float toCenterZ = -cz;
+                float toCenterLen = (float)Math.Sqrt(toCenterX * toCenterX + toCenterZ * toCenterZ);
+                if (toCenterLen > 1f) { toCenterX /= toCenterLen; toCenterZ /= toCenterLen; }
+                else { toCenterX = 0f; toCenterZ = -1f; }
+
+                bool found = false;
+                float bestScore = float.NegativeInfinity;
+                Float2 bestMouth = default;
+                Float2 bestOut = default;
+
+                float[] alongFractions = { 0f, 0.42f, -0.42f };
+                for (int s = 0; s < sides.Length; s++)
+                {
+                    var side = sides[s];
+                    if (side.HalfSpan < SlipwayHalfWidth + 2f) continue;
+
+                    for (int f = 0; f < alongFractions.Length; f++)
+                    {
+                        float along = side.HalfSpan * alongFractions[f];
+                        if (Math.Abs(along) + SlipwayHalfWidth + 4f > side.HalfSpan + 8f) continue;
+
+                        float mx = cx + side.Outward.X * side.EdgeDist + side.Tangent.X * along;
+                        float mz = cz + side.Outward.Y * side.EdgeDist + side.Tangent.Y * along;
+
+                        bool hitsBridge = false;
+                        if (gen.Causeways != null)
+                        {
+                            for (int c = 0; c < gen.Causeways.Count; c++)
+                            {
+                                var cw = gen.Causeways[c];
+                                if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2) continue;
+                                float dCw = DistToSegment2D(mx, mz, cw.StartXZ[0], cw.StartXZ[1], cw.EndXZ[0], cw.EndXZ[1]);
+                                if (dCw < cw.WidthMeters * 0.5f + SlipwayHalfWidth + 7.5f)
+                                {
+                                    hitsBridge = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (hitsBridge) continue;
+
+                        float alignCenter = side.Outward.X * toCenterX + side.Outward.Y * toCenterZ;
+                        float centerBonus = f == 0 ? 0.6f : 0f;
+                        float score = alignCenter + centerBonus;
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestMouth = new Float2(mx, mz);
+                            bestOut = side.Outward;
+                            found = true;
+                        }
+                    }
+                }
+
+                if (found)
+                {
+                    slipways.Add(new SolvedIslandSlipway(i, bestMouth, bestOut, SlipwayHalfWidth, InlandLen, SeaLen, isl.HeightMeters));
+                }
+            }
+
+            return slipways;
+        }
+
+        public static bool IsInsideIslandSlipwayOpening(float wx, float wz, List<SolvedIslandSlipway> slipways, float extraMargin = 1.5f)
+        {
+            if (slipways == null || slipways.Count == 0) return false;
+            for (int i = 0; i < slipways.Count; i++)
+            {
+                var sw = slipways[i];
+                float dx = wx - sw.MouthCenterXZ.X;
+                float dz = wz - sw.MouthCenterXZ.Y;
+                float alongOut = dx * sw.OutwardDirXZ.X + dz * sw.OutwardDirXZ.Y;
+                float across = Math.Abs(-dx * sw.OutwardDirXZ.Y + dz * sw.OutwardDirXZ.X);
+                if (across <= sw.HalfWidthMeters + extraMargin &&
+                    alongOut >= -sw.InlandLengthMeters * 0.6f &&
+                    alongOut <= sw.SeaLengthMeters * 0.6f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static float EvaluateHeight(
             float wx,
             float wz,
@@ -585,7 +738,8 @@ namespace Cnc.MapData
             float sizeM,
             MapGeneratorSpec gen,
             DeterministicPerlin2D noise,
-            MapBoundsSpec bounds)
+            MapBoundsSpec bounds,
+            List<SolvedIslandSlipway> slipways = null)
         {
             float scaleNorm = sizeM / 512f;
             float along = (wx - wz) * 0.70710678f;
@@ -663,6 +817,34 @@ namespace Cnc.MapData
                                   * SmoothStep(0.15f, 0.45f, rawMask) * (1f - SmoothStep(0.55f, 0.85f, rawMask));
                     float mask = Clamp01(rawMask + terrace);
                     h = Math.Max(h, Lerp(seaFloor, gradedTopH, mask));
+                }
+
+                // Carve smooth gentle amphibious slipways (< 12 deg slope) connecting each island deck down into open sea
+                if (slipways != null && slipways.Count > 0)
+                {
+                    float waterLvl = bounds.WaterLevelMeters;
+                    for (int sIdx = 0; sIdx < slipways.Count; sIdx++)
+                    {
+                        var sw = slipways[sIdx];
+                        float dx = wx - sw.MouthCenterXZ.X;
+                        float dz = wz - sw.MouthCenterXZ.Y;
+                        float alongOut = dx * sw.OutwardDirXZ.X + dz * sw.OutwardDirXZ.Y;
+                        if (alongOut < -sw.InlandLengthMeters - 4f || alongOut > sw.SeaLengthMeters + 4f) continue;
+                        float across = Math.Abs(-dx * sw.OutwardDirXZ.Y + dz * sw.OutwardDirXZ.X);
+                        if (across > sw.HalfWidthMeters + 4.5f) continue;
+
+                        float acrossMask = 1f - SmoothStep(sw.HalfWidthMeters - 1.0f, sw.HalfWidthMeters + 3.8f, across);
+                        float longitudinalT = Clamp01((alongOut + sw.InlandLengthMeters) / Math.Max(1f, sw.InlandLengthMeters + sw.SeaLengthMeters));
+                        // Gentle linear-smooth ramp from island deck height down to deep navigable sea floor
+                        float rampTargetH = Lerp(sw.DeckHeightMeters, Math.Min(seaFloor, waterLvl - 1.85f), SmoothStep(0.04f, 0.96f, longitudinalT));
+                        float endFade = SmoothStep(-sw.InlandLengthMeters - 3.0f, -sw.InlandLengthMeters + 2.5f, alongOut)
+                                      * (1f - SmoothStep(sw.SeaLengthMeters - 2.5f, sw.SeaLengthMeters + 3.0f, alongOut));
+                        float blend = Clamp01(acrossMask * endFade);
+                        if (blend > 0.001f)
+                        {
+                            h = Lerp(h, rampTargetH, blend);
+                        }
+                    }
                 }
 
                 if (cwUnion > 0.001f)

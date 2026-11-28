@@ -98,6 +98,24 @@
         "null"
       ]
     },
+    "factoryExitStartOffset": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      }
+    },
+    "factoryRallyOffset": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      }
+    },
     "harvester": {
       "anyOf": [
         {

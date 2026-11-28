@@ -148,7 +148,7 @@ namespace Cnc.Simulation
                     if (_world.TryGetEntity(group.MemberEntityIds[m], out var ent) &&
                         ent.IsAlive &&
                         ent.MoveGroupId == group.GroupId &&
-                        ent.WaypointIndex < ent.Waypoints.Count)
+                        ent.HasActiveNavigation)
                     {
                         _rerouteMembers.Add(ent);
                     }
@@ -311,17 +311,37 @@ namespace Cnc.Simulation
 
             bool isAir = string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase);
 
+            // For large armies (>= 12 ground/amphibious/naval units), build a shared Sparse Corridor Flow Field
+            // so 1,000-10,000 units steer in O(1) without duplicating per-unit waypoint lists!
+            SparseFlowFieldCache.FlowFieldInstance sharedFlow = null;
+            if (!isAir && slotOrder.Count >= 12 && spine.Count > 0)
+            {
+                sharedFlow = _world.FlowFields.GetOrBuildCorridorField(terrain, nav, spine, effectiveAnchor, domain, clearance);
+            }
+
             for (int m = 0; m < slotOrder.Count; m++)
             {
                 var u = slotOrder[m];
                 u.Waypoints.Clear();
                 u.WaypointIndex = 0;
+                u.ActiveFlowFieldId = 0;
                 u.TargetEntityId = -1;
                 u.MoveGroupId = groupId;
                 u.GroupArrivalRadius = arrivalRadius;
                 u.IsMoveSettled = false;
                 u.BlockedNearGoalTimerSec = 0f;
                 u.AttackMoveActive = attackMove;
+
+                Float3 slotPos = m < _slotScratch.Count ? _slotScratch[m] : effectiveAnchor;
+
+                if (sharedFlow != null)
+                {
+                    u.ActiveFlowFieldId = sharedFlow.FieldId;
+                    u.FlowGoalPosition = slotPos;
+                    u.AttackMoveDestination = slotPos;
+                    group.MemberEntityIds.Add(u.EntityId);
+                    continue;
+                }
 
                 if (spine.Count > 1)
                 {
@@ -352,7 +372,6 @@ namespace Cnc.Simulation
                     }
                 }
 
-                Float3 slotPos = m < _slotScratch.Count ? _slotScratch[m] : effectiveAnchor;
                 u.Waypoints.Add(slotPos);
                 u.AttackMoveDestination = slotPos;
                 group.MemberEntityIds.Add(u.EntityId);

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_skywing_to_sea_trans",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanSkyWingToSeaTrans.glb",
+  "transform": {
+    "uniformScale": 1.05,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      -3.623,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUAntiShipAircraft": "mat_ra3_juantishipaircraft"
+  },
+  "animations": {
+    "Transform": {
+      "clip": "Transform__JUANTISHIPAIRCRAFT_2WTR",
+      "loop": false
+    }
+  }
+}

@@ -33,5 +33,9 @@
   "aiCard": {
     "role": "Raider",
     "aiUsageHint": "RA3 Empire 机甲天狗"
-  }
+  },
+  "deployIntoEntityId": "unit_empire_jet_tengu",
+  "deployTransitionModelId": "model_empire_tengu_to_jet_trans",
+  "deployTransitionDurationSec": 1.3,
+  "deployTransitionReverse": false
 }

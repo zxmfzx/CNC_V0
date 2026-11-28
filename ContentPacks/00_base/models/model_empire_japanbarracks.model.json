@@ -23,6 +23,10 @@
     "Build": {
       "clip": "Build__JBBARRACKS_BLD",
       "loop": false
+    },
+    "Door": {
+      "clip": "Door__JBBARRACKS_DOOR_OPN",
+      "loop": false
     }
   }
 }

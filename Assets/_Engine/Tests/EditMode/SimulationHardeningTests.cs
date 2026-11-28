@@ -833,7 +833,7 @@ namespace Cnc.Tests.EditMode
                 EntityIds = new System.Collections.Generic.List<int> { conYard.EntityId }
             });
             Assert.AreEqual(CommandResultCode.Ok, packConYardAck.Code, packConYardAck.Message);
-            Assert.IsTrue(conYard.IsTransforming, "Packing Empire ConYard -> MCV must play reverse 2.37s transform.");
+            Assert.IsTrue(conYard.IsTransforming, "Packing Empire ConYard -> MCV must play reverse 2.0s transform.");
 
             var sellMidPackAck = seat.ValidateCommand(new SeatCommand
             {
@@ -849,6 +849,205 @@ namespace Cnc.Tests.EditMode
             Assert.IsNotNull(packedMcv, "ConYard must finish packing into Empire MCV.");
             Assert.AreEqual(0, packedMcv.ProductionQueue.Count, "Orphaned Nano-Core queue must never transfer onto a mobile MCV.");
             Assert.AreEqual(fundsBeforeQueue, seat.CaptureObservation().Economy.Funds, "Packing last ConYard must refund queued Nano-Cores 100%.");
+        }
+
+        [Test]
+        public void ArchipelagoSlipways_UnreachableSettle_FactoryExit_And_EmpireDualModeTransforms()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+            var world = new SimulationWorld(db, map);
+            var seat = world.RegisterSeat(1, "faction_empire", 3, true, 50000);
+
+            // 1. Archipelago amphibious slipway: an Amphibious Nano-Core on NW island must find a valid path into open ocean!
+            var core = world.SpawnEntity("unit_empire_core_powerplant", 1, new Float3(-190f, 0f, 150f));
+            var seaGoal = new Float3(-105f, 0f, 95f);
+            var ampPath = GridPathfinder.FindPath(map.Terrain, map.Nav, core.Position, seaGoal, "Amphibious");
+            Assert.IsTrue(ampPath.Count >= 2, "Amphibious unit on NW island must pathfind down its carved slipway into open ocean.");
+            float ampDx = ampPath[ampPath.Count - 1].X - seaGoal.X;
+            float ampDz = ampPath[ampPath.Count - 1].Z - seaGoal.Z;
+            Assert.Less((float)System.Math.Sqrt(ampDx * ampDx + ampDz * ampDz), 6f, "Amphibious path must reach open ocean goal.");
+
+            // 2. Unreachable land goal must converge & settle cleanly instead of grinding infinitely against cliffs!
+            var landTank = world.SpawnEntity("unit_empire_tsunami_tank", 1, new Float3(-190f, 0f, 150f));
+            // Force a strictly Land vehicle (Striker-VX) on NW island ordered into deep ocean
+            var landWalker = world.SpawnEntity("unit_empire_striker_vx", 1, new Float3(-190f, 0f, 150f));
+            seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "land_to_ocean_unreachable",
+                SeatId = 1,
+                Kind = SeatCommandKind.Move,
+                EntityIds = new System.Collections.Generic.List<int> { landWalker.EntityId },
+                TargetPosition = seaGoal
+            });
+            for (int t = 0; t < 240; t++) world.Step(0.05f);
+            Assert.IsTrue(landWalker.IsMoveSettled || landWalker.Waypoints.Count == 0,
+                "Single land unit commanded to unreachable deep ocean must converge and settle without infinite cliff grinding.");
+
+            // 3. Factory internal bay spawn + unidirectional exit exemption + WarFactory door trigger!
+            var wf = world.SpawnEntity("struct_empire_warfactory", 1, new Float3(-178f, 0f, 154f));
+            Assert.IsNotNull(wf);
+            wf.ProductionQueue.Enqueue(new ProductionQueueItem("unit_empire_mecha_tengu", 1.0f, 800));
+            bool sawDoorOpen = false;
+            SimEntity spawnedTengu = null;
+            for (int t = 0; t < 60; t++)
+            {
+                world.Step(0.05f);
+                if (wf.IsFactoryDoorOpen) sawDoorOpen = true;
+                if (spawnedTengu == null)
+                {
+                    spawnedTengu = world.Entities.FirstOrDefault(e => e.Spec.Id == "unit_empire_mecha_tengu");
+                }
+            }
+            Assert.IsTrue(sawDoorOpen, "WarFactory must open its hangar door before/during unit rollout.");
+            Assert.IsNotNull(spawnedTengu, "WarFactory must spawn Mecha Tengu.");
+            // Roll out cleanly past parent WarFactory footprint
+            for (int t = 0; t < 60; t++) world.Step(0.05f);
+            Assert.AreEqual(0, spawnedTengu.ExitingFactoryEntityId, "Unit must clear parent factory exit exemption after rolling out.");
+            float wfDx = spawnedTengu.Position.X - wf.Position.X;
+            float wfDz = spawnedTengu.Position.Z - wf.Position.Z;
+            Assert.Greater((float)System.Math.Sqrt(wfDx * wfDx + wfDz * wfDz), 6.0f, "Unit must roll out to factory rally point.");
+
+            // 4. All 4 iconic Empire F-key dual-mode transforms (Tengu, Striker-VX, Sea-Wing, Defender-VX)!
+            // 4a. Mecha Tengu -> Jet Tengu
+            var tenguAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "tengu_to_jet",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { spawnedTengu.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, tenguAck.Code, tenguAck.Message);
+            Assert.IsTrue(spawnedTengu.IsTransforming);
+            for (int t = 0; t < 35; t++) world.Step(0.05f);
+            var jetTengu = world.Entities.FirstOrDefault(e => e.Spec.Id == "unit_empire_jet_tengu");
+            Assert.IsNotNull(jetTengu, "Mecha Tengu must transform into Jet Tengu.");
+
+            // 4b. Striker-VX -> Chopper-VX
+            var vxAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "striker_to_chopper",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { landWalker.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, vxAck.Code, vxAck.Message);
+            for (int t = 0; t < 40; t++) world.Step(0.05f);
+            Assert.IsNotNull(world.Entities.FirstOrDefault(e => e.Spec.Id == "unit_empire_chopper_vx"),
+                "Striker-VX must transform into Chopper-VX.");
+
+            // 4c. Sea-Wing (Naval) -> Sky-Wing (Air)
+            var seaWing = world.SpawnEntity("unit_empire_sea_wing", 1, seaGoal);
+            var swAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "seawing_to_skywing",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { seaWing.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, swAck.Code, swAck.Message);
+            for (int t = 0; t < 45; t++) world.Step(0.05f);
+            Assert.IsNotNull(world.Entities.FirstOrDefault(e => e.Spec.Id == "unit_empire_sky_wing"),
+                "Sea-Wing must transform into Sky-Wing.");
+
+            // 4d. Defender-VX (Ground Turret) <-> Defender-VX AA (Air Turret) in-place structure toggle!
+            var defVx = world.SpawnEntity("struct_empire_defender_vx", 1, new Float3(-208f, 0f, 168f));
+            var defAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "defender_to_aa",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { defVx.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, defAck.Code, defAck.Message);
+            for (int t = 0; t < 25; t++) world.Step(0.05f);
+            var defAa = world.Entities.FirstOrDefault(e => e.Spec.Id == "struct_empire_defender_vx_aa");
+            Assert.IsNotNull(defAa, "Defender-VX must toggle in-place into Defender-VX AA.");
+            Assert.IsNotNull(landTank);
+        }
+
+        [Test]
+        public void StressBenchmark_10000Units_FlowField_ParallelSteering_And_IncrementalFog()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+            var world = new SimulationWorld(db, map);
+            var seat1 = world.RegisterSeat(1, "faction_empire", 3, true, 100000);
+            var seat2 = world.RegisterSeat(2, "faction_allies", 0, false, 100000);
+
+            string[] p1Roster = { "unit_empire_tsunami_tank", "unit_empire_mecha_tengu", "unit_empire_imperial_warrior" };
+            string[] p2Roster = { "unit_allied_guardian_tank", "unit_allied_ifv", "unit_allied_peacekeeper" };
+
+            var p1Ids = new System.Collections.Generic.List<int>(5000);
+            var p2Ids = new System.Collections.Generic.List<int>(5000);
+
+            // Spawn 5,000 Seat-1 units across NW/Center islands & 5,000 Seat-2 units across SE/Center islands (10,000 total!)
+            int spawned = 0;
+            var playable = map.Terrain.PlayableBounds;
+            for (int i = 0; i < 10000; i++)
+            {
+                bool isP1 = (i & 1) == 0;
+                int halfIdx = i >> 1;
+                int row = halfIdx / 100;
+                int col = halfIdx % 100;
+                float cx = isP1 ? -190f + (col - 50) * 1.15f : 185f + (col - 50) * 1.15f;
+                float cz = isP1 ? 150f + (row - 25) * 1.15f : -155f + (row - 25) * 1.15f;
+                cx = System.Math.Max(playable.MinX + 4f, System.Math.Min(playable.MaxX - 4f, cx));
+                cz = System.Math.Max(playable.MinZ + 4f, System.Math.Min(playable.MaxZ - 4f, cz));
+                string defId = isP1 ? p1Roster[halfIdx % p1Roster.Length] : p2Roster[halfIdx % p2Roster.Length];
+                var e = world.SpawnEntity(defId, isP1 ? 1 : 2, new Float3(cx, 0f, cz));
+                if (e != null)
+                {
+                    spawned++;
+                    if (isP1) p1Ids.Add(e.EntityId);
+                    else p2Ids.Add(e.EntityId);
+                }
+            }
+
+            Assert.AreEqual(10000, spawned, "Must spawn full 10,000-unit stress army.");
+
+            // Issue mass Flow-Field attack-move orders to center island (0,0) for both 5,000-unit armies!
+            var swOrder = System.Diagnostics.Stopwatch.StartNew();
+            seat1.SubmitCommand(new SeatCommand
+            {
+                CommandId = "stress_10k_p1_march",
+                SeatId = 1,
+                Kind = SeatCommandKind.AttackMove,
+                EntityIds = p1Ids,
+                TargetPosition = new Float3(-10f, 0f, 10f)
+            });
+            seat2.SubmitCommand(new SeatCommand
+            {
+                CommandId = "stress_10k_p2_march",
+                SeatId = 2,
+                Kind = SeatCommandKind.AttackMove,
+                EntityIds = p2Ids,
+                TargetPosition = new Float3(10f, 0f, -10f)
+            });
+            swOrder.Stop();
+
+            int flowBound = world.Entities.Count(e => e.ActiveFlowFieldId > 0);
+            Assert.Greater(flowBound, 8000, "Massive armies must bind to shared Sparse Corridor Flow Fields instead of per-unit waypoint lists.");
+
+            // Warm up 2 ticks, then benchmark 20 full 20Hz ticks (1 full second of 10,000-unit live marching & fog!)
+            world.Step(0.05f);
+            world.Step(0.05f);
+
+            var swSim = System.Diagnostics.Stopwatch.StartNew();
+            const int BenchTicks = 20;
+            for (int t = 0; t < BenchTicks; t++)
+            {
+                world.Step(0.05f);
+            }
+            swSim.Stop();
+
+            double avgTickMs = swSim.Elapsed.TotalMilliseconds / BenchTicks;
+            UnityEngine.Debug.Log($"[STRESS-10K] OrderDispatch={swOrder.Elapsed.TotalMilliseconds:F1}ms | FlowBound={flowBound} | AvgStep={avgTickMs:F2}ms/tick (budget=50.0ms)");
+            Assert.Less(avgTickMs, 48.0, $"10,000-unit 20Hz simulation step must stay under real-time 50ms budget (actual {avgTickMs:F2}ms).");
         }
 
         private static SimulationWorld CreateSandboxWorld()

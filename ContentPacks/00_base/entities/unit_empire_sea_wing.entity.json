@@ -22,8 +22,8 @@
   ],
   "footprintRadiusMeters": 2.1,
   "locomotor": {
-    "domain": "Air",
-    "maxSpeed": 12.5,
+    "domain": "Naval",
+    "maxSpeed": 10.5,
     "turnRateDeg": 240.0,
     "crushLevel": 0,
     "crushableLevel": 0
@@ -34,5 +34,9 @@
   "aiCard": {
     "role": "AntiAir",
     "aiUsageHint": "RA3 Empire 海翼/天翼变形防空战机（由帝国船坞生产）"
-  }
+  },
+  "deployIntoEntityId": "unit_empire_sky_wing",
+  "deployTransitionModelId": "model_empire_seawing_to_air_trans",
+  "deployTransitionDurationSec": 2.0,
+  "deployTransitionReverse": false
 }

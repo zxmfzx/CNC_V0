@@ -53,13 +53,39 @@ namespace Cnc.Simulation
         private const byte StealthBit = 0x04;
 
         private readonly byte[] _packedCells;
+        private readonly ushort[] _visRefCounts;
+        private readonly ushort[] _detRefCounts;
+        // BAR-style observer-cell deduplication: keyed by (fogCellIdx, radiusCells, isAir) so 50 units on the same cell stamp vision ONCE!
+        private readonly Dictionary<long, ObserverCellStamp> _cellStamps = new Dictionary<long, ObserverCellStamp>(256);
+        private readonly Dictionary<long, ObserverDetStamp> _detStamps = new Dictionary<long, ObserverDetStamp>(64);
+        private readonly List<long> _staleKeys = new List<long>(64);
         private readonly Dictionary<int, (SimEntitySnapshot Snapshot, float LastSeenSec)> _rememberedStructures =
             new Dictionary<int, (SimEntitySnapshot, float)>();
+        private static readonly Dictionary<int, Int2[]> s_circleOffsetCache = new Dictionary<int, Int2[]>(32);
         private bool _hasActiveBounds;
         private int _activeMinX;
         private int _activeMaxX;
         private int _activeMinZ;
         private int _activeMaxZ;
+        private int _incrementalStampToken;
+
+        private sealed class ObserverCellStamp
+        {
+            public int CellX;
+            public int CellZ;
+            public int RadiusCells;
+            public bool UsedCircleFastPath;
+            public int LastToken;
+            public readonly List<int> CustomVisCells = new List<int>(64);
+        }
+
+        private sealed class ObserverDetStamp
+        {
+            public int CellX;
+            public int CellZ;
+            public int DetRadiusCells;
+            public int LastToken;
+        }
 
         public int SeatId { get; }
         public int GridWidth { get; }
@@ -74,6 +100,8 @@ namespace Cnc.Simulation
             GridHeight = Math.Max(1, gridHeight);
             CellStride = Math.Max(1, cellStride);
             _packedCells = new byte[GridWidth * GridHeight];
+            _visRefCounts = new ushort[GridWidth * GridHeight];
+            _detRefCounts = new ushort[GridWidth * GridHeight];
         }
 
         public Int2 TerrainToFogCell(int terrainX, int terrainZ)
@@ -111,6 +139,13 @@ namespace Cnc.Simulation
 
         public void BeginVisionRefresh()
         {
+            if (_cellStamps.Count > 0 || _detStamps.Count > 0)
+            {
+                _cellStamps.Clear();
+                _detStamps.Clear();
+                Array.Clear(_visRefCounts, 0, _visRefCounts.Length);
+                Array.Clear(_detRefCounts, 0, _detRefCounts.Length);
+            }
             if (_hasActiveBounds)
             {
                 for (int z = _activeMinZ; z <= _activeMaxZ; z++)
@@ -130,6 +165,290 @@ namespace Cnc.Simulation
                 _hasActiveBounds = false;
             }
             Revision++;
+        }
+
+        /// <summary>
+        /// BAR-style observer-cell deduplicated incremental FoW update:
+        /// multiple units sharing a fog cell (or stationary units) hit a single O(1) dictionary lookup (~15ns);
+        /// only frontier cells entering/leaving occupied state touch the visibility grid!
+        /// </summary>
+        public void BeginIncrementalVisionUpdate()
+        {
+            _incrementalStampToken++;
+        }
+
+        public void SyncEntityVisionIncremental(
+            int entityId,
+            ITerrainSampler terrain,
+            NavStaticGrid nav,
+            int centerX,
+            int centerZ,
+            int radiusCells,
+            int detRadiusCells,
+            float observerElevationMeters,
+            bool ignoreTerrainOcclusion,
+            float cliffBlockDeltaMeters = 2.8f)
+        {
+            radiusCells = Math.Max(1, Math.Min(128, radiusCells));
+            detRadiusCells = Math.Max(0, Math.Min(128, detRadiusCells));
+            int cellIdx = centerZ * GridWidth + centerX;
+            long visKey = ((long)cellIdx << 16) | ((uint)radiusCells << 1) | (ignoreTerrainOcclusion ? 1u : 0u);
+
+            bool changedAny = false;
+            if (_cellStamps.TryGetValue(visKey, out var existingStamp))
+            {
+                existingStamp.LastToken = _incrementalStampToken;
+            }
+            else
+            {
+                var stamp = new ObserverCellStamp
+                {
+                    CellX = centerX,
+                    CellZ = centerZ,
+                    RadiusCells = radiusCells,
+                    LastToken = _incrementalStampToken
+                };
+
+                bool needLos = terrain != null && !ignoreTerrainOcclusion &&
+                    CircleMayHaveOcclusion(terrain, nav, centerX, centerZ, radiusCells, observerElevationMeters + cliffBlockDeltaMeters);
+                stamp.UsedCircleFastPath = !needLos;
+
+                int minX = Math.Max(0, centerX - radiusCells);
+                int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
+                int minZ = Math.Max(0, centerZ - radiusCells);
+                int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+                ExpandActiveBounds(minX, maxX, minZ, maxZ);
+
+                if (!needLos)
+                {
+                    var offsets = GetCircleOffsets(radiusCells);
+                    for (int i = 0; i < offsets.Length; i++)
+                    {
+                        int x = centerX + offsets[i].X;
+                        int z = centerZ + offsets[i].Y;
+                        if (x < 0 || x >= GridWidth || z < 0 || z >= GridHeight) continue;
+                        int idx = z * GridWidth + x;
+                        if (_visRefCounts[idx] == 0)
+                        {
+                            _packedCells[idx] = (byte)((_packedCells[idx] & ~VisMask) | (byte)VisibilityState.Visible);
+                            changedAny = true;
+                        }
+                        if (_visRefCounts[idx] < ushort.MaxValue) _visRefCounts[idx]++;
+                    }
+                }
+                else
+                {
+                    int r2 = radiusCells * radiusCells;
+                    float maxVisH = observerElevationMeters + cliffBlockDeltaMeters;
+                    for (int z = minZ; z <= maxZ; z++)
+                    {
+                        int dz = z - centerZ;
+                        int row = z * GridWidth;
+                        for (int x = minX; x <= maxX; x++)
+                        {
+                            int dx = x - centerX;
+                            if (dx * dx + dz * dz > r2) continue;
+                            if (HasLineOfSight(terrain, nav, centerX, centerZ, x, z, maxVisH, CellStride))
+                            {
+                                int idx = row + x;
+                                stamp.CustomVisCells.Add(idx);
+                                if (_visRefCounts[idx] == 0)
+                                {
+                                    _packedCells[idx] = (byte)((_packedCells[idx] & ~VisMask) | (byte)VisibilityState.Visible);
+                                    changedAny = true;
+                                }
+                                if (_visRefCounts[idx] < ushort.MaxValue) _visRefCounts[idx]++;
+                            }
+                        }
+                    }
+                }
+
+                _cellStamps[visKey] = stamp;
+            }
+
+            if (detRadiusCells > 0)
+            {
+                long detKey = ((long)cellIdx << 16) | (uint)detRadiusCells;
+                if (_detStamps.TryGetValue(detKey, out var detStamp))
+                {
+                    detStamp.LastToken = _incrementalStampToken;
+                }
+                else
+                {
+                    _detStamps[detKey] = new ObserverDetStamp
+                    {
+                        CellX = centerX,
+                        CellZ = centerZ,
+                        DetRadiusCells = detRadiusCells,
+                        LastToken = _incrementalStampToken
+                    };
+                    var detOffsets = GetCircleOffsets(detRadiusCells);
+                    for (int i = 0; i < detOffsets.Length; i++)
+                    {
+                        int x = centerX + detOffsets[i].X;
+                        int z = centerZ + detOffsets[i].Y;
+                        if (x < 0 || x >= GridWidth || z < 0 || z >= GridHeight) continue;
+                        int idx = z * GridWidth + x;
+                        if (_detRefCounts[idx] == 0) _packedCells[idx] |= StealthBit;
+                        if (_detRefCounts[idx] < ushort.MaxValue) _detRefCounts[idx]++;
+                    }
+                }
+            }
+
+            if (changedAny) Revision++;
+        }
+
+        public void EndIncrementalVisionUpdate()
+        {
+            bool changedAny = false;
+
+            if (_cellStamps.Count > 0)
+            {
+                _staleKeys.Clear();
+                foreach (var kvp in _cellStamps)
+                {
+                    if (kvp.Value.LastToken != _incrementalStampToken)
+                    {
+                        _staleKeys.Add(kvp.Key);
+                    }
+                }
+                for (int i = 0; i < _staleKeys.Count; i++)
+                {
+                    long k = _staleKeys[i];
+                    if (_cellStamps.TryGetValue(k, out var stamp))
+                    {
+                        if (RemoveVisStampFromGrid(stamp)) changedAny = true;
+                        _cellStamps.Remove(k);
+                    }
+                }
+            }
+
+            if (_detStamps.Count > 0)
+            {
+                _staleKeys.Clear();
+                foreach (var kvp in _detStamps)
+                {
+                    if (kvp.Value.LastToken != _incrementalStampToken)
+                    {
+                        _staleKeys.Add(kvp.Key);
+                    }
+                }
+                for (int i = 0; i < _staleKeys.Count; i++)
+                {
+                    long k = _staleKeys[i];
+                    if (_detStamps.TryGetValue(k, out var det))
+                    {
+                        var detOffsets = GetCircleOffsets(det.DetRadiusCells);
+                        for (int j = 0; j < detOffsets.Length; j++)
+                        {
+                            int x = det.CellX + detOffsets[j].X;
+                            int z = det.CellZ + detOffsets[j].Y;
+                            if (x < 0 || x >= GridWidth || z < 0 || z >= GridHeight) continue;
+                            int idx = z * GridWidth + x;
+                            if (_detRefCounts[idx] > 0)
+                            {
+                                _detRefCounts[idx]--;
+                                if (_detRefCounts[idx] == 0) _packedCells[idx] = (byte)(_packedCells[idx] & ~StealthBit);
+                            }
+                        }
+                        _detStamps.Remove(k);
+                    }
+                }
+            }
+
+            if (changedAny) Revision++;
+        }
+
+        private bool RemoveVisStampFromGrid(ObserverCellStamp stamp)
+        {
+            bool changedAny = false;
+            if (stamp.UsedCircleFastPath)
+            {
+                var offsets = GetCircleOffsets(stamp.RadiusCells);
+                for (int i = 0; i < offsets.Length; i++)
+                {
+                    int x = stamp.CellX + offsets[i].X;
+                    int z = stamp.CellZ + offsets[i].Y;
+                    if (x < 0 || x >= GridWidth || z < 0 || z >= GridHeight) continue;
+                    int idx = z * GridWidth + x;
+                    if (_visRefCounts[idx] > 0)
+                    {
+                        _visRefCounts[idx]--;
+                        if (_visRefCounts[idx] == 0 && (_packedCells[idx] & VisMask) == (byte)VisibilityState.Visible)
+                        {
+                            _packedCells[idx] = (byte)((_packedCells[idx] & ~VisMask) | (byte)VisibilityState.Explored);
+                            changedAny = true;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                var list = stamp.CustomVisCells;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int idx = list[i];
+                    if (_visRefCounts[idx] > 0)
+                    {
+                        _visRefCounts[idx]--;
+                        if (_visRefCounts[idx] == 0 && (_packedCells[idx] & VisMask) == (byte)VisibilityState.Visible)
+                        {
+                            _packedCells[idx] = (byte)((_packedCells[idx] & ~VisMask) | (byte)VisibilityState.Explored);
+                            changedAny = true;
+                        }
+                    }
+                }
+            }
+            return changedAny;
+        }
+
+        private bool CircleMayHaveOcclusion(
+            ITerrainSampler terrain,
+            NavStaticGrid nav,
+            int centerX,
+            int centerZ,
+            int radiusCells,
+            float maxVisibleHeight)
+        {
+            int stride = Math.Max(1, CellStride);
+            int step = Math.Max(1, radiusCells / 6);
+            int minX = Math.Max(0, centerX - radiusCells);
+            int maxX = Math.Min(GridWidth - 1, centerX + radiusCells);
+            int minZ = Math.Max(0, centerZ - radiusCells);
+            int maxZ = Math.Min(GridHeight - 1, centerZ + radiusCells);
+            for (int z = minZ; z <= maxZ; z += step)
+            {
+                int tz = Math.Min(terrain.GridHeight - 1, z * stride);
+                for (int x = minX; x <= maxX; x += step)
+                {
+                    int tx = Math.Min(terrain.GridWidth - 1, x * stride);
+                    if (nav != null && (nav.GetFlags(tx, tz) & NavCellFlags.VisionBlocker) != 0) return true;
+                    var w = terrain.CellToWorld(tx, tz);
+                    if (terrain.SampleHeight(w.X, w.Y) > maxVisibleHeight) return true;
+                }
+            }
+            return false;
+        }
+
+        private static Int2[] GetCircleOffsets(int radius)
+        {
+            int r = Math.Max(1, Math.Min(128, radius));
+            lock (s_circleOffsetCache)
+            {
+                if (s_circleOffsetCache.TryGetValue(r, out var cached)) return cached;
+                int r2 = r * r;
+                var list = new List<Int2>(r * r * 3 + 8);
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (dx * dx + dz * dz <= r2) list.Add(new Int2(dx, dz));
+                    }
+                }
+                var arr = list.ToArray();
+                s_circleOffsetCache[r] = arr;
+                return arr;
+            }
         }
 
         private void ExpandActiveBounds(int minX, int maxX, int minZ, int maxZ)

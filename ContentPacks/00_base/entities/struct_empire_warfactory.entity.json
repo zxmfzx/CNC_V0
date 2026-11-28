@@ -28,5 +28,13 @@
     "role": "Production",
     "aiUsageHint": "RA3 Empire 帝国机甲工厂"
   },
-  "nanoCoreEntityId": "unit_empire_core_warfactory"
+  "nanoCoreEntityId": "unit_empire_core_warfactory",
+  "factoryExitStartOffset": [
+    0.0,
+    0.4
+  ],
+  "factoryRallyOffset": [
+    0.0,
+    9.8
+  ]
 }

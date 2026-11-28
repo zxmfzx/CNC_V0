@@ -17,6 +17,8 @@ namespace Cnc.Simulation
         public void TickWeapons(float dt, List<SimEntity> entities, SpatialHashGrid spatialHash, List<SimEntity> scratch)
         {
             var db = _world.Database;
+            bool useStaggeredScan = entities.Count > 160;
+            int tickBucket = (int)(_world.WorldTick & 3L);
 
             for (int i = 0; i < entities.Count; i++)
             {
@@ -36,6 +38,13 @@ namespace Cnc.Simulation
 
                 int wCount = Math.Min(attacker.WeaponCooldowns.Length, attacker.Spec.WeaponIds?.Count ?? 0);
                 if (wCount == 0) continue;
+
+                // Stagger idle auto-target spatial scans across 4 tick buckets in large battles (zero impact on explicit targets or reload timing!)
+                bool allowSpatialAutoScan = !useStaggeredScan ||
+                    attacker.TargetEntityId > 0 ||
+                    attacker.ForceAttackGroundActive ||
+                    (i & 3) == tickBucket;
+                if (!allowSpatialAutoScan) continue;
 
                 bool aimedTurret = false;
                 bool isMoving = attacker.Velocity.LengthSquared > 0.04f;
@@ -131,7 +140,9 @@ namespace Cnc.Simulation
                 var p = projectiles[i];
                 if (!p.IsActive)
                 {
-                    projectiles.RemoveAt(i);
+                    int lastIdx = projectiles.Count - 1;
+                    projectiles[i] = projectiles[lastIdx];
+                    projectiles.RemoveAt(lastIdx);
                     continue;
                 }
 
@@ -179,7 +190,9 @@ namespace Cnc.Simulation
                 {
                     p.IsActive = false;
                     ApplyWeaponImpact(p.OwnerSeatId, p.SourceEntityId, p.Weapon, p.Position, p.Velocity.Normalized(), directTarget, spatialHash, scratch);
-                    projectiles.RemoveAt(i);
+                    int lastIdx = projectiles.Count - 1;
+                    projectiles[i] = projectiles[lastIdx];
+                    projectiles.RemoveAt(lastIdx);
                 }
             }
         }
@@ -284,7 +297,7 @@ namespace Cnc.Simulation
                 }
             }
 
-            spatialHash.QueryCircleXZ(attacker.Position, searchRadius, scratch);
+            spatialHash.QueryHostilesCircleXZ(attacker.OwnerSeatId, attacker.Position, searchRadius, scratch);
             SimEntity best = null;
             float bestDist = searchRadius;
 
@@ -301,6 +314,10 @@ namespace Cnc.Simulation
                     bestDist = d;
                     best = cand;
                 }
+            }
+            if (best != null)
+            {
+                attacker.TargetEntityId = best.EntityId;
             }
             return best;
         }

@@ -70,6 +70,10 @@ namespace Cnc.Rendering
         private readonly List<InstanceRecord> _allRecords = new List<InstanceRecord>(1024);
         private readonly Dictionary<int, InstanceRecord> _obstacleRecords = new Dictionary<int, InstanceRecord>(256);
         private readonly List<InstanceRecord> _tier3Records = new List<InstanceRecord>(512);
+        private readonly Dictionary<long, List<InstanceRecord>> _tier3Buckets = new Dictionary<long, List<InstanceRecord>>(256);
+        private int _indexedTier3Count;
+        private const float Tier3BucketSizeMeters = 8.0f;
+        private const float InvTier3BucketSize = 1.0f / Tier3BucketSizeMeters;
         private readonly Dictionary<string, StumpBatchGroup> _stumpGroups = new Dictionary<string, StumpBatchGroup>(StringComparer.OrdinalIgnoreCase);
         private readonly List<ToppleAnimation> _activeTopples = new List<ToppleAnimation>(32);
         private readonly Plane[] _frustumPlanes = new Plane[6];
@@ -341,9 +345,29 @@ namespace Cnc.Rendering
             }
         }
 
+        private static long EncodeTier3BucketKey(int bx, int bz) => ((long)(uint)bx << 32) | (uint)bz;
+
+        private void EnsureTier3SpatialIndex()
+        {
+            while (_indexedTier3Count < _tier3Records.Count)
+            {
+                var rec = _tier3Records[_indexedTier3Count++];
+                int bx = Mathf.FloorToInt(rec.Position.x * InvTier3BucketSize);
+                int bz = Mathf.FloorToInt(rec.Position.z * InvTier3BucketSize);
+                long key = EncodeTier3BucketKey(bx, bz);
+                if (!_tier3Buckets.TryGetValue(key, out var list))
+                {
+                    list = new List<InstanceRecord>(8);
+                    _tier3Buckets[key] = list;
+                }
+                list.Add(rec);
+            }
+        }
+
         public void TickVehicleClutterReactions(SimulationWorld world)
         {
             if (world == null || _tier3Records.Count == 0) return;
+            EnsureTier3SpatialIndex();
             var entities = world.Entities;
             for (int eIdx = 0; eIdx < entities.Count; eIdx++)
             {
@@ -354,18 +378,36 @@ namespace Cnc.Rendering
                 if (ent.Velocity.LengthSquared < 0.04f) continue;
 
                 float vehR = Mathf.Max(1.1f, ent.Spec.FootprintRadiusMeters * 0.92f);
-                Vector3 velDir = new Vector3(ent.Velocity.X, 0f, ent.Velocity.Z).normalized;
+                int cbX = Mathf.FloorToInt(ent.Position.X * InvTier3BucketSize);
+                int cbZ = Mathf.FloorToInt(ent.Position.Z * InvTier3BucketSize);
+                Vector3 velDir = default;
+                bool hasVelDir = false;
 
-                for (int i = 0; i < _tier3Records.Count; i++)
+                for (int dz = -1; dz <= 1; dz++)
                 {
-                    var rec = _tier3Records[i];
-                    if (!rec.Alive) continue;
-                    float dx = rec.Position.x - ent.Position.X;
-                    float dz = rec.Position.z - ent.Position.Z;
-                    float hitR = vehR + rec.ReactionRadius;
-                    if (dx * dx + dz * dz > hitR * hitR) continue;
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (!_tier3Buckets.TryGetValue(EncodeTier3BucketKey(cbX + dx, cbZ + dz), out var bucket))
+                        {
+                            continue;
+                        }
+                        for (int i = 0; i < bucket.Count; i++)
+                        {
+                            var rec = bucket[i];
+                            if (!rec.Alive) continue;
+                            float rx = rec.Position.x - ent.Position.X;
+                            float rz = rec.Position.z - ent.Position.Z;
+                            float hitR = vehR + rec.ReactionRadius;
+                            if (rx * rx + rz * rz > hitR * hitR) continue;
 
-                    KillInstanceRecord(rec, velDir, playTopple: rec.Tier == EnvPropLayerTier.VisualTopple, spawnStump: false);
+                            if (!hasVelDir)
+                            {
+                                velDir = new Vector3(ent.Velocity.X, 0f, ent.Velocity.Z).normalized;
+                                hasVelDir = true;
+                            }
+                            KillInstanceRecord(rec, velDir, playTopple: rec.Tier == EnvPropLayerTier.VisualTopple, spawnStump: false);
+                        }
+                    }
                 }
             }
         }

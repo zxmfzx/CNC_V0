@@ -169,8 +169,12 @@ def pick_full_animations(
                 sc = 60 + ch_bonus
             consider("Die", sc, f"Die__{raw_id}", a, chs, False)
 
+        elif st_low == "door":
+            sc = 100 + ch_bonus
+            consider("Door", sc, f"Door__{raw_id}", a, chs, False)
+
     out = []
-    for key in ("Build", "FirePrimary", "Idle", "Move", "Die"):
+    for key in ("Build", "FirePrimary", "Idle", "Move", "Die", "Door"):
         if key in best:
             _, clip_name, anim_obj, chs, loop = best[key]
             a_copy = dict(anim_obj)

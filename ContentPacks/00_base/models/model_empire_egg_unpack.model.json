@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_egg_unpack",
+  "category": "Prop",
+  "meshUri": "pack://models/empire/JapanEggUnpack.glb",
+  "transform": {
+    "uniformScale": 1.12,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUEgg": "mat_ra3_juegg"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JUEGG_UNPACK",
+      "loop": false
+    }
+  }
+}

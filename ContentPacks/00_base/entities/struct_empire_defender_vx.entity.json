@@ -25,11 +25,15 @@
     4
   ],
   "weaponIds": [
-    "wpn_aa_missile_vx"
+    "wpn_photon_rocket"
   ],
   "aiCard": {
     "role": "BaseDefense",
     "aiUsageHint": "RA3 Empire 防御者-VX"
   },
-  "nanoCoreEntityId": "unit_empire_core_defender_vx"
+  "nanoCoreEntityId": "unit_empire_core_defender_vx",
+  "deployIntoEntityId": "struct_empire_defender_vx_aa",
+  "deployTransitionModelId": "model_empire_defender_vx_trans",
+  "deployTransitionDurationSec": 1.0,
+  "deployTransitionReverse": false
 }
