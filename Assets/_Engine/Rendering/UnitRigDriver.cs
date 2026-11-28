@@ -53,11 +53,11 @@ namespace Cnc.Rendering
         private bool _doorShouldOpen;
         private const float DoorTransitionSec = 0.66f;
 
-        // Tracked vehicle locomotion feedback (tread UV scroll + gentle suspension pitch/rumble)
+        // Tracked vehicle locomotion feedback (tread UV scroll along U-axis + gentle suspension pitch/rumble)
         private bool _isTrackedVehicle;
         private bool _isMovingNow;
         private bool _wasMovingPrev;
-        private float _treadScrollV;
+        private float _treadScrollU;
         private float _moveAnimPhase;
         private float _pitchVelocityImpulse;
         private float _currentSuspensionPitch;
@@ -117,7 +117,7 @@ namespace Cnc.Rendering
             _isTrackedVehicle = isTrackedVehicle;
             _isMovingNow = false;
             _wasMovingPrev = false;
-            _treadScrollV = 0f;
+            _treadScrollU = 0f;
             _moveAnimPhase = 0f;
             _pitchVelocityImpulse = 0f;
             _currentSuspensionPitch = 0f;
@@ -405,7 +405,10 @@ namespace Cnc.Rendering
             if (!string.Equals(_activeLogicalState, desiredState, StringComparison.Ordinal))
             {
                 _activeLogicalState = desiredState;
-                TryPlayMappedAnimation(desiredState);
+                if (!TryPlayMappedAnimation(desiredState))
+                {
+                    PauseLayer0Animation();
+                }
             }
         }
 
@@ -521,14 +524,16 @@ namespace Cnc.Rendering
         {
             if (_isMovingNow && _treadRenderers.Count > 0)
             {
-                _treadScrollV = (_treadScrollV - dt * 1.85f) % 1f;
+                // All RA3 *_TREADS meshes unwrap track circumference along U (span 2.5~6.5) and width across V (0.6~0.9),
+                // so scrolling U (BaseMap_ST.z) rolls treads forward/backward along the hull instead of sideways.
+                _treadScrollU = (_treadScrollU - dt * 1.65f) % 1f;
                 _mpb ??= new MaterialPropertyBlock();
                 for (int i = 0; i < _treadRenderers.Count; i++)
                 {
                     var r = _treadRenderers[i];
                     if (r == null) continue;
                     r.GetPropertyBlock(_mpb);
-                    _mpb.SetVector(BaseMapStId, new Vector4(1f, 1f, 0f, _treadScrollV));
+                    _mpb.SetVector(BaseMapStId, new Vector4(1f, 1f, _treadScrollU, 0f));
                     r.SetPropertyBlock(_mpb);
                 }
             }
@@ -608,10 +613,14 @@ namespace Cnc.Rendering
         private void ClearWipeMpb()
         {
             if (_wipeRenderers.Count == 0) return;
+            _mpb ??= new MaterialPropertyBlock();
             for (int i = 0; i < _wipeRenderers.Count; i++)
             {
                 var r = _wipeRenderers[i];
-                if (r != null) r.SetPropertyBlock(null);
+                if (r == null) continue;
+                r.GetPropertyBlock(_mpb);
+                _mpb.SetVector(BuildClipParamsId, Vector4.zero);
+                r.SetPropertyBlock(_mpb);
             }
         }
 
@@ -692,6 +701,18 @@ namespace Cnc.Rendering
                 _doorState.time = _doorNormalized * _doorClipLength;
             }
             _legacyAnim.Sample();
+        }
+
+        private void PauseLayer0Animation()
+        {
+            if (_activeState != null)
+            {
+                _activeState.enabled = false;
+                _activeState.weight = 0f;
+                _activeState = null;
+            }
+            _activeClipLength = 0f;
+            _activeClipTime = 0f;
         }
 
         private void StopActiveAnimation()

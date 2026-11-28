@@ -167,7 +167,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4a9b31db139bb14eae62b9d8a1302d2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Cnc.Rendering::Cnc.Rendering.BattlefieldBootstrap
-  defaultMapId: ra2_island_fortress
+  defaultMapId: archipelago_2p
   enforceLocalFogOfWar: 1
 --- !u!4 &1911102891
 Transform:

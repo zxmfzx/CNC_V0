@@ -25,6 +25,8 @@ namespace Cnc.Rendering
         private SeatObservationSnapshot _cachedObservation;
         private readonly List<int> _selectedIds = new List<int>();
         private readonly HashSet<int> _selectedLookup = new HashSet<int>();
+        private readonly List<SimEntity> _hoverQueryBuffer = new List<SimEntity>(32);
+        private readonly List<SimEntity> _hoverAirQueryBuffer = new List<SimEntity>(16);
         private bool _isDragging;
         private Vector2 _dragStartScreen;
         private Vector2 _dragCurrentScreen;
@@ -318,7 +320,9 @@ namespace Cnc.Rendering
             _attackMoveArmed = false;
             _placementDeployerEntityId = -1;
             _activeBuildStructureId = structureDefId;
-            _placementYawDeg = 0f;
+            // Auto-orient default 4-way facing toward map center (0, 0) from base/camera position; scroll wheel overrides anytime
+            Float3 refPos = ResolvePlacementReferencePosition();
+            _placementYawDeg = ResolveDefaultCardinalYawTowardCenter(refPos);
             if (_cameraController != null) _cameraController.SuppressScrollZoom = true;
             ShowPlacementGhostForCurrentSpec();
             string disp = ResolveDefDisplayName(structureDefId);
@@ -332,15 +336,48 @@ namespace Cnc.Rendering
             _attackMoveArmed = false;
             _placementDeployerEntityId = deployerEntityId;
             _activeBuildStructureId = targetStructureDefId;
-            _placementYawDeg = 0f;
-            if (_world != null && _world.TryGetEntity(deployerEntityId, out var deployer))
-            {
-                _placementYawDeg = SimulationWorld.NormalizeCardinalYawDeg(deployer.YawDeg);
-            }
+            // Auto-orient default 4-way facing toward map center (0, 0) from deployer's location; scroll wheel overrides anytime
+            Float3 refPos = (_world != null && _world.TryGetEntity(deployerEntityId, out var deployer))
+                ? deployer.Position
+                : ResolvePlacementReferencePosition();
+            _placementYawDeg = ResolveDefaultCardinalYawTowardCenter(refPos);
             if (_cameraController != null) _cameraController.SuppressScrollZoom = true;
             ShowPlacementGhostForCurrentSpec();
             string disp = ResolveDefDisplayName(targetStructureDefId);
             SetStatus($"选址展开：{disp}（滚轮切换4向，左键选址展开，右键/Esc 取消）", isError: false);
+        }
+
+        private Float3 ResolvePlacementReferencePosition()
+        {
+            if (_world != null && _seat != null)
+            {
+                var mainBase = _world.GetPrimaryMainBase(_seat.SeatId);
+                if (mainBase != null && mainBase.IsAlive)
+                {
+                    return mainBase.Position;
+                }
+            }
+            if (_cameraController != null)
+            {
+                Vector3 focus = _cameraController.FocusXZ;
+                return new Float3(focus.x, 0f, focus.z);
+            }
+            return default;
+        }
+
+        private static float ResolveDefaultCardinalYawTowardCenter(Float3 refPos)
+        {
+            float toX = -refPos.X;
+            float toZ = -refPos.Z;
+            if (toX * toX + toZ * toZ < 16f)
+            {
+                return 180f; // Near map center: face South toward camera so front ramp is clearly visible
+            }
+            if (Mathf.Abs(toX) > Mathf.Abs(toZ) + 1f)
+            {
+                return toX >= 0f ? 90f : 270f;
+            }
+            return toZ >= 0f ? 0f : 180f;
         }
 
         private void ShowPlacementGhostForCurrentSpec()
@@ -569,10 +606,18 @@ namespace Cnc.Rendering
             }
 
             HandleHotkeys();
-            SyncCompletedTransformSelection();
             UpdateHoveredEntity();
             HandleSelectionInput();
             HandleOrderInput();
+        }
+
+        /// <summary>
+        /// Invoked by BattlefieldBootstrap inside the fixed-step simulation loop right after each world.Step(),
+        /// guaranteeing zero missed EntityDeployed events across multi-tick frames or active placement/tool modes.
+        /// </summary>
+        public void ConsumeSimStepEvents()
+        {
+            SyncCompletedTransformSelection();
         }
 
         private void SyncCompletedTransformSelection()
@@ -595,6 +640,20 @@ namespace Cnc.Rendering
             }
         }
 
+        private bool IsEntityVisibleToLocalSeat(SimEntity e)
+        {
+            if (e == null || !e.IsAlive) return false;
+            if (_seat == null || e.OwnerSeatId == _seat.SeatId) return true;
+            var fog = _seat.FogState;
+            var terrain = _world?.Map?.Terrain;
+            if (fog == null || terrain == null) return true;
+            var tCell = terrain.WorldToCell(e.Position.X, e.Position.Z);
+            var fCell = fog.TerrainToFogCell(tCell.X, tCell.Y);
+            if (fog.GetCellVisibility(fCell.X, fCell.Y) != VisibilityState.Visible) return false;
+            if (e.Spec != null && e.Spec.IsStealth && !fog.IsStealthDetectedAt(fCell.X, fCell.Y)) return false;
+            return true;
+        }
+
         private void UpdateHoveredEntity()
         {
             _hoveredEntityId = -1;
@@ -604,14 +663,71 @@ namespace Cnc.Rendering
             }
 
             Vector2 mouse = CncInputReader.MousePosition;
+            Ray ray = _camera.ScreenPointToRay(mouse);
             int bestId = -1;
             float bestDist = 36f;
 
-            var entities = _world.Entities;
-            for (int i = 0; i < entities.Count; i++)
+            // O(1) spatial-grid neighborhood query around mouse ground & air-altitude ray hits
+            // (eliminates O(10,000) per-frame screen projections and enforces Fog-of-War visibility!)
+            bool usedSpatial = false;
+            var grid = _world.SpatialGrid;
+            if (grid != null && grid.ActiveEntryCount > 0)
             {
-                var e = entities[i];
-                if (!e.IsAlive) continue;
+                Vector3 groundPt;
+                bool hasGround = Physics.Raycast(ray, out var hit, 4000f);
+                if (hasGround)
+                {
+                    groundPt = hit.point;
+                }
+                else if (Mathf.Abs(ray.direction.y) > 1e-4f)
+                {
+                    float tPlane = -ray.origin.y / ray.direction.y;
+                    hasGround = tPlane > 0f && tPlane < 4000f;
+                    groundPt = hasGround ? (ray.origin + ray.direction * tPlane) : Vector3.zero;
+                }
+                else
+                {
+                    groundPt = Vector3.zero;
+                }
+
+                if (hasGround)
+                {
+                    usedSpatial = true;
+                    grid.QueryCircleXZ(new Float3(groundPt.x, groundPt.y, groundPt.z), 26f, _hoverQueryBuffer);
+                    EvaluateHoverCandidates(_hoverQueryBuffer, mouse, ref bestId, ref bestDist);
+
+                    // Secondary slice at cruising aircraft altitude (~14m above ground) so high-altitude air units hover cleanly
+                    if (Mathf.Abs(ray.direction.y) > 1e-4f)
+                    {
+                        float airY = groundPt.y + 14f;
+                        float tAir = (airY - ray.origin.y) / ray.direction.y;
+                        if (tAir > 0f && tAir < 4000f)
+                        {
+                            Vector3 airPt = ray.origin + ray.direction * tAir;
+                            if ((airPt - groundPt).sqrMagnitude > 36f)
+                            {
+                                grid.QueryCircleXZ(new Float3(airPt.x, airPt.y, airPt.z), 18f, _hoverAirQueryBuffer);
+                                EvaluateHoverCandidates(_hoverAirQueryBuffer, mouse, ref bestId, ref bestDist);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!usedSpatial)
+            {
+                EvaluateHoverCandidates(_world.Entities, mouse, ref bestId, ref bestDist);
+            }
+
+            _hoveredEntityId = bestId;
+        }
+
+        private void EvaluateHoverCandidates(IReadOnlyList<SimEntity> candidates, Vector2 mouse, ref int bestId, ref float bestDist)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var e = candidates[i];
+                if (!IsEntityVisibleToLocalSeat(e)) continue;
                 Vector3 sp = _camera.WorldToScreenPoint(new Vector3(e.Position.X, e.Position.Y + 1f, e.Position.Z));
                 if (sp.z <= 0f) continue;
                 float d = Vector2.Distance(new Vector2(sp.x, sp.y), mouse);
@@ -621,7 +737,6 @@ namespace Cnc.Rendering
                     bestId = e.EntityId;
                 }
             }
-            _hoveredEntityId = bestId;
         }
 
         private void UpdateStructureToolMode()
@@ -691,13 +806,18 @@ namespace Cnc.Rendering
 
                 if (hasHit)
                 {
-                    float r = Mathf.Max(4.0f, e.Spec.FootprintRadiusMeters + 1.8f);
-                    float dWorld = Vector2.Distance(new Vector2(hitPoint.x, hitPoint.z), new Vector2(e.Position.X, e.Position.Z));
-                    if (dWorld <= r && dWorld < bestScore)
+                    SimulationWorld.GetRotatedStructureFootprintMeters(e.Spec, e.YawDeg, out float wm, out float hm);
+                    float dx = Mathf.Abs(hitPoint.x - e.Position.X);
+                    float dz = Mathf.Abs(hitPoint.z - e.Position.Z);
+                    if (dx <= wm * 0.5f + 1.4f && dz <= hm * 0.5f + 1.4f)
                     {
-                        bestScore = dWorld;
-                        bestId = e.EntityId;
-                        continue;
+                        float dWorld = Mathf.Sqrt(dx * dx + dz * dz);
+                        if (dWorld < bestScore)
+                        {
+                            bestScore = dWorld;
+                            bestId = e.EntityId;
+                            continue;
+                        }
                     }
                 }
 

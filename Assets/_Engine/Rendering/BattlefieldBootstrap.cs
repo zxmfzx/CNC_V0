@@ -25,7 +25,7 @@ namespace Cnc.Rendering
             s_hudFactory = factory;
         }
 
-        [SerializeField] private string defaultMapId = "ra2_island_fortress";
+        [SerializeField] private string defaultMapId = "archipelago_2p";
         [SerializeField] private bool enforceLocalFogOfWar = true;
 
         private DisposableScope _matchScope;
@@ -208,26 +208,57 @@ namespace Cnc.Rendering
             _world = new SimulationWorld(_db, _map);
             MapView.VeinCarpet?.BindWorld(_world);
 
-            var fac1 = ResolveSeatFactionFromMap(1) ?? (_db.Factions.Count > 0 ? _db.Factions[0] : null);
-            var fac2 = ResolveSeatFactionFromMap(2) ?? (_db.Factions.Count > 1 ? _db.Factions[1] : fac1);
-
-            var seats = MatchInitializer.InitializeSkirmish(_world, new[]
+            // Dynamically initialize all seats declared by the map (supports 2P / 4P / 6P / 8P maps cleanly!)
+            var seatIds = new List<int>(8);
+            var mapSpawns = _map.Spec.GameplayAnchors?.SpawnPoints;
+            if (mapSpawns != null)
             {
-                new MatchInitializer.MatchSeatConfig
+                for (int i = 0; i < mapSpawns.Count; i++)
                 {
-                    SeatId = 1,
-                    FactionId = fac1?.Id ?? "faction_empire",
-                    HouseColorSlot = fac1?.DefaultColorSlot ?? 3,
-                    IsHuman = true
-                },
-                new MatchInitializer.MatchSeatConfig
-                {
-                    SeatId = 2,
-                    FactionId = fac2?.Id ?? "faction_soviet",
-                    HouseColorSlot = fac2?.DefaultColorSlot ?? 2,
-                    IsHuman = false
+                    int sid = mapSpawns[i].SeatIndex > 0 ? mapSpawns[i].SeatIndex : (i + 1);
+                    if (!seatIds.Contains(sid)) seatIds.Add(sid);
                 }
-            });
+            }
+            if (seatIds.Count < 2)
+            {
+                seatIds.Clear();
+                seatIds.Add(1);
+                seatIds.Add(2);
+            }
+            seatIds.Sort();
+
+            int[] fallbackColorPalette = { 3, 2, 1, 4, 5, 6, 7, 8, 9, 10 };
+            var usedColors = new HashSet<int>();
+            var seatConfigs = new List<MatchInitializer.MatchSeatConfig>(seatIds.Count);
+            for (int i = 0; i < seatIds.Count; i++)
+            {
+                int sid = seatIds[i];
+                var fac = ResolveSeatFactionFromMap(sid) ?? (_db.Factions.Count > 0 ? _db.Factions[i % _db.Factions.Count] : null);
+                int preferredSlot = fac != null && fac.DefaultColorSlot > 0
+                    ? fac.DefaultColorSlot
+                    : fallbackColorPalette[i % fallbackColorPalette.Length];
+                if (!usedColors.Add(preferredSlot))
+                {
+                    for (int c = 0; c < fallbackColorPalette.Length; c++)
+                    {
+                        if (usedColors.Add(fallbackColorPalette[c]))
+                        {
+                            preferredSlot = fallbackColorPalette[c];
+                            break;
+                        }
+                    }
+                }
+
+                seatConfigs.Add(new MatchInitializer.MatchSeatConfig
+                {
+                    SeatId = sid,
+                    FactionId = fac?.Id ?? "faction_empire",
+                    HouseColorSlot = preferredSlot,
+                    IsHuman = i == 0
+                });
+            }
+
+            var seats = MatchInitializer.InitializeSkirmish(_world, seatConfigs);
 
             _humanSeat = seats.Count > 0 ? seats[0] : null;
             _aiSeat = seats.Count > 1 ? seats[1] : null;
@@ -313,6 +344,7 @@ namespace Cnc.Rendering
                 _world.Step(fixedStep);
                 _lastSimTickMs = (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
                 _viewSync.ConsumeSimEvents();
+                _humanInput?.ConsumeSimStepEvents();
                 MapView?.ScatterInstancer?.TickVehicleClutterReactions(_world);
                 OnAfterSimTick?.Invoke();
                 ticked = true;

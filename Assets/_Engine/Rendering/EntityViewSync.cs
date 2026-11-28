@@ -130,7 +130,7 @@ namespace Cnc.Rendering
                 {
                     if (_scatterInstancer != null && _world.TryGetEntity(ev.SourceEntityId, out var spawnedEnt) && spawnedEnt.IsStructure)
                     {
-                        SimulationWorld.GetStructureFootprintMeters(spawnedEnt.Spec, out float wm, out float hm);
+                        SimulationWorld.GetRotatedStructureFootprintMeters(spawnedEnt.Spec, spawnedEnt.YawDeg, out float wm, out float hm);
                         _scatterInstancer.OnStructurePlaced(pos, wm, hm);
                     }
                 }

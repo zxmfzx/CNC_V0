@@ -14,6 +14,8 @@ namespace Cnc.Rendering
         public const string ShaderUiCardVeil = "CNC/UiCardVeil";
         public const string ShaderWorldHealthBar = "CNC/WorldHealthBarInstanced";
         public const string ShaderWaterRipple = "CNC/WaterRippleInstanced";
+        public const string ShaderBuildGhostHologram = "CNC/BuildGhostHologram";
+        public const string ShaderBuildFootprintGrid = "CNC/BuildFootprintGrid";
 
         // Global StyleDirector Uniforms (outside UnityPerMaterial to keep SRP Batcher 100% alive)
         public static readonly int GlobalReadabilityParams = Shader.PropertyToID("_CncReadabilityParams");

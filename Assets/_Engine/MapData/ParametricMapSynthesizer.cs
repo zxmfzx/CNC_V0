@@ -657,7 +657,7 @@ namespace Cnc.MapData
                 Float2 bestMouth = default;
                 Float2 bestOut = default;
 
-                float[] alongFractions = { 0f, 0.42f, -0.42f };
+                float[] alongFractions = { 0f, 0.42f, -0.42f, 0.68f, -0.68f };
                 for (int s = 0; s < sides.Length; s++)
                 {
                     var side = sides[s];

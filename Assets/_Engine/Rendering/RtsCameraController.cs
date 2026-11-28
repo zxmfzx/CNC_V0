@@ -444,19 +444,19 @@ namespace Cnc.Rendering
             Shader.SetGlobalVector(s_cameraFocusPosId, new Vector4(target.x, target.y, target.z, Mathf.Max(2f, _height)));
         }
 
-        // 计算不含手动偏移的纯高度联动基准俯角（默认高度对齐基准角，近景压低 5 度、最高 195m 抬升 12 度）
+        // 计算不含手动偏移的纯高度联动基准俯角（帝国时代4全景风格：默认 48°，近景平滑压低至 36° 看3D立面细节，远景抬升至 60° 总览大兵团）
         private float ComputeBaseZoomPitchDeg()
         {
             float minH = _rules.MinHeightMeters;
             float maxH = EffectiveMaxHeight;
-            float defaultH = Mathf.Clamp(_rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 68f, minH, maxH);
-            float basePitch = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 38f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
+            float defaultH = Mathf.Clamp(_rules.DefaultHeightMeters > 1f ? _rules.DefaultHeightMeters : 72f, minH, maxH);
+            float basePitch = Mathf.Clamp(_rules.DefaultPitchDeg > 5f ? _rules.DefaultPitchDeg : 48f, _rules.MinPitchDeg, _rules.MaxPitchDeg);
 
             float pitchDelta = 0f;
             if (_height < defaultH && defaultH > minH + 0.5f)
             {
                 float tIn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(defaultH, minH, _height));
-                pitchDelta = -5.0f * tIn;
+                pitchDelta = -12.0f * tIn;
             }
             else if (_height > defaultH && maxH > defaultH + 0.5f)
             {

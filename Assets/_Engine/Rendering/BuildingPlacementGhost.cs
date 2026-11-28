@@ -15,26 +15,32 @@ namespace Cnc.Rendering
     /// </summary>
     internal sealed class BuildingPlacementGhost : IDisposable
     {
-        private static readonly int GhostColorId = Shader.PropertyToID("_GhostColor");
-        private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
+        private static readonly int IsInvalidId = Shader.PropertyToID("_IsInvalid");
+        private static readonly int GhostAlphaId = Shader.PropertyToID("_GhostAlpha");
+        private static readonly int TintColorId = Shader.PropertyToID("_TintColor");
+        private static readonly int SurfacePropId = Shader.PropertyToID("_Surface");
+        private static readonly int SrcBlendPropId = Shader.PropertyToID("_SrcBlend");
+        private static readonly int DstBlendPropId = Shader.PropertyToID("_DstBlend");
+        private static readonly int ZWritePropId = Shader.PropertyToID("_ZWrite");
 
-        private static readonly Color ValidInteriorColor = new Color(0.14f, 0.88f, 0.60f, 0.42f);
-        private static readonly Color ValidRimColor = new Color(0.36f, 1.0f, 0.84f, 0.95f);
-        private static readonly Color InvalidInteriorColor = new Color(0.98f, 0.16f, 0.14f, 0.46f);
-        private static readonly Color InvalidRimColor = new Color(1.0f, 0.40f, 0.30f, 0.95f);
+        private static readonly Color InvalidTintColor = new Color(1.0f, 0.22f, 0.18f, 0.72f);
+        private static readonly Color FallbackValidTint = new Color(0.88f, 0.96f, 0.94f, 0.62f);
+        private static readonly Color FallbackInvalidTint = new Color(1.0f, 0.26f, 0.22f, 0.68f);
 
-        private static readonly Color32 TileValidCol = new Color32(50, 245, 130, 128);
-        private static readonly Color32 TileInvalidCol = new Color32(255, 58, 48, 168);
-        private static readonly Color32 TileOutOfRadiusCol = new Color32(255, 165, 38, 150);
-        private static readonly Color32 ArrowValidCol = new Color32(75, 255, 220, 230);
-        private static readonly Color32 ArrowInvalidCol = new Color32(255, 90, 75, 210);
-        private static readonly Color32 RangeRingCol = new Color32(95, 235, 255, 115);
+        private static readonly Color32 TileValidCol = new Color32(46, 238, 122, 134);
+        private static readonly Color32 TileInvalidCol = new Color32(255, 56, 46, 174);
+        private static readonly Color32 TileOutOfRadiusCol = new Color32(255, 172, 40, 156);
+        private static readonly Color32 ArrowValidCol = new Color32(64, 248, 198, 224);
+        private static readonly Color32 ArrowInvalidCol = new Color32(255, 84, 70, 212);
+        private static readonly Color32 RangeRingCol = new Color32(95, 235, 255, 118);
 
         private readonly SimulationWorld _world;
         private readonly AssetProvider _assets;
         private readonly MaterialPool _materials;
-        private readonly Material _hologramMat;
+        private readonly Shader _ghostShader;
+        private readonly bool _usingCustomGhostShader;
         private readonly Material _gridMat;
+        private readonly List<Material> _activeGhostMaterials = new List<Material>(8);
 
         private GameObject _root;
         private Transform _modelPivot;
@@ -50,6 +56,7 @@ namespace Cnc.Rendering
         private int _loadGeneration;
         private float _visualYawDeg;
         private bool _hasVisualYaw;
+        private bool _lastOverallValid = true;
         private bool _disposed;
 
         // Reusable geometry scratch arrays (zero per-frame GC while dragging placement ghost!)
@@ -70,19 +77,38 @@ namespace Cnc.Rendering
             _assets = assets;
             _materials = materials;
 
-            var holoShader = Shader.Find("CNC/BuildGhostHologram")
+            var customGhost = Shader.Find(CncShaderIds.ShaderBuildGhostHologram);
+            _usingCustomGhostShader = customGhost != null;
+            _ghostShader = customGhost
                 ?? Shader.Find("Universal Render Pipeline/Unlit")
                 ?? Shader.Find(CncShaderIds.ShaderFallbackError);
-            _hologramMat = new Material(holoShader) { name = "CNC_BuildGhostHologramMat" };
-            scope?.Track(_hologramMat, UnityObjectReleaser.Release);
 
-            var gridShader = Shader.Find("CNC/BuildFootprintGrid")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
+            var gridShader = Shader.Find(CncShaderIds.ShaderBuildFootprintGrid);
+            bool customGrid = gridShader != null;
+            gridShader ??= Shader.Find("Universal Render Pipeline/Unlit")
                 ?? Shader.Find(CncShaderIds.ShaderFallbackError);
             _gridMat = new Material(gridShader) { name = "CNC_BuildFootprintGridMat" };
+            if (!customGrid)
+            {
+                ConfigureTransparentFallback(_gridMat, new Color(0.20f, 0.90f, 0.52f, 0.45f), (int)RenderQueue.Transparent + 10);
+            }
             scope?.Track(_gridMat, UnityObjectReleaser.Release);
 
             scope?.Track(this);
+        }
+
+        private static void ConfigureTransparentFallback(Material mat, Color tint, int queue)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty(SurfacePropId)) mat.SetFloat(SurfacePropId, 1f);
+            if (mat.HasProperty(SrcBlendPropId)) mat.SetFloat(SrcBlendPropId, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(DstBlendPropId)) mat.SetFloat(DstBlendPropId, (float)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty(ZWritePropId)) mat.SetFloat(ZWritePropId, 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = queue;
+            if (mat.HasProperty(CncShaderIds.BaseColor)) mat.SetColor(CncShaderIds.BaseColor, tint);
+            else mat.color = tint;
         }
 
         public void Show(EntitySpec spec, float initialYawDeg, int houseColorSlot)
@@ -146,23 +172,35 @@ namespace Cnc.Rendering
                 _modelPivot.localRotation = Quaternion.Euler(0f, _visualYawDeg, 0f);
             }
 
-            // Update 3D hologram material valid/invalid colors
-            if (_hologramMat != null)
-            {
-                if (_hologramMat.HasProperty(GhostColorId))
-                {
-                    _hologramMat.SetColor(GhostColorId, overallValid ? ValidInteriorColor : InvalidInteriorColor);
-                    _hologramMat.SetColor(RimColorId, overallValid ? ValidRimColor : InvalidRimColor);
-                }
-                else
-                {
-                    _hologramMat.color = overallValid ? ValidInteriorColor : InvalidInteriorColor;
-                }
-            }
+            // Update 3D textured ghost valid/invalid state across all cloned submesh materials
+            _lastOverallValid = overallValid;
+            ApplyValidityToGhostMaterials(overallValid);
 
             UpdatePerCellFootprintGrid(snappedPos, targetYaw, enforceBuildRadius, ownerSeatId);
             UpdateExitArrowVisual(snappedPos, _visualYawDeg, overallValid);
             UpdateRangeRingVisual(snappedPos);
+        }
+
+        private void ApplyValidityToGhostMaterials(bool overallValid)
+        {
+            float invalidFlag = overallValid ? 0f : 1f;
+            for (int i = 0; i < _activeGhostMaterials.Count; i++)
+            {
+                var mat = _activeGhostMaterials[i];
+                if (mat == null) continue;
+                if (_usingCustomGhostShader && mat.HasProperty(IsInvalidId))
+                {
+                    mat.SetFloat(IsInvalidId, invalidFlag);
+                }
+                else if (mat.HasProperty(CncShaderIds.BaseColor))
+                {
+                    mat.SetColor(CncShaderIds.BaseColor, overallValid ? FallbackValidTint : FallbackInvalidTint);
+                }
+                else
+                {
+                    mat.color = overallValid ? FallbackValidTint : FallbackInvalidTint;
+                }
+            }
         }
 
         private void EnsureRootHierarchy()
@@ -229,13 +267,16 @@ namespace Cnc.Rendering
                     return;
                 }
 
-                // Strip colliders & animation drivers; apply translucent Fresnel hologram material to every submesh
+                // Strip colliders & animation drivers; clone each submesh's real PBR textures & faction paint
+                // into our 2-pass RA3 placement ghost shader (Depth Prepass + translucent real-color forward pass).
                 var cols = go.GetComponentsInChildren<Collider>(includeInactive: true);
                 for (int i = 0; i < cols.Length; i++) UnityObjectReleaser.Release(cols[i]);
 
                 var anims = go.GetComponentsInChildren<Animation>(includeInactive: true);
                 for (int i = 0; i < anims.Length; i++) anims[i].enabled = false;
 
+                ReleaseGhostMaterials();
+                var clonedBySrc = new Dictionary<Material, Material>(8);
                 var renderers = go.GetComponentsInChildren<Renderer>(includeInactive: true);
                 for (int i = 0; i < renderers.Length; i++)
                 {
@@ -243,11 +284,27 @@ namespace Cnc.Rendering
                     if (r == null) continue;
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     r.receiveShadows = false;
-                    int matCount = Math.Max(1, r.sharedMaterials != null ? r.sharedMaterials.Length : 1);
-                    var holoMats = new Material[matCount];
-                    for (int m = 0; m < matCount; m++) holoMats[m] = _hologramMat;
-                    r.sharedMaterials = holoMats;
+                    var srcMats = r.sharedMaterials;
+                    int matCount = Math.Max(1, srcMats != null ? srcMats.Length : 1);
+                    var ghostMats = new Material[matCount];
+                    for (int m = 0; m < matCount; m++)
+                    {
+                        Material src = (srcMats != null && m < srcMats.Length) ? srcMats[m] : null;
+                        if (src != null && clonedBySrc.TryGetValue(src, out var cachedGhost))
+                        {
+                            ghostMats[m] = cachedGhost;
+                            continue;
+                        }
+
+                        var gMat = CreateTexturedGhostMaterial(src, spec.Id);
+                        if (src != null) clonedBySrc[src] = gMat;
+                        _activeGhostMaterials.Add(gMat);
+                        ghostMats[m] = gMat;
+                    }
+                    r.sharedMaterials = ghostMats;
                 }
+
+                ApplyValidityToGhostMaterials(_lastOverallValid);
 
                 go.transform.localPosition = Vector3.zero;
                 go.transform.localRotation = Quaternion.identity;
@@ -258,6 +315,88 @@ namespace Cnc.Rendering
             {
                 Debug.LogWarning($"[CNC-GHOST] Failed loading 3D hologram for '{spec?.Id}': {ex.Message}");
             }
+        }
+
+        private Material CreateTexturedGhostMaterial(Material src, string specId)
+        {
+            var mat = new Material(_ghostShader)
+            {
+                name = src != null ? $"CNC_Ghost_{specId}_{src.name}" : $"CNC_Ghost_{specId}"
+            };
+
+            Texture baseTex = null;
+            Vector2 baseScale = Vector2.one;
+            Vector2 baseOffset = Vector2.zero;
+            Color baseCol = Color.white;
+            Texture houseMask = null;
+            Color housePrimary = new Color(0.18f, 0.52f, 0.94f, 1f);
+            Color houseAccent = new Color(0.08f, 0.24f, 0.50f, 1f);
+            float alphaCutoff = 0f;
+            float cullMode = (float)CullMode.Back;
+
+            if (src != null)
+            {
+                if (src.HasProperty(CncShaderIds.BaseMap))
+                {
+                    baseTex = src.GetTexture(CncShaderIds.BaseMap);
+                    baseScale = src.GetTextureScale(CncShaderIds.BaseMap);
+                    baseOffset = src.GetTextureOffset(CncShaderIds.BaseMap);
+                }
+                else if (src.mainTexture != null)
+                {
+                    baseTex = src.mainTexture;
+                }
+
+                if (src.HasProperty(CncShaderIds.BaseColor)) baseCol = src.GetColor(CncShaderIds.BaseColor);
+                if (src.HasProperty(CncShaderIds.HouseMaskMap)) houseMask = src.GetTexture(CncShaderIds.HouseMaskMap);
+                if (src.HasProperty(CncShaderIds.HouseColorPrimary)) housePrimary = src.GetColor(CncShaderIds.HouseColorPrimary);
+                if (src.HasProperty(CncShaderIds.HouseColorAccent)) houseAccent = src.GetColor(CncShaderIds.HouseColorAccent);
+                if (src.HasProperty(CncShaderIds.AlphaCutoff)) alphaCutoff = src.GetFloat(CncShaderIds.AlphaCutoff);
+                if (src.HasProperty(CncShaderIds.Cull)) cullMode = src.GetFloat(CncShaderIds.Cull);
+            }
+
+            if (_usingCustomGhostShader)
+            {
+                if (baseTex != null && mat.HasProperty(CncShaderIds.BaseMap))
+                {
+                    mat.SetTexture(CncShaderIds.BaseMap, baseTex);
+                    mat.SetTextureScale(CncShaderIds.BaseMap, baseScale);
+                    mat.SetTextureOffset(CncShaderIds.BaseMap, baseOffset);
+                }
+                if (mat.HasProperty(CncShaderIds.BaseColor)) mat.SetColor(CncShaderIds.BaseColor, baseCol);
+                if (houseMask != null && mat.HasProperty(CncShaderIds.HouseMaskMap)) mat.SetTexture(CncShaderIds.HouseMaskMap, houseMask);
+                if (mat.HasProperty(CncShaderIds.HouseColorPrimary)) mat.SetColor(CncShaderIds.HouseColorPrimary, housePrimary);
+                if (mat.HasProperty(CncShaderIds.HouseColorAccent)) mat.SetColor(CncShaderIds.HouseColorAccent, houseAccent);
+                if (mat.HasProperty(CncShaderIds.AlphaCutoff)) mat.SetFloat(CncShaderIds.AlphaCutoff, alphaCutoff);
+                if (mat.HasProperty(CncShaderIds.Cull)) mat.SetFloat(CncShaderIds.Cull, cullMode);
+                if (mat.HasProperty(TintColorId)) mat.SetColor(TintColorId, InvalidTintColor);
+                if (mat.HasProperty(GhostAlphaId)) mat.SetFloat(GhostAlphaId, 0.68f);
+                if (mat.HasProperty(IsInvalidId)) mat.SetFloat(IsInvalidId, _lastOverallValid ? 0f : 1f);
+            }
+            else
+            {
+                if (baseTex != null && mat.HasProperty(CncShaderIds.BaseMap))
+                {
+                    mat.SetTexture(CncShaderIds.BaseMap, baseTex);
+                    mat.SetTextureScale(CncShaderIds.BaseMap, baseScale);
+                    mat.SetTextureOffset(CncShaderIds.BaseMap, baseOffset);
+                }
+                ConfigureTransparentFallback(mat, _lastOverallValid ? FallbackValidTint : FallbackInvalidTint, (int)RenderQueue.Transparent + 20);
+            }
+
+            return mat;
+        }
+
+        private void ReleaseGhostMaterials()
+        {
+            for (int i = 0; i < _activeGhostMaterials.Count; i++)
+            {
+                if (_activeGhostMaterials[i] != null)
+                {
+                    UnityObjectReleaser.Release(_activeGhostMaterials[i]);
+                }
+            }
+            _activeGhostMaterials.Clear();
         }
 
         private void RebuildAuxiliaryVisuals(EntitySpec spec)
@@ -486,6 +625,7 @@ namespace Cnc.Rendering
                 UnityObjectReleaser.Release(_modelInstance);
                 _modelInstance = null;
             }
+            ReleaseGhostMaterials();
         }
 
         public void Dispose()

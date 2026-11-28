@@ -43,7 +43,20 @@ namespace Cnc.UI
         private readonly Vector4[] _ringBarColors = new Vector4[MaxBatch];
         private readonly Vector4[] _ringBgColors = new Vector4[MaxBatch];
         private readonly Vector4[] _ringBorderColors = new Vector4[MaxBatch];
+        private readonly Plane[] _frustumPlanes = new Plane[6];
         private MaterialPropertyBlock _mpb;
+
+        private bool IsSphereInFrustum(Vector3 center, float radius)
+        {
+            for (int p = 0; p < 6; p++)
+            {
+                if (_frustumPlanes[p].GetDistanceToPoint(center) < -radius)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         private Color _hpHigh = new Color(0.19f, 0.88f, 0.34f, 1f);
         private Color _hpMid = new Color(0.96f, 0.78f, 0.18f, 1f);
@@ -123,6 +136,7 @@ namespace Cnc.UI
             Vector3 camPos = _camera.transform.position;
             Vector4 bgVec = new Vector4(0.05f, 0.06f, 0.08f, 0.86f);
             Vector4 borderVec = new Vector4(0f, 0f, 0f, 0.94f);
+            GeometryUtility.CalculateFrustumPlanes(_camera, _frustumPlanes);
 
             int barCount = 0;
             int ringCount = 0;
@@ -158,6 +172,8 @@ namespace Cnc.UI
                         worldPos = new Vector3(e.Position.X, e.Position.Y, e.Position.Z);
                     }
 
+                    if (!IsSphereInFrustum(worldPos, e.IsStructure ? 18f : 7.5f)) continue;
+
                     EmitBarForEntity(ref barCount, ref ringCount, e.EntityId, e.OwnerSeatId, e.IsStructure, entSpec, footprintR, yawDeg, e.Hp, e.MaxHp, worldPos,
                         billboardRot, camPos, bgVec, borderVec);
                 }
@@ -172,6 +188,8 @@ namespace Cnc.UI
                     var prev = new Vector3(simEnt.PrevPosition.X, simEnt.PrevPosition.Y, simEnt.PrevPosition.Z);
                     var cur = new Vector3(simEnt.Position.X, simEnt.Position.Y, simEnt.Position.Z);
                     Vector3 worldPos = Vector3.Lerp(prev, cur, alpha);
+                    if (!IsSphereInFrustum(worldPos, simEnt.IsStructure ? 18f : 7.5f)) continue;
+
                     float yawDeg = Mathf.LerpAngle(simEnt.PrevYawDeg, simEnt.YawDeg, alpha);
                     float footprintR = simEnt.Spec != null && simEnt.Spec.FootprintRadiusMeters > 0.2f
                         ? simEnt.Spec.FootprintRadiusMeters
@@ -283,7 +301,7 @@ namespace Cnc.UI
                     float hm = footprintRadius * 2.15f;
                     if (spec != null)
                     {
-                        SimulationWorld.GetStructureFootprintMeters(spec, out wm, out hm);
+                        SimulationWorld.GetRotatedStructureFootprintMeters(spec, yawDeg, out wm, out hm);
                         wm = Mathf.Clamp(wm * 1.12f, 4.8f, 26.0f);
                         hm = Mathf.Clamp(hm * 1.12f, 4.8f, 26.0f);
                     }

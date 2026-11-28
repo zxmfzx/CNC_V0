@@ -62,6 +62,7 @@ namespace Cnc.Simulation
         public IReadOnlyList<SimEnvObstacle> EnvObstacles => _envObstacles;
         public IReadOnlyList<SimBridgeSegment> BridgeSegments => _bridgeSegments;
         public IReadOnlyList<SimEvent> LastTickEvents => _tickEvents;
+        public SpatialHashGrid SpatialGrid => _spatialHash;
 
         internal SpatialHashGrid SpatialHash => _spatialHash;
         internal SparseFlowFieldCache FlowFields { get; } = new SparseFlowFieldCache();

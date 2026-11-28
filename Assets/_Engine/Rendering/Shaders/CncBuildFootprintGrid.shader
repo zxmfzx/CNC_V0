@@ -42,7 +42,7 @@ Shader "CNC/BuildFootprintGrid"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                half4  color      : COLOR;
+                half4  color      : TEXCOORD0;
             };
 
             Varyings Vert(Attributes input)

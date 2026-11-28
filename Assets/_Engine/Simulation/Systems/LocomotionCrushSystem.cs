@@ -587,7 +587,7 @@ namespace Cnc.Simulation
             }
 
             var cellWorld = map.Terrain.CellToWorld(cellX, cellZ);
-            SimulationWorld.GetStructureFootprintMeters(factory.Spec, out float wm, out float hm);
+            SimulationWorld.GetRotatedStructureFootprintMeters(factory.Spec, factory.YawDeg, out float wm, out float hm);
             float halfW = wm * 0.5f + 1.5f;
             float halfH = hm * 0.5f + 1.5f;
             return Math.Abs(cellWorld.X - factory.Position.X) <= halfW &&
@@ -601,7 +601,7 @@ namespace Cnc.Simulation
                 ent.ExitingFactoryEntityId = 0;
                 return;
             }
-            SimulationWorld.GetStructureFootprintMeters(factory.Spec, out float wm, out float hm);
+            SimulationWorld.GetRotatedStructureFootprintMeters(factory.Spec, factory.YawDeg, out float wm, out float hm);
             float halfW = wm * 0.5f + 1.2f;
             float halfH = hm * 0.5f + 1.2f;
             if (Math.Abs(ent.Position.X - factory.Position.X) > halfW ||

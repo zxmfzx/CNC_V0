@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "id": "archipelago_4p",
+  "displayName": "沙漠正交群岛 4P (896m 九岛)",
+  "biomeId": "biome_ra2_archipelago",
+  "styleOverrideId": "ra2_coastal_tactical",
+  "bounds": {
+    "widthMeters": 896.0,
+    "heightMeters": 896.0,
+    "borderMarginMeters": 20.0,
+    "cellSizeMeters": 1.0,
+    "minElevationMeters": 0.0,
+    "maxElevationMeters": 28.0,
+    "waterLevelMeters": 4.5,
+    "hasWater": true,
+    "fordMaxDepthMeters": 0.6,
+    "minNavalDraftMeters": 2.0,
+    "chunkSizeMeters": 128.0
+  },
+  "generator": {
+    "enabled": true,
+    "archetype": "ArchipelagoCauseways",
+    "seed": 20261204,
+    "heightmapResolution": 897,
+    "splatResolution": 1024,
+    "baseElevationMeters": 7.6,
+    "macroNoiseAmpMeters": 0.34,
+    "mountainStartInlandMeters": 500.0,
+    "mountainPeakBoostMeters": 0.0,
+    "clearSiteRadiusMeters": 28.0,
+    "coast": {
+      "enabled": false,
+      "seaFloorMeters": 0.8,
+      "beachElevationDelta": 3.8,
+      "inlandBluffDelta": 3.0,
+      "coastlineOffsetMeters": 0.0,
+      "coastWarpMeters": 0.0
+    },
+    "islands": [
+      { "id": "isl_center", "centerXZ": [0.0, 0.0], "halfSizeXZ": [80.0, 80.0], "rotationDeg": 0.0, "cornerRadiusMeters": 6.0, "falloffMeters": 3.8, "heightMeters": 8.8, "innerGrassRatio": 0.96 },
+      { "id": "isl_nw", "centerXZ": [-264.0, 264.0], "halfSizeXZ": [80.0, 80.0], "rotationDeg": 0.0, "cornerRadiusMeters": 6.0, "falloffMeters": 3.8, "heightMeters": 8.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_se", "centerXZ": [264.0, -264.0], "halfSizeXZ": [80.0, 80.0], "rotationDeg": 0.0, "cornerRadiusMeters": 6.0, "falloffMeters": 3.8, "heightMeters": 8.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_ne", "centerXZ": [264.0, 264.0], "halfSizeXZ": [80.0, 80.0], "rotationDeg": 0.0, "cornerRadiusMeters": 6.0, "falloffMeters": 3.8, "heightMeters": 8.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_sw", "centerXZ": [-264.0, -264.0], "halfSizeXZ": [80.0, 80.0], "rotationDeg": 0.0, "cornerRadiusMeters": 6.0, "falloffMeters": 3.8, "heightMeters": 8.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_n", "centerXZ": [0.0, 264.0], "halfSizeXZ": [72.0, 72.0], "rotationDeg": 0.0, "cornerRadiusMeters": 5.5, "falloffMeters": 3.8, "heightMeters": 7.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_s", "centerXZ": [0.0, -264.0], "halfSizeXZ": [72.0, 72.0], "rotationDeg": 0.0, "cornerRadiusMeters": 5.5, "falloffMeters": 3.8, "heightMeters": 7.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_w", "centerXZ": [-264.0, 0.0], "halfSizeXZ": [72.0, 72.0], "rotationDeg": 0.0, "cornerRadiusMeters": 5.5, "falloffMeters": 3.8, "heightMeters": 7.4, "innerGrassRatio": 0.96 },
+      { "id": "isl_e", "centerXZ": [264.0, 0.0], "halfSizeXZ": [72.0, 72.0], "rotationDeg": 0.0, "cornerRadiusMeters": 5.5, "falloffMeters": 3.8, "heightMeters": 7.4, "innerGrassRatio": 0.96 }
+    ],
+    "causeways": [
+      { "startXZ": [-264.0, 264.0], "endXZ": [0.0, 264.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 264.0], "endXZ": [264.0, 264.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [-264.0, 0.0], "endXZ": [0.0, 0.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 0.0], "endXZ": [264.0, 0.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [-264.0, -264.0], "endXZ": [0.0, -264.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [0.0, -264.0], "endXZ": [264.0, -264.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [-264.0, 264.0], "endXZ": [-264.0, 0.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [-264.0, 0.0], "endXZ": [-264.0, -264.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 264.0], "endXZ": [0.0, 0.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [0.0, 0.0], "endXZ": [0.0, -264.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [264.0, 264.0], "endXZ": [264.0, 0.0], "widthMeters": 20.0, "heightMeters": 6.1 },
+      { "startXZ": [264.0, 0.0], "endXZ": [264.0, -264.0], "widthMeters": 20.0, "heightMeters": 6.1 }
+    ],
+    "forestGroves": [
+      { "centerXZ": [-312.0, 312.0], "radiusMeters": 16.0, "density": 0.62 },
+      { "centerXZ": [312.0, -312.0], "radiusMeters": 16.0, "density": 0.62 },
+      { "centerXZ": [312.0, 312.0], "radiusMeters": 16.0, "density": 0.62 },
+      { "centerXZ": [-312.0, -312.0], "radiusMeters": 16.0, "density": 0.62 },
+      { "centerXZ": [38.0, 304.0], "radiusMeters": 15.0, "density": 0.56 },
+      { "centerXZ": [-38.0, -304.0], "radiusMeters": 15.0, "density": 0.56 },
+      { "centerXZ": [-304.0, 38.0], "radiusMeters": 15.0, "density": 0.56 },
+      { "centerXZ": [304.0, -38.0], "radiusMeters": 15.0, "density": 0.56 },
+      { "centerXZ": [-44.0, 44.0], "radiusMeters": 14.0, "density": 0.54 },
+      { "centerXZ": [44.0, -44.0], "radiusMeters": 14.0, "density": 0.54 }
+    ],
+    "convoyRoadSplines": []
+  },
+  "roads": [],
+  "placedProps": [
+    { "modelId": "model_prop_tech_derrick", "position": [-44.0, 0.0, -44.0], "yawDeg": 0.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [44.0, 0.0, 44.0], "yawDeg": 180.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [-306.0, 0.0, 224.0], "yawDeg": 180.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [306.0, 0.0, -224.0], "yawDeg": 0.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [306.0, 0.0, 224.0], "yawDeg": 180.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [-306.0, 0.0, -224.0], "yawDeg": 0.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [-36.0, 0.0, 300.0], "yawDeg": 180.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [36.0, 0.0, -300.0], "yawDeg": 0.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [-300.0, 0.0, -36.0], "yawDeg": 90.0, "scale": 1.32 },
+    { "modelId": "model_prop_tech_derrick", "position": [300.0, 0.0, 36.0], "yawDeg": 270.0, "scale": 1.32 },
+
+    { "modelId": "model_prop_ore_drill", "position": [0.0, 0.0, 0.0], "yawDeg": 180.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [-232.0, 0.0, 300.0], "yawDeg": 180.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [232.0, 0.0, -300.0], "yawDeg": 0.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [232.0, 0.0, 300.0], "yawDeg": 180.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [-232.0, 0.0, -300.0], "yawDeg": 0.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [0.0, 0.0, 264.0], "yawDeg": 180.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [0.0, 0.0, -264.0], "yawDeg": 0.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [-264.0, 0.0, 0.0], "yawDeg": 90.0, "scale": 1.24 },
+    { "modelId": "model_prop_ore_drill", "position": [264.0, 0.0, 0.0], "yawDeg": 270.0, "scale": 1.24 }
+  ],
+  "gameplayAnchors": {
+    "spawnPoints": [
+      { "id": "spawn_1", "entityId": "unit_empire_mcv", "positionXZ": [-270.0, 264.0], "yawDeg": 180.0, "seatIndex": 1 },
+      { "id": "spawn_2", "entityId": "unit_soviet_mcv", "positionXZ": [270.0, -264.0], "yawDeg": 0.0, "seatIndex": 2 },
+      { "id": "spawn_3", "entityId": "unit_allied_mcv", "positionXZ": [270.0, 264.0], "yawDeg": 180.0, "seatIndex": 3 },
+      { "id": "spawn_4", "entityId": "unit_empire_mcv", "positionXZ": [-270.0, -264.0], "yawDeg": 0.0, "seatIndex": 4 }
+    ],
+    "resourceNodes": [
+      { "id": "ore_center", "positionXZ": [0.0, 0.0], "oreKind": "Gems", "valueMultiplier": 2.0 },
+      { "id": "ore_nw", "positionXZ": [-232.0, 300.0] },
+      { "id": "ore_se", "positionXZ": [232.0, -300.0] },
+      { "id": "ore_ne", "positionXZ": [232.0, 300.0] },
+      { "id": "ore_sw", "positionXZ": [-232.0, -300.0] },
+      { "id": "ore_n", "positionXZ": [0.0, 264.0] },
+      { "id": "ore_s", "positionXZ": [0.0, -264.0] },
+      { "id": "ore_w", "positionXZ": [-264.0, 0.0] },
+      { "id": "ore_e", "positionXZ": [264.0, 0.0] }
+    ]
+  },
+  "tacticalTopology": {
+    "sectorGrid": "8x8",
+    "namedZones": [
+      { "id": "isl_nw", "label": "西北1号主岛", "centerXZ": [-264.0, 264.0], "radius": 84.0, "elevationTag": "HighGround" },
+      { "id": "isl_se", "label": "东南2号主岛", "centerXZ": [264.0, -264.0], "radius": 84.0, "elevationTag": "HighGround" },
+      { "id": "isl_ne", "label": "东北3号主岛", "centerXZ": [264.0, 264.0], "radius": 84.0, "elevationTag": "HighGround" },
+      { "id": "isl_sw", "label": "西南4号主岛", "centerXZ": [-264.0, -264.0], "radius": 84.0, "elevationTag": "HighGround" },
+      { "id": "isl_center", "label": "中央宝石枢纽岛", "centerXZ": [0.0, 0.0], "radius": 84.0, "elevationTag": "MidGround" },
+      { "id": "isl_n", "label": "北部资源岛", "centerXZ": [0.0, 264.0], "radius": 76.0, "elevationTag": "MidGround" },
+      { "id": "isl_s", "label": "南部资源岛", "centerXZ": [0.0, -264.0], "radius": 76.0, "elevationTag": "MidGround" },
+      { "id": "isl_w", "label": "西部资源岛", "centerXZ": [-264.0, 0.0], "radius": 76.0, "elevationTag": "MidGround" },
+      { "id": "isl_e", "label": "东部资源岛", "centerXZ": [264.0, 0.0], "radius": 76.0, "elevationTag": "MidGround" }
+    ],
+    "lanes": [
+      { "id": "lane_north", "nodes": ["isl_nw", "isl_n", "isl_ne"], "domain": "Land" },
+      { "id": "lane_south", "nodes": ["isl_sw", "isl_s", "isl_se"], "domain": "Land" },
+      { "id": "lane_west", "nodes": ["isl_nw", "isl_w", "isl_sw"], "domain": "Land" },
+      { "id": "lane_east", "nodes": ["isl_ne", "isl_e", "isl_se"], "domain": "Land" },
+      { "id": "lane_center_ew", "nodes": ["isl_w", "isl_center", "isl_e"], "domain": "Land" },
+      { "id": "lane_center_ns", "nodes": ["isl_n", "isl_center", "isl_s"], "domain": "Land" }
+    ]
+  }
+}
