@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_power_glaive",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 16.0,
+  "reloadSec": 1.45,
+  "damage": 185.0,
+  "damageType": "ArmorPiercing",
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
+  "deliveryType": "Instant",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 2.6,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

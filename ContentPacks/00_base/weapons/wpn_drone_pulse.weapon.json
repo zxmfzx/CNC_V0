@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_drone_pulse",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 18.0,
+  "reloadSec": 0.9,
+  "damage": 12.0,
+  "damageType": "SmallArms",
+  "targetDomains": [
+    "Land",
+    "Naval",
+    "Air"
+  ],
+  "deliveryType": "Instant",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 0.0,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

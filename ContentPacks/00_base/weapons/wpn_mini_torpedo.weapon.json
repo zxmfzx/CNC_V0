@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_mini_torpedo",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 30.0,
+  "reloadSec": 1.75,
+  "damage": 92.0,
+  "damageType": "ArmorPiercing",
+  "targetDomains": [
+    "Naval"
+  ],
+  "deliveryType": "Ballistic",
+  "projectileSpeed": 52.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 1.0,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_water_splash",
+  "impactFxId": "fx_water_splash"
+}

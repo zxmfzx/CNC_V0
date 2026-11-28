@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_gods_breath_beam",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 58.0,
+  "reloadSec": 3.2,
+  "damage": 420.0,
+  "damageType": "HighExplosive",
+  "targetDomains": [
+    "Land",
+    "Naval",
+    "Air"
+  ],
+  "deliveryType": "Beam",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 5.5,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

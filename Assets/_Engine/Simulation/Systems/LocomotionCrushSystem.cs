@@ -270,10 +270,19 @@ namespace Cnc.Simulation
                     }
                 }
 
-                // Naval and Amphibious units float cleanly on Math.Max(groundY, waterY)!
-                float ny = string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase)
-                    ? ent.Position.Y
-                    : GridPathfinder.SampleDomainElevation(map.Terrain, domain, nx, nz);
+                // Naval and Amphibious units float cleanly on Math.Max(groundY, waterY);
+                // Air units smoothly maintain cruise altitude above ground/sea surface!
+                float ny;
+                if (string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
+                {
+                    float targetAirY = GridPathfinder.SampleDomainElevation(map.Terrain, "Amphibious", nx, nz)
+                        + SimulationWorld.DefaultAirCruiseHeightMeters;
+                    ny = ent.Position.Y + (targetAirY - ent.Position.Y) * Math.Min(1f, dt * 4.5f);
+                }
+                else
+                {
+                    ny = GridPathfinder.SampleDomainElevation(map.Terrain, domain, nx, nz);
+                }
 
                 ent.Velocity = new Float3(totalVx, 0f, totalVz);
                 ent.Position = new Float3(nx, ny, nz);

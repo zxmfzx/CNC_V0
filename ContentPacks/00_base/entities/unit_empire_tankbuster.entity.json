@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_tankbuster",
+  "displayName": "坦克杀手",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "AntiArmor"
+  ],
+  "modelId": "model_empire_japanantivehicleinfantry",
+  "iconUri": "pack://ui/cameos/japanantivehicleinfantry.png",
+  "portraitUri": "pack://ui/portraits/japanantivehicleinfantry.png",
+  "cost": 300,
+  "buildTimeSec": 4.0,
+  "maxHp": 130.0,
+  "armorType": "Infantry",
+  "visionRadiusMeters": 38.0,
+  "prerequisites": [
+    "struct_empire_barracks"
+  ],
+  "footprintRadiusMeters": 0.86,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 5.6,
+    "turnRateDeg": 320.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  },
+  "weaponIds": [
+    "wpn_plasma_cutter"
+  ],
+  "aiCard": {
+    "role": "AntiArmor",
+    "aiUsageHint": "RA3 Empire 坦克杀手（等离子切割束反装甲步兵）"
+  }
+}

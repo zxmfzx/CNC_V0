@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanengineer",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanEngineer.glb",
+  "transform": {
+    "uniformScale": 0.94,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUengineer": "mat_ra3_juengineer"
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__JUENGINEER_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUSEGWAY_MOVA",
+      "loop": true
+    }
+  }
+}

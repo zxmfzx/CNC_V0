@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ra3_juantistructureship01",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/units_structures/juantistructureship01_albedo.png",
+      "srgb": true
+    },
+    "houseMask": {
+      "uri": "pack://textures/units_structures/juantistructureship01_housemask.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.0,
+    "roughnessRemap": [
+      0.36,
+      0.76
+    ],
+    "metallicRemap": [
+      0.02,
+      0.16
+    ],
+    "aoStrength": 0.8
+  }
+}

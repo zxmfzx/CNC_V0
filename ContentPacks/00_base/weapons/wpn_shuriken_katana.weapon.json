@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_shuriken_katana",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 20.0,
+  "reloadSec": 0.75,
+  "damage": 85.0,
+  "damageType": "SmallArms",
+  "targetDomains": [
+    "Land"
+  ],
+  "deliveryType": "Instant",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 0.0,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

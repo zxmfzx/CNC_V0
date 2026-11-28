@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japansteelronin",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanSteelRonin.glb",
+  "transform": {
+    "uniformScale": 0.88,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUSentinelVehicle": "mat_ra3_jusentinelvehicle"
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUSENTINELVEHICLE_ATKA",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUSENTINELVEHICLE_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUSENTINELVEHICLE_RUNA",
+      "loop": true
+    }
+  }
+}

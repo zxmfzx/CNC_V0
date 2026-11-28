@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_shogun_plasma_cannon",
+  "minRangeMeters": 10.0,
+  "maxRangeMeters": 68.0,
+  "reloadSec": 3.6,
+  "damage": 280.0,
+  "damageType": "HighExplosive",
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
+  "deliveryType": "Ballistic",
+  "projectileSpeed": 62.0,
+  "gravityMul": 0.85,
+  "splashRadiusMeters": 4.2,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_yari_minisub",
+  "displayName": "长枪迷你潜艇",
+  "factionId": "faction_empire",
+  "category": "Naval",
+  "tags": [
+    "Naval",
+    "Submarine",
+    "AntiShip"
+  ],
+  "modelId": "model_empire_japannavyscoutship",
+  "iconUri": "pack://ui/cameos/japannavyscoutship.png",
+  "portraitUri": "pack://ui/portraits/japannavyscoutship.png",
+  "cost": 800,
+  "buildTimeSec": 8.0,
+  "maxHp": 420.0,
+  "armorType": "LightArmor",
+  "visionRadiusMeters": 46.0,
+  "isStealth": true,
+  "prerequisites": [
+    "struct_empire_navalyard"
+  ],
+  "footprintRadiusMeters": 2.0,
+  "locomotor": {
+    "domain": "Naval",
+    "maxSpeed": 10.2,
+    "turnRateDeg": 200.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_mini_torpedo"
+  ],
+  "aiCard": {
+    "role": "Raider",
+    "aiUsageHint": "RA3 Empire 长枪迷你潜艇（隐身高速鱼雷潜艇）"
+  }
+}

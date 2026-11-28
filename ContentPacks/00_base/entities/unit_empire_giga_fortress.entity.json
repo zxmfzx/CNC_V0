@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_giga_fortress",
+  "displayName": "超级要塞",
+  "factionId": "faction_empire",
+  "category": "Naval",
+  "tags": [
+    "Naval",
+    "SuperUnit",
+    "Battleship"
+  ],
+  "modelId": "model_empire_japangigafortress",
+  "iconUri": "pack://ui/cameos/japangigafortress.png",
+  "portraitUri": "pack://ui/portraits/japangigafortress.png",
+  "cost": 4500,
+  "buildTimeSec": 26.0,
+  "maxHp": 4200.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 72.0,
+  "detectStealthRadiusMeters": 34.0,
+  "deployIntoEntityId": "unit_empire_giga_fortress_head",
+  "prerequisites": [
+    "struct_empire_navalyard",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 4.4,
+  "locomotor": {
+    "domain": "Naval",
+    "maxSpeed": 4.8,
+    "turnRateDeg": 65.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_shogun_plasma_cannon",
+    "wpn_aa_missile_vx"
+  ],
+  "aiCard": {
+    "role": "SuperUnit",
+    "aiUsageHint": "RA3 Uprising 超级要塞海战形态（按F升空变形为浮空首级形态）"
+  }
+}

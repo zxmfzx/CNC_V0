@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_heavy_torpedo",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 38.0,
+  "reloadSec": 2.1,
+  "damage": 175.0,
+  "damageType": "ArmorPiercing",
+  "targetDomains": [
+    "Naval"
+  ],
+  "deliveryType": "Ballistic",
+  "projectileSpeed": 58.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 2.0,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_water_splash",
+  "impactFxId": "fx_water_splash"
+}

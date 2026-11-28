@@ -82,7 +82,7 @@
     "showTopToolBar": false,
     "cardRows": 5,
     "sliceBorderPx": 12,
-    "m2VerticalCapPx": 24,
+    "m2VerticalCapPx": 36,
     "radarFrameBleedPx": 4,
     "powerFrameBleedPx": 4,
     "instrumentFrameBleedPx": 4,
@@ -184,6 +184,7 @@
       "HoldGround": "pack://ui/allied_skin/stance_hold.png",
       "HoldFire": "pack://ui/allied_skin/stance_evade.png",
       "Stop": "pack://ui/allied_skin/cmd_stop.png",
+      "Deploy": "pack://ui/allied_skin/cmd_deploy.png",
       "Planning": "pack://ui/allied_skin/cmd_forceattack.png",
       "Formation": "pack://ui/allied_skin/cmd_formation.png",
       "AttackMove": "pack://ui/allied_skin/cmd_attackmove.png"

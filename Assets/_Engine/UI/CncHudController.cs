@@ -381,7 +381,7 @@ namespace Cnc.UI
                     if (!string.IsNullOrEmpty(e.FactionId) && !string.IsNullOrEmpty(_seat.FactionId) &&
                         !string.Equals(e.FactionId, _seat.FactionId, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (SimulationWorld.IsConstructionYard(e)) continue;
+                    if (SimulationWorld.IsConstructionYard(e) || SimulationWorld.HasEntityTag(e, "TransformOnly")) continue;
                     if (MatchesTab(e, tab)) list.Add(e);
                 }
                 list.Sort((a, b) => a.Cost.CompareTo(b.Cost));
@@ -863,9 +863,13 @@ namespace Cnc.UI
             _m3TitleLabel = new Label("") { name = "M3_TitleLabel", pickingMode = PickingMode.Ignore };
             _m3TitleLabel.style.position = Position.Absolute;
             _m3TitleLabel.style.left = 8f;
-            _m3TitleLabel.style.top = 6f;
+            _m3TitleLabel.style.top = 5f;
             _m3TitleLabel.style.width = 244f;
             _m3TitleLabel.style.height = 22f;
+            _m3TitleLabel.style.marginTop = 0f;
+            _m3TitleLabel.style.marginBottom = 0f;
+            _m3TitleLabel.style.paddingTop = 0f;
+            _m3TitleLabel.style.paddingBottom = 2f;
             _m3TitleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _m3Container.Add(_m3TitleLabel);
 
@@ -2029,13 +2033,17 @@ namespace Cnc.UI
             var m2Tex = _themeBinder.TryGetCachedTexture(texs?.M2PanelBgUri);
             if (m2Tex != null)
             {
+                float plateW = SidebarWidth + M2BleedLeft;
+                float plateH = m2H + M2BleedVert * 2f;
                 _m2Plate.style.left = -M2BleedLeft;
                 _m2Plate.style.top = -M2BleedVert;
-                _m2Plate.style.width = SidebarWidth + M2BleedLeft;
-                _m2Plate.style.height = m2H + M2BleedVert * 2f;
-                int maxRectCap = Math.Max(1, Mathf.FloorToInt((m2H + M2BleedVert * 2f) * 0.42f));
-                int cap = Math.Min(Mathf.Clamp(lay.M2VerticalCapPx, 4, 96), maxRectCap);
-                UiThemeBinder.ApplyVerticalThreeSlice(_m2Plate, m2Tex, cap, plateAlpha);
+                _m2Plate.style.width = plateW;
+                _m2Plate.style.height = plateH;
+                // Preserve exact 2x HiDPI texel-to-logical ratio (e.g. 296/592 = 0.5) so top/bottom 12px bleed & 6px frame lips never double in thickness!
+                float sliceScale = Mathf.Clamp(plateW / Math.Max(1f, (float)m2Tex.width), 0.25f, 1f);
+                int maxTexCap = Math.Max(1, Mathf.FloorToInt((plateH * 0.42f) / sliceScale));
+                int cap = Math.Min(Mathf.Clamp(lay.M2VerticalCapPx, 4, 96), maxTexCap);
+                UiThemeBinder.ApplyVerticalThreeSlice(_m2Plate, m2Tex, cap, plateAlpha, sliceScale);
             }
             else
             {
@@ -2130,7 +2138,8 @@ namespace Cnc.UI
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                 bool isDef = isStruct && SimulationWorld.IsDefenseStructure(spec);
-                bool hasPrereq = _world.SeatHasPrerequisites(_seat.SeatId, spec.Prerequisites) && (!isStruct || hasHub);
+                bool hasProducerForItem = isStruct ? hasHub : _world.FindStrictProducerForSeat(_seat.SeatId, spec) != null;
+                bool hasPrereq = _world.SeatHasPrerequisites(_seat.SeatId, spec.Prerequisites) && hasProducerForItem;
                 bool affordable = funds >= spec.Cost;
 
                 float progress = 1f;
@@ -2497,8 +2506,8 @@ namespace Cnc.UI
                 string key = deployTargetIsStruct ? "Deploy" : "Pack";
                 string uri = null;
                 texs?.SkillIconUris?.TryGetValue(key, out uri);
-                ApplyFourStateButton(_m3AbilityBtn, active: true, available: true, hlBg, hlBorder,
-                    _themeBinder.TryGetCachedTexture(uri), 76f, 12, textCol, iconPadX: 4f, iconPadY: 4f);
+                ApplyFourStateButton(_m3AbilityBtn, active: false, available: true, hlBg, hlBorder,
+                    _themeBinder.TryGetCachedTexture(uri), 76f, 12, textCol, iconPadX: 3f, iconPadY: 3f);
                 _m3AbilityBtn.CornerTag.style.display = (_activeTheme?.Layout?.ShowTabHotkeyBadge ?? true) ? DisplayStyle.Flex : DisplayStyle.None;
                 _m3AbilityBtn.HoverTitle = string.Format(CultureInfo.InvariantCulture, deployTargetIsStruct ? lbls.DeployTitle : lbls.PackTitle, "F");
                 _m3AbilityBtn.HoverBody = string.Format(CultureInfo.InvariantCulture, lbls.DeployDesc, "F");

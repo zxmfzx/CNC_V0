@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_engineer",
+  "displayName": "帝国工程师",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "Support",
+    "Engineer"
+  ],
+  "modelId": "model_empire_japanengineer",
+  "iconUri": "pack://ui/cameos/japanengineer.png",
+  "portraitUri": "pack://ui/portraits/japanengineer.png",
+  "cost": 500,
+  "buildTimeSec": 6.0,
+  "maxHp": 90.0,
+  "armorType": "Infantry",
+  "visionRadiusMeters": 36.0,
+  "prerequisites": [
+    "struct_empire_barracks"
+  ],
+  "footprintRadiusMeters": 0.82,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 5.5,
+    "turnRateDeg": 320.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  },
+  "aiCard": {
+    "role": "Support",
+    "aiUsageHint": "RA3 Empire 帝国工程师（两栖支援与桥梁抢修）"
+  }
+}

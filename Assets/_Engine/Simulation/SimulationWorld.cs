@@ -14,6 +14,7 @@ namespace Cnc.Simulation
     public sealed class SimulationWorld
     {
         public const float DefaultFixedDeltaSec = 0.05f;
+        public const float DefaultAirCruiseHeightMeters = 9.5f;
 
         private ContentDatabase _db;
         private readonly LoadedMapPackage _map;
@@ -754,10 +755,18 @@ namespace Cnc.Simulation
             var spec = _db.Entities[handle];
             Float3 finalPos = position;
             string domain = spec.Locomotor?.Domain ?? "Land";
-            if (snapToGround && !string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
+            if (snapToGround)
             {
-                float baseY = GridPathfinder.SampleDomainElevation(_map.Terrain, domain, position.X, position.Z);
-                finalPos = new Float3(position.X, baseY, position.Z);
+                if (string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
+                {
+                    float surfaceY = GridPathfinder.SampleDomainElevation(_map.Terrain, "Amphibious", position.X, position.Z);
+                    finalPos = new Float3(position.X, Math.Max(position.Y, surfaceY + DefaultAirCruiseHeightMeters), position.Z);
+                }
+                else
+                {
+                    float baseY = GridPathfinder.SampleDomainElevation(_map.Terrain, domain, position.X, position.Z);
+                    finalPos = new Float3(position.X, baseY, position.Z);
+                }
             }
 
             var entity = new SimEntity(_nextEntityId++, handle, spec, ownerSeatId, finalPos, yawDeg)
@@ -1231,9 +1240,7 @@ namespace Cnc.Simulation
         public static bool IsMcv(EntitySpec spec)
         {
             if (spec == null) return false;
-            if (HasEntityTag(spec, "MCV")) return true;
-            return !string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrEmpty(spec.DeployIntoEntityId);
+            return HasEntityTag(spec, "MCV");
         }
 
         public static PrimaryBuildingCategory ResolvePrimaryCategory(EntitySpec spec)
@@ -1456,7 +1463,7 @@ namespace Cnc.Simulation
             return cmd.TargetPosition;
         }
 
-        internal SimEntity FindStrictProducerForSeat(int seatId, EntitySpec prodDef)
+        public SimEntity FindStrictProducerForSeat(int seatId, EntitySpec prodDef)
         {
             var primaryCat = ResolveFactoryPrimaryCategory(prodDef?.Category);
             return GetPrimaryBuilding(seatId, primaryCat);

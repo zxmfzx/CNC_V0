@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_ra3_jbnavalyard",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "SpecRemap",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/units_structures/jbnavalyard_albedo.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/units_structures/jbnavalyard_normal.png",
+      "srgb": false
+    },
+    "specular": {
+      "uri": "pack://textures/units_structures/jbnavalyard_spec.png",
+      "srgb": false
+    },
+    "houseMask": {
+      "uri": "pack://textures/units_structures/jbnavalyard_housemask.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "normalScale": 1.45,
+    "roughnessRemap": [
+      0.36,
+      0.76
+    ],
+    "metallicRemap": [
+      0.02,
+      0.16
+    ],
+    "aoStrength": 0.8
+  }
+}

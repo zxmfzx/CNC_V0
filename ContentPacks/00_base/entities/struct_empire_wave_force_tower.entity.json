@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_wave_force_tower",
+  "displayName": "波能塔",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Turret"
+  ],
+  "modelId": "model_empire_japanbasedefenseadvanced",
+  "iconUri": "pack://ui/cameos/japanbasedefenseadvanced.png",
+  "portraitUri": "pack://ui/portraits/japanbasedefenseadvanced.png",
+  "cost": 1400,
+  "buildTimeSec": 12.0,
+  "maxHp": 1500.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 60.0,
+  "detectStealthRadiusMeters": 28.0,
+  "powerDelta": -75,
+  "prerequisites": [
+    "struct_empire_tech_center"
+  ],
+  "buildingGridSize": [
+    6,
+    6
+  ],
+  "weaponIds": [
+    "wpn_wave_force_beam"
+  ],
+  "aiCard": {
+    "role": "BaseDefense",
+    "aiUsageHint": "RA3 Empire 波能塔（高威力远程波能光束防御塔）"
+  }
+}

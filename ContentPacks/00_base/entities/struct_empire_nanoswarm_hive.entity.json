@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_nanoswarm_hive",
+  "displayName": "纳米虫群蜂巢",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Superweapon"
+  ],
+  "modelId": "model_empire_japansuperweapon",
+  "iconUri": "pack://ui/cameos/japansuperweapon.png",
+  "portraitUri": "pack://ui/portraits/japansuperweapon.png",
+  "cost": 3000,
+  "buildTimeSec": 25.0,
+  "maxHp": 3500.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 60.0,
+  "powerDelta": -75,
+  "prerequisites": [
+    "struct_empire_tech_center"
+  ],
+  "buildingGridSize": [
+    12,
+    10
+  ],
+  "aiCard": {
+    "role": "Superweapon",
+    "aiUsageHint": "RA3 Empire 纳米虫群蜂巢"
+  }
+}

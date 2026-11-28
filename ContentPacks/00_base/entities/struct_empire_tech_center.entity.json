@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_tech_center",
+  "displayName": "纳米科技主机",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "TechCenter"
+  ],
+  "modelId": "model_empire_japantechstructure",
+  "iconUri": "pack://ui/cameos/japantechstructure.png",
+  "portraitUri": "pack://ui/portraits/japantechstructure.png",
+  "cost": 2000,
+  "buildTimeSec": 18.0,
+  "maxHp": 2200.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -75,
+  "prerequisites": [
+    "struct_empire_warfactory"
+  ],
+  "buildingGridSize": [
+    10,
+    12
+  ],
+  "aiCard": {
+    "role": "Tech",
+    "aiUsageHint": "RA3 Empire 纳米科技主机（解锁T3波能、火箭天使、百合子、将军战列舰与超级武器）"
+  }
+}

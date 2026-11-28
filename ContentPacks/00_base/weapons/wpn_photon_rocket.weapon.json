@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_photon_rocket",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 32.0,
+  "reloadSec": 1.4,
+  "damage": 88.0,
+  "damageType": "ArmorPiercing",
+  "targetDomains": [
+    "Land",
+    "Naval",
+    "Air"
+  ],
+  "deliveryType": "Missile",
+  "projectileSpeed": 78.0,
+  "gravityMul": 0.05,
+  "splashRadiusMeters": 1.4,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

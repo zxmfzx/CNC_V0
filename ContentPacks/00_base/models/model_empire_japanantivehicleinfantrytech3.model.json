@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanantivehicleinfantrytech3",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanAntiVehicleInfantryTech3.glb",
+  "transform": {
+    "uniformScale": 0.72,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUAntiVehicleInfantryTech3": "mat_ra3_juantivehicleinfantrytech3"
+  },
+  "sockets": {
+    "muzzlePrimary": [
+      "FX_WEAPON05",
+      "FX_WEAPON01",
+      "FX_WEAPON03",
+      "FX_WEAPON04"
+    ]
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUANTIVEHICLEINFANTRYTECH3_ATKB",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUANTIVEHICLEINFANTRYTECH3_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUANTIVEHICLEINFANTRYTECH3_MOVA",
+      "loop": true
+    }
+  }
+}

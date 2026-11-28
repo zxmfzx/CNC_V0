@@ -197,6 +197,10 @@ namespace Cnc.Tests.EditMode
                 {
                     StringAssert.StartsWith("model_soviet_", modelSpec.Id, $"Soviet entity '{ent.Id}' must not borrow non-Soviet model.");
                 }
+                else if (ent.FactionId == "faction_empire")
+                {
+                    StringAssert.StartsWith("model_empire_", modelSpec.Id, $"Empire entity '{ent.Id}' must not borrow non-Empire model.");
+                }
 
                 // HUD-matched Cameo (222x180) & Portrait (314x272) checks
                 Assert.IsFalse(string.IsNullOrEmpty(ent.IconUri), $"Entity '{ent.Id}' missing iconUri.");
@@ -209,10 +213,20 @@ namespace Cnc.Tests.EditMode
                 Assert.AreEqual(272, portraitTex.height, $"Portrait '{ent.PortraitUri}' height mismatch.");
             }
 
-            Assert.AreEqual(33, checkedEntities, "Expected all 33 faction entities across Allies, Soviet, and Empire.");
+            Assert.AreEqual(55, checkedEntities, "Expected all 55 faction entities across Allies (10), Soviet (10), and complete Empire (35).");
 
-            // Instantiate representative Allied, Soviet, and Empire models and verify TANGENTs + non-tinted treads
-            string[] sampleModels = { "model_allied_guardian_tank", "model_soviet_hammer_tank", "model_empire_japanantivehiclevehicletech1" };
+            // Instantiate representative Allied, Soviet, and Empire models (land, naval, air, Uprising) and verify TANGENTs + non-tinted treads
+            string[] sampleModels =
+            {
+                "model_allied_guardian_tank",
+                "model_soviet_hammer_tank",
+                "model_empire_japanantivehiclevehicletech1",
+                "model_empire_japannavalyard",
+                "model_empire_japanarchermaiden",
+                "model_empire_japanantistructureship",
+                "model_empire_japangigafortress",
+                "model_empire_japangigafortresshead"
+            };
             foreach (string mid in sampleModels)
             {
                 Assert.IsTrue(db.Models.TryGetById(mid, out var mSpec));

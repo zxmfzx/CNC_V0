@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_giga_fortress_head",
+  "displayName": "超级要塞 (浮空形态)",
+  "factionId": "faction_empire",
+  "category": "Aircraft",
+  "tags": [
+    "Aircraft",
+    "SuperUnit",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_japangigafortresshead",
+  "iconUri": "pack://ui/cameos/japangigafortresshead.png",
+  "portraitUri": "pack://ui/portraits/japangigafortresshead.png",
+  "cost": 4500,
+  "buildTimeSec": 26.0,
+  "maxHp": 4200.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 78.0,
+  "detectStealthRadiusMeters": 36.0,
+  "deployIntoEntityId": "unit_empire_giga_fortress",
+  "prerequisites": [
+    "struct_empire_navalyard",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 4.2,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 5.4,
+    "turnRateDeg": 75.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_gods_breath_beam"
+  ],
+  "aiCard": {
+    "role": "SuperUnit",
+    "aiUsageHint": "RA3 Uprising 超级要塞浮空形态（神之吐息灭世激光，按F降落回海战形态）"
+  }
+}

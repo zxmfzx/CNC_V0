@@ -670,8 +670,9 @@ namespace Cnc.Rendering
             if (Physics.Raycast(ray, out var hit, 4000f))
             {
                 var snapped = _world.SnapStructurePlacementXZ(hit.point.x, hit.point.z);
-                float groundY = _world.Map.Terrain.SampleHeight(snapped.X, snapped.Y);
-                _ghostSnappedPos = new Float3(snapped.X, groundY, snapped.Y);
+                string placeDomain = activeSpec?.Locomotor?.Domain ?? "Land";
+                float surfaceY = GridPathfinder.SampleDomainElevation(_world.Map.Terrain, placeDomain, snapped.X, snapped.Y);
+                _ghostSnappedPos = new Float3(snapped.X, surfaceY, snapped.Y);
 
                 _placementGhost.transform.position = new Vector3(_ghostSnappedPos.X, _ghostSnappedPos.Y + 0.5f, _ghostSnappedPos.Z);
 

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japancommandotech1",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanCommandoTech1.glb",
+  "transform": {
+    "uniformScale": 0.96,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUCommandoTech1": "mat_ra3_jucommandotech1"
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUCOMMANDOTECH1_ATKI",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUCOMMANDOTECH1_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUCOMMANDOTECH1_RUNA",
+      "loop": true
+    }
+  }
+}

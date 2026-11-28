@@ -291,14 +291,18 @@ namespace Cnc.Rendering
                 go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
                 go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
 
-                // 为所有非空军地面单位与建筑挂载接地接触阴影，消除等距微缩视角下的漂浮感
-                if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
+                bool isNavalStruct = entity.IsStructure &&
+                    string.Equals(entity.Spec.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                bool isWallStruct = entity.IsStructure && SimulationWorld.HasEntityTag(entity.Spec, "Wall");
+
+                // 为所有非空军地面单位与陆地建筑挂载接地接触阴影，消除等距微缩视角下的漂浮感
+                if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase) && !isNavalStruct)
                 {
                     AttachContactShadow(go.transform, entity.Spec);
                 }
 
-                // 为所有己方与敌方建筑自动铺设通用切角混凝土地基垫板，使其自然落座于各类地形之上
-                if (entity.IsStructure)
+                // 为陆地非围墙建筑自动铺设通用切角混凝土地基垫板（船坞浮于水面、围墙直接落座地面）
+                if (entity.IsStructure && !isNavalStruct && !isWallStruct)
                 {
                     await AttachStructureFoundationPadAsync(go.transform, entity.Spec);
                     if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)

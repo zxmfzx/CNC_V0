@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_shinobi",
+  "displayName": "帝国忍者",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "AntiInfantry",
+    "Stealth"
+  ],
+  "modelId": "model_empire_japaninfiltrationinfantry",
+  "iconUri": "pack://ui/cameos/japaninfiltrationinfantry.png",
+  "portraitUri": "pack://ui/portraits/japaninfiltrationinfantry.png",
+  "cost": 1000,
+  "buildTimeSec": 8.0,
+  "maxHp": 240.0,
+  "armorType": "Infantry",
+  "visionRadiusMeters": 46.0,
+  "isStealth": true,
+  "prerequisites": [
+    "struct_empire_barracks",
+    "struct_empire_warfactory"
+  ],
+  "footprintRadiusMeters": 0.86,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 8.2,
+    "turnRateDeg": 360.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  },
+  "weaponIds": [
+    "wpn_shuriken_katana"
+  ],
+  "aiCard": {
+    "role": "Raider",
+    "aiUsageHint": "RA3 Empire 帝国忍者（两栖潜行反步兵渗透单位）"
+  }
+}

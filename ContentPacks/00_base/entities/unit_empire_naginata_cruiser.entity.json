@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_naginata_cruiser",
+  "displayName": "剃刀巡洋舰",
+  "factionId": "faction_empire",
+  "category": "Naval",
+  "tags": [
+    "Naval",
+    "Cruiser",
+    "AntiShip"
+  ],
+  "modelId": "model_empire_japanantivehicleship",
+  "iconUri": "pack://ui/cameos/japanantivehicleship.png",
+  "portraitUri": "pack://ui/portraits/japanantivehicleship.png",
+  "cost": 1800,
+  "buildTimeSec": 14.0,
+  "maxHp": 1250.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 52.0,
+  "detectStealthRadiusMeters": 32.0,
+  "prerequisites": [
+    "struct_empire_navalyard"
+  ],
+  "footprintRadiusMeters": 3.1,
+  "locomotor": {
+    "domain": "Naval",
+    "maxSpeed": 8.0,
+    "turnRateDeg": 120.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_heavy_torpedo"
+  ],
+  "aiCard": {
+    "role": "AntiShip",
+    "aiUsageHint": "RA3 Empire 剃刀巡洋舰（反舰重鱼雷主力巡洋舰，带反潜反隐）"
+  }
+}

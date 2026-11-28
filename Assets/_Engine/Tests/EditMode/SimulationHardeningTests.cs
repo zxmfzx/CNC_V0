@@ -641,6 +641,143 @@ namespace Cnc.Tests.EditMode
             Assert.Less(seat.CaptureObservation().Economy.Funds, fundsBefore, "Repairing blown bridge must deduct repair cost.");
         }
 
+        [Test]
+        public void EmpireFullRoster_NavalDockWaterSpawn_AirCruise_AndGigaFortressTransform()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+            var world = new SimulationWorld(db, map);
+            var seat = world.RegisterSeat(1, "faction_empire", 3, true, 50000);
+
+            // 1. Place ConYard + Power + Barracks + WarFactory + TechCenter on center island (0,0; halfSize 82m) near coast
+            var conYard = world.SpawnEntity("struct_empire_conyard", 1, new Float3(36f, 0f, 36f));
+            world.SpawnEntity("struct_empire_powerplant", 1, new Float3(20f, 0f, 36f));
+            world.SpawnEntity("struct_empire_barracks", 1, new Float3(36f, 0f, 18f));
+            world.SpawnEntity("struct_empire_warfactory", 1, new Float3(16f, 0f, 16f));
+            world.SpawnEntity("struct_empire_tech_center", 1, new Float3(0f, 0f, 16f));
+            Assert.IsNotNull(conYard);
+
+            // 2. Find a legal deep-water cell within ConYard build radius and place Imperial Docks on water
+            Float3 dockPos = default;
+            bool foundWaterSpot = false;
+            float cellSize = map.Spec.Bounds?.CellSizeMeters ?? 1f;
+            Assert.IsTrue(db.Entities.TryGetById("struct_empire_navalyard", out var dockSpec), "Missing struct_empire_navalyard spec.");
+            SimulationWorld.GetStructureGridSize(dockSpec, cellSize, out int fw, out int fh);
+            for (float r = 20f; r <= 95f && !foundWaterSpot; r += 4f)
+            {
+                for (int a = 0; a < 36 && !foundWaterSpot; a++)
+                {
+                    double rad = a * (System.Math.PI * 2.0 / 36.0);
+                    var snapped = world.SnapStructurePlacementXZ(
+                        conYard.Position.X + (float)System.Math.Cos(rad) * r,
+                        conYard.Position.Z + (float)System.Math.Sin(rad) * r);
+                    var cell = map.Terrain.WorldToCell(snapped.X, snapped.Y);
+                    if (map.Nav.CanPlaceFootprint(cell, fw, fh, onWater: true))
+                    {
+                        dockPos = new Float3(snapped.X, 0f, snapped.Y);
+                        foundWaterSpot = true;
+                    }
+                }
+            }
+            Assert.IsTrue(foundWaterSpot, "Expected legal BuildableWater spot for Imperial Docks within ConYard radius.");
+
+            var placeDockAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "place_empire_dock",
+                SeatId = 1,
+                Kind = SeatCommandKind.PlaceStructure,
+                DefId = "struct_empire_navalyard",
+                TargetPosition = dockPos
+            });
+            Assert.AreEqual(CommandResultCode.Ok, placeDockAck.Code, placeDockAck.Message);
+
+            // 3. Produce Shogun Battleship from Imperial Docks and verify it spawns in passable Naval water
+            var prodShipAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "prod_shogun",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "unit_empire_shogun_battleship"
+            });
+            Assert.AreEqual(CommandResultCode.Ok, prodShipAck.Code, prodShipAck.Message);
+
+            // 4. Reject direct production of TransformOnly Giga-Fortress Head
+            var badHeadAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "prod_giga_head_blocked",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "unit_empire_giga_fortress_head"
+            });
+            Assert.AreEqual(CommandResultCode.InvalidUnit, badHeadAck.Code, "TransformOnly form must not be directly buildable.");
+
+            // 5. Produce Air infantry (Burst Drone) from Barracks and verify cruise altitude
+            var prodDroneAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "prod_drone",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "unit_empire_burst_drone"
+            });
+            Assert.AreEqual(CommandResultCode.Ok, prodDroneAck.Code, prodDroneAck.Message);
+
+            for (int t = 0; t < 420; t++) world.Step(0.05f);
+
+            SimEntity shogun = null;
+            SimEntity drone = null;
+            for (int i = 0; i < world.Entities.Count; i++)
+            {
+                var e = world.Entities[i];
+                if (e.Spec.Id == "unit_empire_shogun_battleship") shogun = e;
+                else if (e.Spec.Id == "unit_empire_burst_drone") drone = e;
+            }
+            Assert.IsNotNull(shogun, "Shogun Battleship must finish training from Imperial Docks.");
+            var shogunCell = map.Terrain.WorldToCell(shogun.Position.X, shogun.Position.Z);
+            Assert.IsTrue(map.Nav.IsPassable(shogunCell.X, shogunCell.Y, "Naval"), "Produced naval ship must spawn in passable Naval water.");
+
+            Assert.IsNotNull(drone, "Burst Drone must finish training from Barracks.");
+            float groundUnderDrone = GridPathfinder.SampleDomainElevation(map.Terrain, "Amphibious", drone.Position.X, drone.Position.Z);
+            Assert.Greater(drone.Position.Y, groundUnderDrone + SimulationWorld.DefaultAirCruiseHeightMeters * 0.7f,
+                "Air unit must spawn and hover at air cruise altitude above terrain/water.");
+
+            // 6. Giga-Fortress (Naval) <-> Giga-Fortress Head (Air) transform via Deploy without hijacking MainBase
+            var giga = world.SpawnEntity("unit_empire_giga_fortress", 1, shogun.Position);
+            Assert.IsFalse(SimulationWorld.IsMcv(giga.Spec), "Transformable Giga-Fortress must not be classified as MCV.");
+            Assert.AreEqual(conYard.EntityId, world.GetPrimaryMainBase(1).EntityId);
+
+            var toHeadAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "giga_to_head",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { giga.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, toHeadAck.Code, toHeadAck.Message);
+
+            SimEntity gigaHead = null;
+            for (int i = 0; i < world.Entities.Count; i++)
+            {
+                if (world.Entities[i].Spec.Id == "unit_empire_giga_fortress_head")
+                {
+                    gigaHead = world.Entities[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(gigaHead, "Deploying Giga-Fortress must transform it into floating Giga-Fortress Head.");
+            Assert.Greater(gigaHead.Position.Y, groundUnderDrone + 4f, "Transformed Giga-Fortress Head must rise to air cruise altitude.");
+
+            var toShipAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "giga_to_ship",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { gigaHead.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, toShipAck.Code, toShipAck.Message);
+        }
+
         private static SimulationWorld CreateSandboxWorld()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();

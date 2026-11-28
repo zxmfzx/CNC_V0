@@ -158,10 +158,10 @@ PALETTES: Dict[str, FactionPalette] = {
         trim_accent=(218, 52, 42),
         cavity_bg=(18, 20, 24),
         cavity_lip=(146, 134, 114),
-        btn_norm_bg=(40, 42, 48),
-        btn_norm_rim=(176, 166, 148),
-        btn_avail_bg=(54, 52, 46),
-        btn_avail_rim=(216, 188, 124),
+        btn_norm_bg=(36, 38, 44),
+        btn_norm_rim=(110, 102, 88),
+        btn_avail_bg=(48, 46, 42),
+        btn_avail_rim=(148, 128, 88),
         btn_hover_bg=(158, 98, 32),
         btn_hover_rim=(255, 226, 126),
         btn_act_bg=(218, 138, 34),
@@ -473,14 +473,17 @@ def build_m3_plate(pal: FactionPalette) -> Image.Image:
     # Logical: 260 x 236, BleedLeft=36, BleedTop=16 -> 296x252 -> 2x = 592x504
     W, H = 592, 504
     bx, by = 72, 32  # 36*2, 16*2
+    # Extend top & left armor lip slightly into bleed canvas so the title bar & top-left chamfer have a generous, uniform 8px frame border!
+    plate_l = bx - 8
+    plate_t = by - 12
     mask = Image.new("L", (W, H), 0)
     md = ImageDraw.Draw(mask)
     poly = [
-        (bx + 14, by),
-        (W - 1, by),
+        (plate_l + 12, plate_t),
+        (W - 1, plate_t),
         (W - 1, H - 1),
-        (bx, H - 1),
-        (bx, by + 14),
+        (plate_l, H - 1),
+        (plate_l, plate_t + 12),
     ]
     md.polygon(poly, fill=255)
 
@@ -502,9 +505,9 @@ def build_m3_plate(pal: FactionPalette) -> Image.Image:
         draw_recessed_cavity(plate, bx + 16 + i * 166, by + 360, 156, 100, pal, radius=6)
 
     if pal.hazard_stripes:
-        draw_hazard_stripe_strip(plate, bx + 16, by + 2, bx + 140, by + 9, stripe_w=8)
+        draw_hazard_stripe_strip(plate, plate_l + 18, plate_t + 3, plate_l + 150, plate_t + 9, stripe_w=8)
 
-    for rx, ry in [(bx + 176, by + 62), (W - 12, by + 62), (bx + 176, by + 354), (W - 12, by + 354)]:
+    for rx, ry in [(plate_l + 8, plate_t + 14), (bx + 176, by + 62), (W - 12, by + 62), (bx + 176, by + 354), (W - 12, by + 354)]:
         draw_rivet(draw, rx, ry, pal, r=4)
 
     return add_drop_shadow(plate, offset=(-10, -4), blur=9.0, opacity=0.50)
@@ -514,13 +517,14 @@ def build_m4_plate(pal: FactionPalette) -> Image.Image:
     # Logical: 484 x 42, BleedRight=32, BleedTop=16 -> 516x58 -> 2x = 1032x116
     W, H = 1032, 116
     by = 32  # 16 * 2
-    logic_w = 968  # 484 * 2
+    logic_w = 974  # 484*2 + 6px breathing room on right inside bleed canvas
+    plate_t = by - 4
     mask = Image.new("L", (W, H), 0)
     md = ImageDraw.Draw(mask)
     poly = [
-        (0, by),
-        (logic_w - 18, by),
-        (logic_w, by + 18),
+        (0, plate_t),
+        (logic_w - 14, plate_t),
+        (logic_w, plate_t + 14),
         (logic_w, H - 1),
         (0, H - 1),
     ]
@@ -561,12 +565,11 @@ def build_button_state(pal: FactionPalette, bg: Tuple[int, int, int], rim: Tuple
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Outer dark border + crisp metallic beveled rim (exact 12px 9-slice safe border)
-    draw.rounded_rectangle([2, 2, W - 3, H - 3], radius=12, fill=pal.plate_bevel_dark + (255,))
-    draw.rounded_rectangle([4, 4, W - 5, H - 5], radius=10, fill=rim + (255,))
+    # Sleek 2x HiDPI metallic rim (3px rim at 2x = crisp 1.5px logical bevel at sliceScale=0.5, zero chunky border!)
+    draw.rounded_rectangle([1, 1, W - 2, H - 2], radius=10, fill=pal.plate_bevel_dark + (255,))
+    draw.rounded_rectangle([3, 3, W - 4, H - 4], radius=8, fill=rim + (255,))
 
     # Subtle vertical gradient interior
-    interior = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     arr = np.zeros((H, W, 4), dtype=np.uint8)
     yy = np.linspace(0.0, 1.0, H, dtype=np.float32)[:, None]
     for c in range(3):
@@ -577,19 +580,19 @@ def build_button_state(pal: FactionPalette, bg: Tuple[int, int, int], rim: Tuple
     grad_img = Image.fromarray(arr, mode="RGBA")
 
     imask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(imask).rounded_rectangle([10, 10, W - 11, H - 11], radius=7, fill=255)
+    ImageDraw.Draw(imask).rounded_rectangle([6, 6, W - 7, H - 7], radius=6, fill=255)
     img.paste(grad_img, (0, 0), imask)
 
-    # Top inner specular sheen line + bottom shadow line
+    # Subtle top specular sheen + bottom shadow line
     draw = ImageDraw.Draw(img)
-    draw.line([(16, 11), (W - 17, 11)], fill=(255, 255, 255, 95 if glow else 55), width=2)
-    draw.line([(16, H - 12), (W - 17, H - 12)], fill=(0, 0, 0, 120), width=2)
-    draw.rounded_rectangle([4, 4, W - 5, H - 5], radius=10, outline=rim + (255,), width=2)
+    draw.line([(12, 7), (W - 13, 7)], fill=(255, 255, 255, 48 if glow else 24), width=1)
+    draw.line([(12, H - 8), (W - 13, H - 8)], fill=(0, 0, 0, 130), width=2)
+    draw.rounded_rectangle([3, 3, W - 4, H - 4], radius=8, outline=rim + (255,), width=2)
 
     if glow:
         glow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(glow_layer).rounded_rectangle([6, 6, W - 7, H - 7], radius=9, outline=rim + (155,), width=4)
-        glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(3.0))
+        ImageDraw.Draw(glow_layer).rounded_rectangle([4, 4, W - 5, H - 5], radius=8, outline=rim + (140,), width=3)
+        glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(2.5))
         img = Image.alpha_composite(img, glow_layer)
 
     return img
@@ -638,31 +641,35 @@ def build_empty_slot(pal: FactionPalette) -> Image.Image:
     return img
 
 
-def build_card_frame(pal: FactionPalette, rim: Tuple[int, int, int], thickness: int = 6, glow: bool = False) -> Image.Image:
+def build_card_frame(pal: FactionPalette, rim: Tuple[int, int, int], thickness: int = 5, glow: bool = False, subtle: bool = False) -> Image.Image:
     """Exact 156x128 (ratio 1.22) hollow card overlay frame -> zero StretchToFill distortion."""
     W, H = 156, 128
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Outer dark outline
-    draw.rounded_rectangle([0, 0, W - 1, H - 1], radius=8, outline=(10, 12, 16, 255), width=2)
-    # Main metallic/luminous frame
-    draw.rounded_rectangle([2, 2, W - 3, H - 3], radius=7, outline=rim + (255,), width=thickness)
-    # Top-left bright bevel highlight
-    hi = tuple(min(255, int(c * 1.25 + 30)) for c in rim)
-    draw.line([(8, 3), (W - 9, 3)], fill=hi + (225,), width=2)
-    draw.line([(3, 8), (3, H - 9)], fill=hi + (200,), width=2)
+    # Outer dark seam
+    draw.rounded_rectangle([0, 0, W - 1, H - 1], radius=6, outline=(10, 12, 16, 255), width=2)
+    # Main metallic/luminous frame (resting cards stay dark & understated like authentic RA3; hover/selected illuminate!)
+    draw.rounded_rectangle([2, 2, W - 3, H - 3], radius=5, outline=rim + (235 if subtle else 255,), width=thickness)
+    if subtle:
+        hi = tuple(min(255, int(c * 1.15 + 10)) for c in rim)
+        draw.line([(6, 2), (W - 7, 2)], fill=hi + (130,), width=1)
+        draw.line([(2, 6), (2, H - 7)], fill=hi + (110,), width=1)
+    else:
+        hi = tuple(min(255, int(c * 1.22 + 20)) for c in rim)
+        draw.line([(8, 3), (W - 9, 3)], fill=hi + (210,), width=2)
+        draw.line([(3, 8), (3, H - 9)], fill=hi + (185,), width=2)
 
     if glow:
         g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(g).rounded_rectangle([3, 3, W - 4, H - 4], radius=7, outline=rim + (190,), width=thickness + 2)
+        ImageDraw.Draw(g).rounded_rectangle([3, 3, W - 4, H - 4], radius=6, outline=rim + (190,), width=thickness + 2)
         g = g.filter(ImageFilter.GaussianBlur(3.0))
         img = Image.alpha_composite(g, img)
 
     # Guarantee crisp transparent interior window so cameo artwork is 100% unobstructed
     inner_clear = Image.new("L", (W, H), 255)
-    pad = thickness + 3
-    ImageDraw.Draw(inner_clear).rounded_rectangle([pad, pad, W - 1 - pad, H - 1 - pad], radius=4, fill=0)
+    pad = thickness + 2
+    ImageDraw.Draw(inner_clear).rounded_rectangle([pad, pad, W - 1 - pad, H - 1 - pad], radius=3, fill=0)
     a = ImageChops.multiply(img.split()[3], inner_clear)
     img.putalpha(a)
     return img
@@ -901,6 +908,15 @@ def _ico_stop(d: ImageDraw.ImageDraw, c, a):
     d.line([(80, 80), (176, 176)], fill=a + (255,), width=18)
 
 
+def _ico_deploy(d: ImageDraw.ImageDraw, c, a):
+    # Crisp 4-way expand / deploy chevron glyph matching M4 vector set
+    d.rectangle([104, 104, 152, 152], fill=a + (255,))
+    d.polygon([(128, 42), (160, 82), (96, 82)], fill=c + (255,))
+    d.polygon([(128, 214), (160, 174), (96, 174)], fill=c + (255,))
+    d.polygon([(42, 128), (82, 96), (82, 160)], fill=c + (255,))
+    d.polygon([(214, 128), (174, 96), (174, 160)], fill=c + (255,))
+
+
 def _ico_formation(d: ImageDraw.ImageDraw, c, a):
     # Classic RA3 4-node squad formation grid
     d.rectangle([76, 76, 180, 180], outline=a + (255,), width=10)
@@ -1037,10 +1053,12 @@ def generate_faction_skin(pal: FactionPalette) -> None:
     build_hollow_instrument_frame(338, 296, pal, border=7, accent_corners=True).save(out_dir / "portrait_frame.png")
 
     # 5. Cards & Empty Slots (exact 156x128 ratio 1.22 -> zero stretching!)
+    # Resting card frame uses sleek dark recessed gunmetal/bronze rim (zero chalky gray-white halo!)
+    dark_card_rim = tuple(max(24, int(c * 0.44)) for c in pal.card_norm_rim)
     build_empty_slot(pal).save(out_dir / "empty_slot.png")
-    build_card_frame(pal, pal.card_norm_rim, thickness=5, glow=False).save(out_dir / "card_frame.png")
-    build_card_frame(pal, pal.card_hover_rim, thickness=6, glow=True).save(out_dir / "card_hover.png")
-    build_card_frame(pal, pal.card_sel_rim, thickness=7, glow=True).save(out_dir / "card_selected.png")
+    build_card_frame(pal, dark_card_rim, thickness=3, glow=False, subtle=True).save(out_dir / "card_frame.png")
+    build_card_frame(pal, pal.card_hover_rim, thickness=5, glow=True, subtle=False).save(out_dir / "card_hover.png")
+    build_card_frame(pal, pal.card_sel_rim, thickness=6, glow=True, subtle=False).save(out_dir / "card_selected.png")
     build_frosted_veil().save(out_dir / "card_frosted_veil.png")
 
     # 6. Authentic RA3 Emblem & MCV Deploy/Pack Skills copied into skin folder for self-contained clarity
@@ -1087,6 +1105,7 @@ def generate_faction_skin(pal: FactionPalette) -> None:
         ("cmd_attackmove", _ico_attackmove),
         ("cmd_forceattack", _ico_forceattack),
         ("cmd_stop", _ico_stop),
+        ("cmd_deploy", _ico_deploy),
         ("cmd_formation", _ico_formation),
         ("stance_aggressive", _ico_stance_aggressive),
         ("stance_guard", _ico_stance_guard),

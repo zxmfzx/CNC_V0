@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanscoutinfantry",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanScoutInfantry.glb",
+  "transform": {
+    "uniformScale": 0.92,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUScoutInfantry": "mat_ra3_juscoutinfantry"
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__JUSCOUTINFANTRY_BIDA",
+      "loop": true
+    },
+    "Move": {
+      "clip": "Move__JUSCOUTINFANTRY_MOVA",
+      "loop": true
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_wave_force_beam",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 52.0,
+  "reloadSec": 3.4,
+  "damage": 260.0,
+  "damageType": "HighExplosive",
+  "targetDomains": [
+    "Land",
+    "Naval"
+  ],
+  "deliveryType": "Beam",
+  "projectileSpeed": 0.0,
+  "gravityMul": 0.0,
+  "splashRadiusMeters": 3.2,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": false,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

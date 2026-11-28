@@ -41,6 +41,11 @@ namespace Cnc.Simulation
                         return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.UnauthorizedSeat,
                             $"Entity '{prodDef.Id}' belongs to faction '{prodDef.FactionId}', not '{seat.FactionId}'.");
                     }
+                    if (SimulationWorld.HasEntityTag(prodDef, "TransformOnly"))
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                            $"Entity '{prodDef.Id}' can only be entered via transformation.");
+                    }
                     bool isStructProd = string.Equals(prodDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                     if (isStructProd)
                     {
@@ -202,6 +207,21 @@ namespace Cnc.Simulation
                                         oreBlocked
                                             ? "矿石阻挡展开：请先采集或清除下方矿石。"
                                             : "Cannot deploy here: ground blocked or uneven.");
+                                }
+                            }
+                            else
+                            {
+                                string targetDomain = targetDef.Locomotor?.Domain ?? "Land";
+                                if (!string.Equals(targetDomain, "Air", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var cell = map.Terrain.WorldToCell(actor.Position.X, actor.Position.Z);
+                                    if (!map.Nav.IsPassable(cell.X, cell.Y, targetDomain))
+                                    {
+                                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
+                                            string.Equals(targetDomain, "Naval", StringComparison.OrdinalIgnoreCase)
+                                                ? "无法降落变形：下方不是可通航深水区域。"
+                                                : "无法变形：下方地形不可通行。");
+                                    }
                                 }
                             }
                             return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, targetIsStruct ? "Deploy OK" : "Pack OK");

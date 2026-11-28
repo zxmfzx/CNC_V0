@@ -178,6 +178,7 @@ namespace Cnc.UI
             el.style.unitySliceRight = 0;
             el.style.unitySliceTop = 0;
             el.style.unitySliceBottom = 0;
+            el.style.unitySliceScale = 1f;
             if (tex != null)
             {
                 el.style.backgroundColor = Color.clear;
@@ -191,7 +192,7 @@ namespace Cnc.UI
             }
         }
 
-        public static void ApplyVerticalThreeSlice(VisualElement el, Texture2D tex, int capPx, float opacity = 1f)
+        public static void ApplyVerticalThreeSlice(VisualElement el, Texture2D tex, int capPx, float opacity = 1f, float sliceScale = 1f)
         {
             if (el == null) return;
             if (tex != null)
@@ -204,6 +205,7 @@ namespace Cnc.UI
                 el.style.unitySliceRight = 0;
                 el.style.unitySliceTop = cap;
                 el.style.unitySliceBottom = cap;
+                el.style.unitySliceScale = Mathf.Clamp(sliceScale, 0.25f, 2f);
                 SetBorder(el, 0f, Color.clear);
             }
             else
@@ -217,11 +219,12 @@ namespace Cnc.UI
             if (el == null) return;
             if (tex != null)
             {
-                float dimScale = Mathf.Clamp(elementMinDimPx / 52f, 0.35f, 1f);
-                int scaledB = Math.Max(2, Mathf.RoundToInt(slicePx * dimScale));
+                // 2x HiDPI button/window textures (e.g. 128x128 buttons, 480x240 tooltip) must slice at 0.5x logical scale
+                // so a 12-texel corner renders at crisp 6px logical instead of an oversized 12px chunky border!
+                float sliceScale = (tex.width >= 96 && tex.height >= 96) ? 0.5f : 1f;
                 int maxTexB = Math.Min(tex.width / 3, tex.height / 3);
-                int maxRectB = Math.Max(1, Mathf.FloorToInt(elementMinDimPx * 0.32f));
-                int b = Mathf.Clamp(scaledB, 1, Math.Min(maxTexB, maxRectB));
+                int maxRectTexB = Math.Max(2, Mathf.FloorToInt((elementMinDimPx * 0.28f) / sliceScale));
+                int b = Mathf.Clamp(slicePx, 2, Math.Min(maxTexB, maxRectTexB));
 
                 el.style.backgroundColor = Color.clear;
                 el.style.backgroundImage = new StyleBackground(tex);
@@ -230,6 +233,7 @@ namespace Cnc.UI
                 el.style.unitySliceRight = b;
                 el.style.unitySliceTop = b;
                 el.style.unitySliceBottom = b;
+                el.style.unitySliceScale = sliceScale;
                 SetBorder(el, 0f, Color.clear);
             }
             else

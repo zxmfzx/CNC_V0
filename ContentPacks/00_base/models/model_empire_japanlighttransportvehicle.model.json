@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanlighttransportvehicle",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanLightTransportVehicle.glb",
+  "transform": {
+    "uniformScale": 0.98,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JULightTransportVehicle_02": "mat_ra3_julighttransportvehicle_02"
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__JULIGHTTRANSPORTVEHICLE",
+      "loop": true
+    }
+  }
+}

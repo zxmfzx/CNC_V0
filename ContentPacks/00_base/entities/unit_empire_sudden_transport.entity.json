@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_sudden_transport",
+  "displayName": "迅雷运输艇",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "Vehicle",
+    "Transport",
+    "Amphibious"
+  ],
+  "modelId": "model_empire_japanlighttransportvehicle",
+  "iconUri": "pack://ui/cameos/japanlighttransportvehicle.png",
+  "portraitUri": "pack://ui/portraits/japanlighttransportvehicle.png",
+  "cost": 500,
+  "buildTimeSec": 5.0,
+  "maxHp": 450.0,
+  "armorType": "LightArmor",
+  "visionRadiusMeters": 42.0,
+  "prerequisites": [
+    "struct_empire_warfactory"
+  ],
+  "footprintRadiusMeters": 2.0,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 10.5,
+    "turnRateDeg": 200.0,
+    "crushLevel": 1,
+    "crushableLevel": 2
+  },
+  "aiCard": {
+    "role": "Transport",
+    "aiUsageHint": "RA3 Empire 迅雷运输艇（高速两栖突袭运输载具）"
+  }
+}

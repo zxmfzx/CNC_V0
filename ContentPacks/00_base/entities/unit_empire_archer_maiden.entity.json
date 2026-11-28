@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_archer_maiden",
+  "displayName": "弓箭少女",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "AntiAir",
+    "AntiInfantry"
+  ],
+  "modelId": "model_empire_japanarchermaiden",
+  "iconUri": "pack://ui/cameos/japanarchermaiden.png",
+  "portraitUri": "pack://ui/portraits/japanarchermaiden.png",
+  "cost": 500,
+  "buildTimeSec": 5.0,
+  "maxHp": 180.0,
+  "armorType": "Infantry",
+  "visionRadiusMeters": 42.0,
+  "prerequisites": [
+    "struct_empire_barracks"
+  ],
+  "footprintRadiusMeters": 0.88,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 6.5,
+    "turnRateDeg": 320.0,
+    "crushLevel": 0,
+    "crushableLevel": 1
+  },
+  "weaponIds": [
+    "wpn_energy_bow"
+  ],
+  "aiCard": {
+    "role": "AntiAir",
+    "aiUsageHint": "RA3 Uprising 弓箭少女（远程能量箭对空对地步兵）"
+  }
+}

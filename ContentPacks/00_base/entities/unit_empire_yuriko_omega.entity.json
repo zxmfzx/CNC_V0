@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_yuriko_omega",
+  "displayName": "百合子",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "Commando",
+    "Hero"
+  ],
+  "modelId": "model_empire_japancommandotech1",
+  "iconUri": "pack://ui/cameos/japancommandotech1.png",
+  "portraitUri": "pack://ui/portraits/japancommandotech1.png",
+  "cost": 2000,
+  "buildTimeSec": 18.0,
+  "maxHp": 420.0,
+  "armorType": "Infantry",
+  "visionRadiusMeters": 48.0,
+  "detectStealthRadiusMeters": 24.0,
+  "prerequisites": [
+    "struct_empire_barracks",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 0.92,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 7.4,
+    "turnRateDeg": 360.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_psionic_crush"
+  ],
+  "aiCard": {
+    "role": "Commando",
+    "aiUsageHint": "RA3 Empire 百合子（超能力英雄单位，通杀海陆空）"
+  }
+}

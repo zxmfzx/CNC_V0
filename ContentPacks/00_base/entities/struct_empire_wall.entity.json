@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_wall",
+  "displayName": "帝国围墙",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Wall"
+  ],
+  "modelId": "model_empire_japanwallpiece",
+  "iconUri": "pack://ui/cameos/japanwallpiece.png",
+  "portraitUri": "pack://ui/portraits/japanwallpiece.png",
+  "cost": 100,
+  "buildTimeSec": 2.0,
+  "maxHp": 500.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 22.0,
+  "prerequisites": [
+    "struct_empire_powerplant"
+  ],
+  "buildingGridSize": [
+    2,
+    2
+  ],
+  "aiCard": {
+    "role": "BaseDefense",
+    "aiUsageHint": "RA3 Empire 帝国围墙"
+  }
+}

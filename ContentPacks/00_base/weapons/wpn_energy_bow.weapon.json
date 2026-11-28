@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "wpn_energy_bow",
+  "minRangeMeters": 0.0,
+  "maxRangeMeters": 30.0,
+  "reloadSec": 1.1,
+  "damage": 38.0,
+  "damageType": "HighExplosive",
+  "targetDomains": [
+    "Land",
+    "Naval",
+    "Air"
+  ],
+  "deliveryType": "Missile",
+  "projectileSpeed": 72.0,
+  "gravityMul": 0.15,
+  "splashRadiusMeters": 0.8,
+  "friendlyFireMul": 0.0,
+  "canFireWhileMoving": true,
+  "fireFxId": "fx_cannon_explosion",
+  "impactFxId": "fx_cannon_explosion"
+}

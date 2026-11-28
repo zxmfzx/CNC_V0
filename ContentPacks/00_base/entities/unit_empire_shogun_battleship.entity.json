@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_shogun_battleship",
+  "displayName": "将军战列舰",
+  "factionId": "faction_empire",
+  "category": "Naval",
+  "tags": [
+    "Naval",
+    "Battleship",
+    "Artillery"
+  ],
+  "modelId": "model_empire_japanantistructureship",
+  "iconUri": "pack://ui/cameos/japanantistructureship.png",
+  "portraitUri": "pack://ui/portraits/japanantistructureship.png",
+  "cost": 2200,
+  "buildTimeSec": 18.0,
+  "maxHp": 1750.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 66.0,
+  "prerequisites": [
+    "struct_empire_navalyard",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 3.6,
+  "locomotor": {
+    "domain": "Naval",
+    "maxSpeed": 6.2,
+    "turnRateDeg": 90.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_shogun_plasma_cannon"
+  ],
+  "aiCard": {
+    "role": "Artillery",
+    "aiUsageHint": "RA3 Empire 将军战列舰（超远程双联等离子重炮战列舰）"
+  }
+}

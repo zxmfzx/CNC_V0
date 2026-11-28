@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_navalyard",
+  "displayName": "帝国船坞",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Production",
+    "NavalFactory"
+  ],
+  "modelId": "model_empire_japannavalyard",
+  "iconUri": "pack://ui/cameos/japannavalyard.png",
+  "portraitUri": "pack://ui/portraits/japannavalyard.png",
+  "cost": 1000,
+  "buildTimeSec": 14.0,
+  "maxHp": 2500.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 55.0,
+  "powerDelta": -50,
+  "prerequisites": [
+    "struct_empire_powerplant"
+  ],
+  "buildingGridSize": [
+    10,
+    14
+  ],
+  "locomotor": {
+    "domain": "Naval",
+    "maxSpeed": 0.0,
+    "turnRateDeg": 0.0
+  },
+  "aiCard": {
+    "role": "Production",
+    "aiUsageHint": "RA3 Empire 帝国船坞（水面建造并生产帝国海军舰艇）"
+  }
+}

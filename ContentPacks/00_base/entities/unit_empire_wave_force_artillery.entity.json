@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_wave_force_artillery",
+  "displayName": "波能坦克",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "Vehicle",
+    "Artillery",
+    "AntiStructure"
+  ],
+  "modelId": "model_empire_japanantistructurevehicle",
+  "iconUri": "pack://ui/cameos/japanantistructurevehicle.png",
+  "portraitUri": "pack://ui/portraits/japanantistructurevehicle.png",
+  "cost": 1800,
+  "buildTimeSec": 14.0,
+  "maxHp": 550.0,
+  "armorType": "MediumArmor",
+  "visionRadiusMeters": 56.0,
+  "prerequisites": [
+    "struct_empire_warfactory",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 2.35,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 5.8,
+    "turnRateDeg": 120.0,
+    "crushLevel": 2,
+    "crushableLevel": 3
+  },
+  "weaponIds": [
+    "wpn_wave_force_beam"
+  ],
+  "aiCard": {
+    "role": "Artillery",
+    "aiUsageHint": "RA3 Empire 波能坦克（远程高能波能光束攻城载具）"
+  }
+}

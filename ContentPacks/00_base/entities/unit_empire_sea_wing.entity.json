@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_sea_wing",
+  "displayName": "海翼战机",
+  "factionId": "faction_empire",
+  "category": "Naval",
+  "tags": [
+    "Naval",
+    "Air",
+    "AntiAir"
+  ],
+  "modelId": "model_empire_japanantiairship",
+  "iconUri": "pack://ui/cameos/japanantiairship.png",
+  "portraitUri": "pack://ui/portraits/japanantiairship.png",
+  "cost": 1100,
+  "buildTimeSec": 10.0,
+  "maxHp": 460.0,
+  "armorType": "Aircraft",
+  "visionRadiusMeters": 54.0,
+  "prerequisites": [
+    "struct_empire_navalyard"
+  ],
+  "footprintRadiusMeters": 2.1,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 12.5,
+    "turnRateDeg": 240.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_aa_missile_vx"
+  ],
+  "aiCard": {
+    "role": "AntiAir",
+    "aiUsageHint": "RA3 Empire 海翼/天翼变形防空战机（由帝国船坞生产）"
+  }
+}

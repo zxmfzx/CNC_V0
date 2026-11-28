@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japansuperweapon",
+  "category": "Building",
+  "meshUri": "pack://models/empire/JapanSuperWeapon.glb",
+  "transform": {
+    "uniformScale": 0.78,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JBSuperweapon": "mat_ra3_jbsuperweapon"
+  },
+  "sockets": {
+    "muzzlePrimary": [
+      "FX_WEAPON_01"
+    ]
+  },
+  "animations": {
+    "Idle": {
+      "clip": "Idle__JBSUPERWEAPON_IDLA",
+      "loop": true
+    }
+  }
+}

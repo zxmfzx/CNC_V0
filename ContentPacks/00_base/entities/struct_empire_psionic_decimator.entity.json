@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "struct_empire_psionic_decimator",
+  "displayName": "超能波毁灭装置",
+  "factionId": "faction_empire",
+  "category": "Structure",
+  "tags": [
+    "Defense",
+    "Superweapon"
+  ],
+  "modelId": "model_empire_japansuperweaponadvanced",
+  "iconUri": "pack://ui/cameos/japansuperweaponadvanced.png",
+  "portraitUri": "pack://ui/portraits/japansuperweaponadvanced.png",
+  "cost": 4000,
+  "buildTimeSec": 30.0,
+  "maxHp": 4000.0,
+  "armorType": "Structure",
+  "visionRadiusMeters": 65.0,
+  "powerDelta": -100,
+  "prerequisites": [
+    "struct_empire_tech_center"
+  ],
+  "buildingGridSize": [
+    12,
+    12
+  ],
+  "aiCard": {
+    "role": "Superweapon",
+    "aiUsageHint": "RA3 Empire 超能波毁灭装置"
+  }
+}

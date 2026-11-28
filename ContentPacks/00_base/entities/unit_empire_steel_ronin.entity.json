@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_steel_ronin",
+  "displayName": "钢铁浪人",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "Vehicle",
+    "HeavyWalker",
+    "AntiArmor"
+  ],
+  "modelId": "model_empire_japansteelronin",
+  "iconUri": "pack://ui/cameos/japansteelronin.png",
+  "portraitUri": "pack://ui/portraits/japansteelronin.png",
+  "cost": 1600,
+  "buildTimeSec": 13.0,
+  "maxHp": 1150.0,
+  "armorType": "HeavyArmor",
+  "visionRadiusMeters": 42.0,
+  "prerequisites": [
+    "struct_empire_warfactory",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 2.35,
+  "locomotor": {
+    "domain": "Land",
+    "maxSpeed": 6.4,
+    "turnRateDeg": 160.0,
+    "crushLevel": 3,
+    "crushableLevel": 4
+  },
+  "weaponIds": [
+    "wpn_power_glaive"
+  ],
+  "aiCard": {
+    "role": "Assault",
+    "aiUsageHint": "RA3 Uprising 钢铁浪人（近战能量薙刀重型反甲机甲）"
+  }
+}

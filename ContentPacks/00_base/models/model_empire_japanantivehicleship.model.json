@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "model_empire_japanantivehicleship",
+  "category": "Unit",
+  "meshUri": "pack://models/empire/JapanAntiVehicleShip.glb",
+  "transform": {
+    "uniformScale": 0.85,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "JUAntiVehicleShip": "mat_ra3_juantivehicleship"
+  },
+  "sockets": {
+    "muzzlePrimary": [
+      "FX_WEAPON_01",
+      "FX_WEAPON_02"
+    ]
+  },
+  "animations": {
+    "FirePrimary": {
+      "clip": "FirePrimary__JUANTIVEHICLESHIP_OPN",
+      "loop": true
+    },
+    "Idle": {
+      "clip": "Idle__JUANTIVEHICLESHIP_IDLA",
+      "loop": true
+    }
+  }
+}

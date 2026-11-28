@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_burst_drone",
+  "displayName": "蜻蜓侦察机",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "Scout",
+    "Air"
+  ],
+  "modelId": "model_empire_japanscoutinfantry",
+  "iconUri": "pack://ui/cameos/japanscoutinfantry.png",
+  "portraitUri": "pack://ui/portraits/japanscoutinfantry.png",
+  "cost": 300,
+  "buildTimeSec": 4.0,
+  "maxHp": 100.0,
+  "armorType": "Aircraft",
+  "visionRadiusMeters": 66.0,
+  "detectStealthRadiusMeters": 30.0,
+  "prerequisites": [
+    "struct_empire_barracks"
+  ],
+  "footprintRadiusMeters": 1.0,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 14.5,
+    "turnRateDeg": 320.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_drone_pulse"
+  ],
+  "aiCard": {
+    "role": "Scout",
+    "aiUsageHint": "RA3 Empire 蜻蜓侦察机（高速空中侦察与反隐单位）"
+  }
+}

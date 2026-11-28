@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_rocket_angel",
+  "displayName": "火箭天使",
+  "factionId": "faction_empire",
+  "category": "Infantry",
+  "tags": [
+    "Infantry",
+    "AntiArmor",
+    "Air"
+  ],
+  "modelId": "model_empire_japanantivehicleinfantrytech3",
+  "iconUri": "pack://ui/cameos/japanantivehicleinfantrytech3.png",
+  "portraitUri": "pack://ui/portraits/japanantivehicleinfantrytech3.png",
+  "cost": 900,
+  "buildTimeSec": 9.0,
+  "maxHp": 380.0,
+  "armorType": "Aircraft",
+  "visionRadiusMeters": 48.0,
+  "prerequisites": [
+    "struct_empire_barracks",
+    "struct_empire_tech_center"
+  ],
+  "footprintRadiusMeters": 1.05,
+  "locomotor": {
+    "domain": "Air",
+    "maxSpeed": 11.5,
+    "turnRateDeg": 280.0,
+    "crushLevel": 0,
+    "crushableLevel": 0
+  },
+  "weaponIds": [
+    "wpn_photon_rocket"
+  ],
+  "aiCard": {
+    "role": "AntiArmor",
+    "aiUsageHint": "RA3 Empire 火箭天使（空中反甲光子火箭精英步兵）"
+  }
+}
