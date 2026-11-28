@@ -31,6 +31,10 @@
     "Move": {
       "clip": "Move__JUINFILTRATIONINFANTRY_RUNA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUINFILTRATIONINFANTRY_RNDA",
+      "loop": false
     }
   }
 }

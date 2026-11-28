@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_core_nanoswarm_hive",
+  "displayName": "纳米虫群核心",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "NanoCore",
+    "Builder",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_core_nanoswarm_hive",
+  "iconUri": "pack://ui/cameos/japansuperweapon.png",
+  "portraitUri": "pack://ui/portraits/japansuperweapon.png",
+  "cost": 3000,
+  "buildTimeSec": 12.0,
+  "maxHp": 500.0,
+  "armorType": "LightArmor",
+  "visionRadiusMeters": 36.0,
+  "deployIntoEntityId": "struct_empire_nanoswarm_hive",
+  "footprintRadiusMeters": 1.75,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 9.2,
+    "turnRateDeg": 240.0,
+    "crushLevel": 0,
+    "crushableLevel": 2
+  },
+  "aiCard": {
+    "role": "BaseBuilder",
+    "aiUsageHint": "RA3 Empire 纳米虫群核心（两栖机动纳米核心，开至目标地点按F展开为纳米虫群蜂巢）"
+  }
+}

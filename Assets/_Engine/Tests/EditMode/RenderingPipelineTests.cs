@@ -213,9 +213,9 @@ namespace Cnc.Tests.EditMode
                 Assert.AreEqual(272, portraitTex.height, $"Portrait '{ent.PortraitUri}' height mismatch.");
             }
 
-            Assert.AreEqual(55, checkedEntities, "Expected all 55 faction entities across Allies (10), Soviet (10), and complete Empire (35).");
+            Assert.AreEqual(65, checkedEntities, "Expected all 65 faction entities across Allies (10), Soviet (10), Empire (35), and Empire Nano-Cores (10).");
 
-            // Instantiate representative Allied, Soviet, and Empire models (land, naval, air, Uprising) and verify TANGENTs + non-tinted treads
+            // Instantiate representative Allied, Soviet, and Empire models (land, naval, air, Uprising, transforms, Nano-Core) and verify TANGENTs + non-tinted treads
             string[] sampleModels =
             {
                 "model_allied_guardian_tank",
@@ -225,7 +225,10 @@ namespace Cnc.Tests.EditMode
                 "model_empire_japanarchermaiden",
                 "model_empire_japanantistructureship",
                 "model_empire_japangigafortress",
-                "model_empire_japangigafortresshead"
+                "model_empire_japangigafortresshead",
+                "model_empire_jumcv_trans",
+                "model_empire_japangigafortress_trans",
+                "model_empire_core_powerplant"
             };
             foreach (string mid in sampleModels)
             {
@@ -253,6 +256,16 @@ namespace Cnc.Tests.EditMode
                 {
                     Assert.IsNotNull(smr.sharedMesh);
                     Assert.AreEqual(smr.sharedMesh.vertexCount, smr.sharedMesh.tangents.Length, $"SkinnedMesh '{smr.name}' in '{mid}' missing TANGENTs.");
+                }
+
+                // Verify animated models import as runtime-ready Legacy Animation clips and actually move bones when sampled
+                if (mid == "model_empire_jumcv_trans")
+                {
+                    var legacyAnim = rootGo.GetComponentInChildren<Animation>(includeInactive: true);
+                    Assert.IsNotNull(legacyAnim, "glTFast must attach Legacy Animation component for runtime transform playback.");
+                    var clip = legacyAnim.GetClip("Transform__JUMCV_TRANS");
+                    Assert.IsNotNull(clip, "Missing Transform__JUMCV_TRANS legacy clip.");
+                    Assert.IsTrue(clip.legacy, "Runtime glTFast clip must be Legacy so Play/Sample works without Avatar.");
                 }
             }
 

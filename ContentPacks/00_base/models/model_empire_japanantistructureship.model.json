@@ -18,5 +18,11 @@
   },
   "materialSlots": {
     "JUAntiStructureShip01": "mat_ra3_juantistructureship01"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JUANTISTRUCTURESHIP_SHLD",
+      "loop": false
+    }
   }
 }

@@ -28,7 +28,7 @@ namespace Cnc.Simulation
 
                 if (!ent.IsAlive) continue;
 
-                if (ent.IsStructure)
+                if (ent.IsStructure || ent.IsTransforming)
                 {
                     ent.Velocity = Float3.Zero;
                     continue;

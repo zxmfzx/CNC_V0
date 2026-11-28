@@ -246,15 +246,15 @@ namespace Cnc.Tests.EditMode
         public void StructureTimedConstruction_ReadyToPlace_AndCancelRefund_FollowsRa2Rules()
         {
             var world = CreateSandboxWorld();
-            var seat = world.RegisterSeat(1, "faction_empire", 3, true, startingFunds: 5000);
+            var seat = world.RegisterSeat(1, "faction_allies", 1, true, startingFunds: 5000);
 
-            // 0. RA2 rule: Construction Yard cannot be built directly from Q, and no structures can be built before MCV deploys!
+            // 0. Classic Allied/Soviet rule: Construction Yard cannot be built directly from Q, and no structures can be built before MCV deploys!
             var directCyAck = seat.ValidateCommand(new SeatCommand
             {
                 CommandId = "build_cy_forbidden",
                 SeatId = 1,
                 Kind = SeatCommandKind.ProduceEntity,
-                DefId = "struct_empire_conyard"
+                DefId = "struct_allied_conyard"
             });
             Assert.AreEqual(CommandResultCode.InvalidUnit, directCyAck.Code, "Construction Yard must be deployed from MCV, never built in Q.");
 
@@ -263,12 +263,12 @@ namespace Cnc.Tests.EditMode
                 CommandId = "build_pp_no_mcv",
                 SeatId = 1,
                 Kind = SeatCommandKind.ProduceEntity,
-                DefId = "struct_empire_powerplant"
+                DefId = "struct_allied_powerplant"
             });
             Assert.AreEqual(CommandResultCode.TechLocked, noHubPpAck.Code, "Cannot build structures before deploying MCV.");
 
-            // Deploy starting MCV -> spawns struct_empire_conyard!
-            var mcv = world.SpawnEntity("unit_empire_mcv", 1, new Float3(-76f, 0f, -72f));
+            // Deploy starting MCV -> spawns struct_allied_conyard!
+            var mcv = world.SpawnEntity("unit_allied_mcv", 1, new Float3(-76f, 0f, -72f));
             var deployAck = seat.SubmitCommand(new SeatCommand
             {
                 CommandId = "deploy_mcv",
@@ -278,7 +278,7 @@ namespace Cnc.Tests.EditMode
             });
             Assert.AreEqual(CommandResultCode.Ok, deployAck.Code, deployAck.Message);
 
-            Assert.IsTrue(world.Database.Entities.TryGetById("struct_empire_powerplant", out var powerSpec));
+            Assert.IsTrue(world.Database.Entities.TryGetById("struct_allied_powerplant", out var powerSpec));
             int cost = powerSpec.Cost;
 
             // 1. Start timed construction of Power Plant in Buildings (Q) slot.
@@ -287,7 +287,7 @@ namespace Cnc.Tests.EditMode
                 CommandId = "build_pp",
                 SeatId = 1,
                 Kind = SeatCommandKind.ProduceEntity,
-                DefId = "struct_empire_powerplant"
+                DefId = "struct_allied_powerplant"
             });
             Assert.AreEqual(CommandResultCode.Ok, startAck.Code, startAck.Message);
             Assert.AreEqual(5000 - cost, seat.CaptureObservation().Economy.Funds, "Funds must be deducted when build starts.");
@@ -303,7 +303,7 @@ namespace Cnc.Tests.EditMode
                 CommandId = "build_ref_busy",
                 SeatId = 1,
                 Kind = SeatCommandKind.ProduceEntity,
-                DefId = "struct_empire_refinery"
+                DefId = "struct_allied_refinery"
             });
             Assert.AreEqual(CommandResultCode.CooldownActive, dupAck.Code);
 
@@ -313,8 +313,8 @@ namespace Cnc.Tests.EditMode
 
             slot = world.GetStructureBuildSlot(1, isDefense: false);
             Assert.IsTrue(slot.HasActive && slot.IsReady, "Power Plant must transition to Ready when countdown finishes.");
-            Assert.AreEqual("struct_empire_powerplant", world.GetReadyStructureDefId(1, isDefense: false));
-            Assert.AreEqual(0, world.Entities.Count(e => e.Spec.Id == "struct_empire_powerplant"), "Ready structure must wait for player placement.");
+            Assert.AreEqual("struct_allied_powerplant", world.GetReadyStructureDefId(1, isDefense: false));
+            Assert.AreEqual(0, world.Entities.Count(e => e.Spec.Id == "struct_allied_powerplant"), "Ready structure must wait for player placement.");
 
             // 4. Placing the Ready Power Plant consumes the Ready slot WITHOUT charging funds a second time.
             int fundsBeforePlace = seat.CaptureObservation().Economy.Funds;
@@ -323,13 +323,13 @@ namespace Cnc.Tests.EditMode
                 CommandId = "place_pp",
                 SeatId = 1,
                 Kind = SeatCommandKind.PlaceStructure,
-                DefId = "struct_empire_powerplant",
+                DefId = "struct_allied_powerplant",
                 TargetPosition = new Float3(-62f, 0f, -72f)
             });
             Assert.AreEqual(CommandResultCode.Ok, placeAck.Code, placeAck.Message);
             Assert.AreEqual(fundsBeforePlace, seat.CaptureObservation().Economy.Funds, "Placing a Ready structure must not double-charge funds.");
             Assert.IsFalse(world.GetStructureBuildSlot(1, isDefense: false).HasActive);
-            Assert.AreEqual(1, world.Entities.Count(e => e.Spec.Id == "struct_empire_powerplant"));
+            Assert.AreEqual(1, world.Entities.Count(e => e.Spec.Id == "struct_allied_powerplant"));
 
             // 5. CancelProduction refunds 100% of PaidCost.
             var startAgain = seat.SubmitCommand(new SeatCommand
@@ -337,7 +337,7 @@ namespace Cnc.Tests.EditMode
                 CommandId = "build_pp_2",
                 SeatId = 1,
                 Kind = SeatCommandKind.ProduceEntity,
-                DefId = "struct_empire_powerplant"
+                DefId = "struct_allied_powerplant"
             });
             Assert.AreEqual(CommandResultCode.Ok, startAgain.Code);
             Assert.AreEqual(fundsBeforePlace - cost, seat.CaptureObservation().Economy.Funds);
@@ -347,7 +347,7 @@ namespace Cnc.Tests.EditMode
                 CommandId = "cancel_pp_2",
                 SeatId = 1,
                 Kind = SeatCommandKind.CancelProduction,
-                DefId = "struct_empire_powerplant"
+                DefId = "struct_allied_powerplant"
             });
             Assert.AreEqual(CommandResultCode.Ok, cancelAck.Code);
             Assert.AreEqual(fundsBeforePlace, seat.CaptureObservation().Economy.Funds, "Cancelling a structure build must refund 100% cost.");
@@ -375,6 +375,8 @@ namespace Cnc.Tests.EditMode
                 EntityIds = new List<int> { mcv1.EntityId }
             });
             Assert.AreEqual(CommandResultCode.Ok, deploy1.Code);
+            Assert.IsTrue(mcv1.IsTransforming, "Empire MCV must play timed 2.37s RA3 JUMCV_TRANS unfold animation.");
+            for (int t = 0; t < 55; t++) world.Step(0.05f);
             var cy1 = world.Entities.First(e => e.Spec.Id == "struct_empire_conyard");
             Assert.AreEqual(cy1.EntityId, world.GetPrimaryConstructionYard(1).EntityId);
             Assert.AreEqual(cy1.EntityId, world.GetPrimaryMainBase(1).EntityId, "Deployed ConYard #1 must preserve #1 Primary Main Base rank over later MCV #2.");
@@ -458,6 +460,7 @@ namespace Cnc.Tests.EditMode
                 EntityIds = new List<int> { mcv.EntityId }
             });
             Assert.AreEqual(CommandResultCode.Ok, deployAck.Code, deployAck.Message);
+            for (int t = 0; t < 55; t++) world.Step(0.05f);
             world.SpawnEntity("struct_empire_powerplant", 1, new Float3(-212f, 0f, 152f));
 
             // 1. Building over active ore must be blocked with BlockedFootprint!
@@ -755,6 +758,8 @@ namespace Cnc.Tests.EditMode
                 EntityIds = new System.Collections.Generic.List<int> { giga.EntityId }
             });
             Assert.AreEqual(CommandResultCode.Ok, toHeadAck.Code, toHeadAck.Message);
+            Assert.IsTrue(giga.IsTransforming, "Giga-Fortress Sea -> Head must run timed 3.53s RA3 JUFORTRESSSHIP_TRANS transform.");
+            for (int t = 0; t < 75; t++) world.Step(0.05f);
 
             SimEntity gigaHead = null;
             for (int i = 0; i < world.Entities.Count; i++)
@@ -776,6 +781,74 @@ namespace Cnc.Tests.EditMode
                 EntityIds = new System.Collections.Generic.List<int> { gigaHead.EntityId }
             });
             Assert.AreEqual(CommandResultCode.Ok, toShipAck.Code, toShipAck.Message);
+            Assert.IsTrue(gigaHead.IsTransforming, "Giga-Fortress Head -> Sea must play reverse timed transform.");
+            for (int t = 0; t < 75; t++) world.Step(0.05f);
+
+            // 7. Authentic RA3 Empire Nano-Core construction: Q/W cards roll out amphibious Nano-Cores from ConYard that unpack anywhere!
+            var coreBuildAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "empire_nanocore_pp",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "struct_empire_powerplant"
+            });
+            Assert.AreEqual(CommandResultCode.Ok, coreBuildAck.Code, coreBuildAck.Message);
+            Assert.AreEqual(1, conYard.ProductionQueue.Count, "Empire building cards must enqueue Nano-Cores in Construction Yard.");
+            Assert.AreEqual("unit_empire_core_powerplant", conYard.ProductionQueue.Peek().DefId);
+            for (int t = 0; t < 110; t++) world.Step(0.05f);
+
+            SimEntity powerCore = world.Entities.FirstOrDefault(e => e.Spec.Id == "unit_empire_core_powerplant");
+            Assert.IsNotNull(powerCore, "Construction Yard must roll out an amphibious Power Plant Nano-Core.");
+            // Move Nano-Core to clear flat land outside normal build radius (e.g. NW island) and unpack directly via Deploy!
+            powerCore.Position = new Float3(-212f, map.Terrain.SampleHeight(-212f, 174f), 174f);
+            int ppBefore = world.Entities.Count(e => e.Spec.Id == "struct_empire_powerplant");
+            var unpackCoreAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "unpack_power_core",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { powerCore.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, unpackCoreAck.Code, unpackCoreAck.Message);
+            Assert.AreEqual(ppBefore + 1, world.Entities.Count(e => e.Spec.Id == "struct_empire_powerplant"),
+                "Deploying an Empire Nano-Core must unpack it into the target structure anywhere on legal ground.");
+
+            // 8. Regression: packing Construction Yard back into MCV must refund any queued Nano-Cores, reject mid-transform Sell, and always succeed!
+            int fundsBeforeQueue = seat.CaptureObservation().Economy.Funds;
+            var queuedCoreAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "empire_nanocore_refund_on_pack",
+                SeatId = 1,
+                Kind = SeatCommandKind.ProduceEntity,
+                DefId = "struct_empire_powerplant"
+            });
+            Assert.AreEqual(CommandResultCode.Ok, queuedCoreAck.Code);
+            Assert.Less(seat.CaptureObservation().Economy.Funds, fundsBeforeQueue);
+
+            var packConYardAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "pack_conyard_to_mcv",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { conYard.EntityId }
+            });
+            Assert.AreEqual(CommandResultCode.Ok, packConYardAck.Code, packConYardAck.Message);
+            Assert.IsTrue(conYard.IsTransforming, "Packing Empire ConYard -> MCV must play reverse 2.37s transform.");
+
+            var sellMidPackAck = seat.ValidateCommand(new SeatCommand
+            {
+                CommandId = "sell_mid_pack_blocked",
+                SeatId = 1,
+                Kind = SeatCommandKind.SellStructure,
+                TargetEntityId = conYard.EntityId
+            });
+            Assert.AreEqual(CommandResultCode.CooldownActive, sellMidPackAck.Code, "Cannot sell a structure while it is mid-transformation.");
+
+            for (int t = 0; t < 55; t++) world.Step(0.05f);
+            var packedMcv = world.Entities.FirstOrDefault(e => e.Spec.Id == "unit_empire_mcv");
+            Assert.IsNotNull(packedMcv, "ConYard must finish packing into Empire MCV.");
+            Assert.AreEqual(0, packedMcv.ProductionQueue.Count, "Orphaned Nano-Core queue must never transfer onto a mobile MCV.");
+            Assert.AreEqual(fundsBeforeQueue, seat.CaptureObservation().Economy.Funds, "Packing last ConYard must refund queued Nano-Cores 100%.");
         }
 
         private static SimulationWorld CreateSandboxWorld()

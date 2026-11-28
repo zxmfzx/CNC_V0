@@ -27,5 +27,6 @@
   "aiCard": {
     "role": "Superweapon",
     "aiUsageHint": "RA3 Empire 纳米虫群蜂巢"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_nanoswarm_hive"
 }

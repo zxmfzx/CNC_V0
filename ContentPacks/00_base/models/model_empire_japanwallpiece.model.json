@@ -18,5 +18,11 @@
   },
   "materialSlots": {
     "JBWall": "mat_ra3_jbwall"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JBWALLHUB_A",
+      "loop": false
+    }
   }
 }

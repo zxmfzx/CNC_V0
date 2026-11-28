@@ -18,5 +18,11 @@
   },
   "materialSlots": {
     "JBBarracks": "mat_ra3_jbbarracks"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JBBARRACKS_BLD",
+      "loop": false
+    }
   }
 }

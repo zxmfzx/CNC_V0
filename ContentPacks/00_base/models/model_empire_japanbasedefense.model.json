@@ -27,9 +27,13 @@
     ]
   },
   "animations": {
+    "Build": {
+      "clip": "Build__JBBASEDEFENSE_BLD",
+      "loop": false
+    },
     "FirePrimary": {
       "clip": "FirePrimary__JBBASEDEFENSE_ATKA",
-      "loop": false
+      "loop": true
     }
   }
 }

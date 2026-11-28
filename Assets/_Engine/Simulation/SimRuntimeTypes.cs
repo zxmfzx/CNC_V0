@@ -297,6 +297,14 @@ namespace Cnc.Simulation
         public int AssignedOreNodeIndex { get; set; } = -1;
         public float HarvesterRepathCooldownSec { get; set; }
 
+        // Timed Deploy / Transform transition state (e.g. MCV <-> ConYard, Giga-Fortress Sea <-> Head)
+        public string TransformTargetDefId { get; set; }
+        public string TransformModelId { get; set; }
+        public float TransformElapsedSec { get; set; }
+        public float TransformDurationSec { get; set; }
+        public bool TransformReverse { get; set; }
+        public bool IsTransforming => !string.IsNullOrEmpty(TransformTargetDefId);
+
         public List<Float3> Waypoints { get; } = new List<Float3>();
         public int WaypointIndex { get; set; }
         public int MoveGroupId { get; set; }

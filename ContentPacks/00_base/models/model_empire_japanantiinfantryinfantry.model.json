@@ -21,16 +21,20 @@
   },
   "animations": {
     "FirePrimary": {
-      "clip": "FirePrimary__JUANTIINFANTRYINFANTRY_ATKZ",
-      "loop": false
+      "clip": "FirePrimary__JUANTIINFANTRYINFANTRY_SATKA",
+      "loop": true
     },
     "Idle": {
-      "clip": "Idle__JUANTIINFANTRYINFANTRY_BIDA",
+      "clip": "Idle__JUANTIINFANTRYINFANTRY_SBIDA",
       "loop": true
     },
     "Move": {
-      "clip": "Move__JUANTIINFANTRYINFANTRY_RUNA",
+      "clip": "Move__JUANTIINFANTRYINFANTRY_SRUNA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUANTIINFANTRYINFANTRY_SDTKA",
+      "loop": false
     }
   }
 }

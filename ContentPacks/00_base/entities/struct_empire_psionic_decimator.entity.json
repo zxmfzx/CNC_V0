@@ -27,5 +27,6 @@
   "aiCard": {
     "role": "Superweapon",
     "aiUsageHint": "RA3 Empire 超能波毁灭装置"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_psionic_decimator"
 }

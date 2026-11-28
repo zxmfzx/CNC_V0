@@ -31,8 +31,8 @@ namespace Cnc.Simulation
                     }
                 }
 
-                // Offline defensive turrets cannot aim or fire while powered down via X!
-                if (attacker.IsStructure && attacker.IsPowerDisabled) continue;
+                // Offline defensive turrets or transforming units cannot aim or fire!
+                if ((attacker.IsStructure && attacker.IsPowerDisabled) || attacker.IsTransforming) continue;
 
                 int wCount = Math.Min(attacker.WeaponCooldowns.Length, attacker.Spec.WeaponIds?.Count ?? 0);
                 if (wCount == 0) continue;

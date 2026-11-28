@@ -2137,6 +2137,7 @@ namespace Cnc.UI
                 slot.ProdDefId = spec.Id;
 
                 bool isStruct = string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                bool isNanoCoreStruct = isStruct && !string.IsNullOrWhiteSpace(spec.NanoCoreEntityId);
                 bool isDef = isStruct && SimulationWorld.IsDefenseStructure(spec);
                 bool hasProducerForItem = isStruct ? hasHub : _world.FindStrictProducerForSeat(_seat.SeatId, spec) != null;
                 bool hasPrereq = _world.SeatHasPrerequisites(_seat.SeatId, spec.Prerequisites) && hasProducerForItem;
@@ -2150,7 +2151,7 @@ namespace Cnc.UI
                 float structRemaining = 0f;
                 int queued = 0;
 
-                if (isStruct)
+                if (isStruct && !isNanoCoreStruct)
                 {
                     var buildSlot = _world.GetStructureBuildSlot(_seat.SeatId, isDef);
                     if (buildSlot.HasActive)
@@ -2171,7 +2172,8 @@ namespace Cnc.UI
                 }
                 else
                 {
-                    queued = CountQueuedAndProgress(spec.Id, out float headProg);
+                    string queueId = isNanoCoreStruct ? spec.NanoCoreEntityId : spec.Id;
+                    queued = CountQueuedAndProgress(queueId, out float headProg);
                     if (queued > 0)
                     {
                         progress = headProg;
@@ -2229,6 +2231,10 @@ namespace Cnc.UI
                 string stateLine = string.Empty;
                 if (isReady) stateLine = "\n>> [就绪] 左键选中摆放 | 右键取消并退款";
                 else if (isBuilding) stateLine = $"\n>> 建造中 ({structRemaining:F1}s) | 右键取消并退款";
+                else if (isNanoCoreStruct)
+                    stateLine = queued > 0
+                        ? $"\n>> 纳米核心队列: ×{queued} | 左键追加 | 右键取消"
+                        : "\n>> [帝国纳米核心] 左键出核心车，开往任意位置按 [F] 展开";
                 else if (queued > 0) stateLine = $"\n>> 队列中: ×{queued} | 左键追加 | 右键取消";
 
                 slot.HoverTitle = spec.DisplayName;

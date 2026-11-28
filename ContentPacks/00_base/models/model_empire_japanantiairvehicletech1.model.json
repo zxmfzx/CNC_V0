@@ -34,6 +34,10 @@
     "Move": {
       "clip": "Move__JUANTIAIRVEHICLETECH1_WLKA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUANTIAIRVEHICLETECH1_DIEA",
+      "loop": false
     }
   }
 }

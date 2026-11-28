@@ -17,8 +17,18 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "ABRefinery": "mat_ra3_abrefinery",
     "JBRefinery": "mat_ra3_jbrefinery",
+    "ABRefinery": "mat_ra3_abrefinery",
     "Ore_Gold": "mat_ra3_ore_gold"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JBREFINERY_BLD",
+      "loop": false
+    },
+    "Idle": {
+      "clip": "Idle__JBREFINERY_ARM_IDLA",
+      "loop": true
+    }
   }
 }

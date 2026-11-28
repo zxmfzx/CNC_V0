@@ -19,8 +19,8 @@
   "materialSlots": {
     "AUTreads": "mat_ra3_autreads",
     "JUHarvester": "mat_ra3_juharvester",
-    "Ore_Gold": "mat_ra3_ore_gold",
-    "SUHarvester_BIN": "mat_ra3_suharvester_bin"
+    "SUHarvester_BIN": "mat_ra3_suharvester_bin",
+    "Ore_Gold": "mat_ra3_ore_gold"
   },
   "sockets": {
     "turretYawBone": "BONE_TURRET",
@@ -31,7 +31,7 @@
   },
   "animations": {
     "Idle": {
-      "clip": "Idle__JUHARVESTER_GIDLA",
+      "clip": "Idle__JUHARVESTER_IDLA",
       "loop": true
     }
   }

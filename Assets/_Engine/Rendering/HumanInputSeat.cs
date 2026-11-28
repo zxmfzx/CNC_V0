@@ -42,6 +42,7 @@ namespace Cnc.Rendering
         private int _emptyGroundClickRevision;
         private int _lastSingleClickEntityId = -1;
         private float _lastSingleClickTime = -10f;
+        private int _hoveredEntityId = -1;
         private string _activeStanceTag = "Default";
         private string _lastAckStatus = "就绪";
         private bool _lastAckIsError;
@@ -57,6 +58,7 @@ namespace Cnc.Rendering
 
         public IReadOnlyList<int> SelectedEntityIds => _selectedIds;
         public bool IsEntitySelected(int entityId) => _selectedLookup.Contains(entityId);
+        public int HoveredEntityId => _hoveredEntityId;
         public int SelectionRevision => _selectionRevision;
         public int EmptyGroundClickRevision => _emptyGroundClickRevision;
         public string ActiveStanceTag => _activeStanceTag;
@@ -495,8 +497,59 @@ namespace Cnc.Rendering
             }
 
             HandleHotkeys();
+            SyncCompletedTransformSelection();
+            UpdateHoveredEntity();
             HandleSelectionInput();
             HandleOrderInput();
+        }
+
+        private void SyncCompletedTransformSelection()
+        {
+            if (_world == null || _seat == null || _selectedIds.Count == 0) return;
+            var events = _world.LastTickEvents;
+            if (events == null || events.Count == 0) return;
+            for (int i = 0; i < events.Count; i++)
+            {
+                var ev = events[i];
+                if (ev.Kind == SimEventKind.EntityDeployed && ev.SeatId == _seat.SeatId && ev.TargetEntityId > 0 && _selectedLookup.Contains(ev.TargetEntityId))
+                {
+                    _selectedLookup.Remove(ev.TargetEntityId);
+                    int idx = _selectedIds.IndexOf(ev.TargetEntityId);
+                    if (idx >= 0) _selectedIds[idx] = ev.SourceEntityId;
+                    else _selectedIds.Add(ev.SourceEntityId);
+                    _selectedLookup.Add(ev.SourceEntityId);
+                    _selectionRevision++;
+                }
+            }
+        }
+
+        private void UpdateHoveredEntity()
+        {
+            _hoveredEntityId = -1;
+            if (_isDragging || CncInputReader.IsMouseOverUi() || _camera == null || _world == null)
+            {
+                return;
+            }
+
+            Vector2 mouse = CncInputReader.MousePosition;
+            int bestId = -1;
+            float bestDist = 36f;
+
+            var entities = _world.Entities;
+            for (int i = 0; i < entities.Count; i++)
+            {
+                var e = entities[i];
+                if (!e.IsAlive) continue;
+                Vector3 sp = _camera.WorldToScreenPoint(new Vector3(e.Position.X, e.Position.Y + 1f, e.Position.Z));
+                if (sp.z <= 0f) continue;
+                float d = Vector2.Distance(new Vector2(sp.x, sp.y), mouse);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestId = e.EntityId;
+                }
+            }
+            _hoveredEntityId = bestId;
         }
 
         private void UpdateStructureToolMode()

@@ -37,5 +37,8 @@
   "aiCard": {
     "role": "SuperUnit",
     "aiUsageHint": "RA3 Uprising 超级要塞浮空形态（神之吐息灭世激光，按F降落回海战形态）"
-  }
+  },
+  "deployTransitionModelId": "model_empire_japangigafortress_trans",
+  "deployTransitionDurationSec": 3.53,
+  "deployTransitionReverse": true
 }

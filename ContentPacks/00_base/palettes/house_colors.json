@@ -11,20 +11,20 @@
     {
       "slot": 1,
       "id": "blue",
-      "primaryHex": "#2268E6",
-      "accentHex": "#0E3178"
+      "primaryHex": "#1E72FF",
+      "accentHex": "#103B9E"
     },
     {
       "slot": 2,
       "id": "red",
-      "primaryHex": "#D92622",
-      "accentHex": "#680E0C"
+      "primaryHex": "#EB241E",
+      "accentHex": "#80100D"
     },
     {
       "slot": 3,
       "id": "gold",
-      "primaryHex": "#F09614",
-      "accentHex": "#7A3E06"
+      "primaryHex": "#FFB214",
+      "accentHex": "#B05808"
     },
     {
       "slot": 4,

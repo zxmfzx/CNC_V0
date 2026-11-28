@@ -20,8 +20,10 @@ namespace Cnc.Rendering
         private readonly DisposableScope _scope;
         private readonly Transform _root;
 
-        private readonly Dictionary<int, (GameObject Go, UnitRigDriver Rig)> _entityViews =
-            new Dictionary<int, (GameObject, UnitRigDriver)>(128);
+        private readonly Dictionary<int, (GameObject Go, UnitRigDriver Rig, string ModelId)> _entityViews =
+            new Dictionary<int, (GameObject, UnitRigDriver, string)>(128);
+        private readonly List<(GameObject Go, float RemainingSec)> _dyingViews =
+            new List<(GameObject, float)>(16);
         private readonly HashSet<int> _pendingSpawns = new HashSet<int>();
         private readonly Dictionary<int, GameObject> _projectileViews = new Dictionary<int, GameObject>(64);
         private readonly HashSet<int> _pendingWreckProjectiles = new HashSet<int>();
@@ -30,8 +32,6 @@ namespace Cnc.Rendering
         private readonly HashSet<int> _activeProjScratch = new HashSet<int>();
         private readonly List<int> _deadProjScratch = new List<int>(16);
         private readonly Material _projectileFallbackMat;
-        private readonly Material _contactShadowMat;
-        private readonly Mesh _contactShadowQuadMesh;
         private readonly WaterInteractionRenderer _waterInteraction;
         private readonly ScatterPoolInstancer _scatterInstancer;
         private readonly BridgeVisualController _bridgeVisuals;
@@ -67,10 +67,6 @@ namespace Cnc.Rendering
             var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
             _projectileFallbackMat = new Material(unlit) { name = "CNC_ProjectileTracerMat", color = new Color(1f, 0.85f, 0.35f) };
             _scope.Track(_projectileFallbackMat, UnityObjectReleaser.Release);
-
-            // Soft radial contact shadow shared by all ground units & structures (eliminates floating 3D look in 2.5D iso view).
-            _contactShadowMat = CreateContactShadowMaterial(_scope);
-            _contactShadowQuadMesh = CreateGroundQuadMesh(_scope);
         }
 
         public void ConsumeSimEvents()
@@ -170,13 +166,23 @@ namespace Cnc.Rendering
                 if (!e.IsAlive) continue;
                 _aliveScratch.Add(e.EntityId);
 
+                string desiredModelId = (e.IsTransforming && !string.IsNullOrEmpty(e.TransformModelId))
+                    ? e.TransformModelId
+                    : e.Spec.ModelId;
+
                 if (!_entityViews.TryGetValue(e.EntityId, out var entry))
                 {
                     if (_pendingSpawns.Add(e.EntityId))
                     {
-                        _ = SpawnEntityViewAsync(e);
+                        _ = SpawnEntityViewAsync(e, desiredModelId, isTransformVisual: e.IsTransforming);
                     }
                     continue;
+                }
+
+                if (!string.Equals(entry.ModelId, desiredModelId, StringComparison.OrdinalIgnoreCase) &&
+                    _pendingSpawns.Add(e.EntityId))
+                {
+                    _ = SwapEntityViewModelAsync(e, desiredModelId, isTransformVisual: e.IsTransforming);
                 }
 
                 bool visible = visibleEntityIdsFilter == null || visibleEntityIdsFilter.Contains(e.EntityId);
@@ -194,7 +200,7 @@ namespace Cnc.Rendering
                 {
                     float turretYaw = Mathf.LerpAngle(e.PrevTurretYawDeg, e.TurretYawDeg, t);
                     bool moving = e.Velocity.LengthSquared > 0.04f;
-                    bool recentlyFired = (_world.MatchTimeSec - e.LastFiredSec) < 0.35f;
+                    bool recentlyFired = (_world.MatchTimeSec - e.LastFiredSec) < 0.65f;
                     float hpRatio = e.MaxHp > 0f ? e.Hp / e.MaxHp : 1f;
                     entry.Rig.ApplyVisualState(bodyYaw, turretYaw, moving, recentlyFired, hpRatio);
                 }
@@ -205,7 +211,14 @@ namespace Cnc.Rendering
             {
                 if (!_aliveScratch.Contains(kvp.Key))
                 {
-                    UnityObjectReleaser.Release(kvp.Value.Go);
+                    if (kvp.Value.Rig != null && kvp.Value.Rig.TryPlayDie(out float dieDur))
+                    {
+                        _dyingViews.Add((kvp.Value.Go, dieDur + 0.15f));
+                    }
+                    else
+                    {
+                        UnityObjectReleaser.Release(kvp.Value.Go);
+                    }
                     _deadScratch.Add(kvp.Key);
                 }
             }
@@ -213,6 +226,22 @@ namespace Cnc.Rendering
             {
                 _entityViews.Remove(_deadScratch[i]);
                 _pendingSpawns.Remove(_deadScratch[i]);
+            }
+
+            float frameDt = Time.deltaTime;
+            for (int i = _dyingViews.Count - 1; i >= 0; i--)
+            {
+                var dv = _dyingViews[i];
+                dv.RemainingSec -= frameDt;
+                if (dv.RemainingSec <= 0f || dv.Go == null)
+                {
+                    if (dv.Go != null) UnityObjectReleaser.Release(dv.Go);
+                    _dyingViews.RemoveAt(i);
+                }
+                else
+                {
+                    _dyingViews[i] = dv;
+                }
             }
 
             // Sync unified projectiles (shells + real .glb falling wrecks!)
@@ -272,15 +301,29 @@ namespace Cnc.Rendering
             }
         }
 
-        private async System.Threading.Tasks.Task SpawnEntityViewAsync(SimEntity entity)
+        private async System.Threading.Tasks.Task SwapEntityViewModelAsync(SimEntity entity, string modelId, bool isTransformVisual)
+        {
+            if (isTransformVisual && !string.IsNullOrEmpty(entity.TransformTargetDefId) &&
+                _world.Database.Entities.TryGetById(entity.TransformTargetDefId, out var targetDef) &&
+                !string.IsNullOrEmpty(targetDef.ModelId) &&
+                _world.Database.Models.TryGetById(targetDef.ModelId, out var targetModel))
+            {
+                // Pre-load final GLB in background during the 2.37s/3.53s transform animation to prevent hitching on completion
+                _ = _assets.PrewarmModelAsync(targetModel);
+            }
+            await SpawnEntityViewAsync(entity, modelId, isTransformVisual, replaceExisting: true);
+        }
+
+        private async System.Threading.Tasks.Task SpawnEntityViewAsync(SimEntity entity, string modelIdOverride = null, bool isTransformVisual = false, bool replaceExisting = false)
         {
             try
             {
-                _world.Database.Models.TryGetById(entity.Spec.ModelId, out var modelSpec);
+                string resolvedModelId = !string.IsNullOrEmpty(modelIdOverride) ? modelIdOverride : entity.Spec.ModelId;
+                _world.Database.Models.TryGetById(resolvedModelId, out var modelSpec);
                 int houseSlot = _world.TryGetSeat(entity.OwnerSeatId, out var seat) ? seat.HouseColorSlot : 0;
 
                 var go = await _assets.InstantiateModelAsync(
-                    modelSpec, _materials, houseSlot, _root, $"Entity_{entity.EntityId}_{entity.Spec.Id}");
+                    modelSpec, _materials, houseSlot, _root, $"Entity_{entity.EntityId}_{resolvedModelId}");
 
                 if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)
                 {
@@ -291,31 +334,36 @@ namespace Cnc.Rendering
                 go.transform.position = new Vector3(entity.Position.X, entity.Position.Y, entity.Position.Z);
                 go.transform.rotation = Quaternion.Euler(0f, entity.YawDeg, 0f);
 
-                bool isNavalStruct = entity.IsStructure &&
-                    string.Equals(entity.Spec.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
-                bool isWallStruct = entity.IsStructure && SimulationWorld.HasEntityTag(entity.Spec, "Wall");
-
-                // 为所有非空军地面单位与陆地建筑挂载接地接触阴影，消除等距微缩视角下的漂浮感
-                if (!string.Equals(entity.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase) && !isNavalStruct)
-                {
-                    AttachContactShadow(go.transform, entity.Spec);
-                }
-
-                // 为陆地非围墙建筑自动铺设通用切角混凝土地基垫板（船坞浮于水面、围墙直接落座地面）
-                if (entity.IsStructure && !isNavalStruct && !isWallStruct)
-                {
-                    await AttachStructureFoundationPadAsync(go.transform, entity.Spec);
-                    if (_scope.IsDisposed || _root == null || go == null || !entity.IsAlive)
-                    {
-                        if (go != null) UnityObjectReleaser.Release(go);
-                        return;
-                    }
-                }
-
                 var rig = go.AddComponent<UnitRigDriver>();
                 var clips = _assets.GetCachedAnimationClips(modelSpec?.MeshUri);
-                rig.Bind(modelSpec, clips);
-                _entityViews[entity.EntityId] = (go, rig);
+                if (isTransformVisual)
+                {
+                    rig.Bind(modelSpec, clips, playBuildIntro: false);
+                    rig.PlayTransform(Mathf.Max(0.25f, entity.TransformDurationSec - entity.TransformElapsedSec), entity.TransformReverse);
+                }
+                else
+                {
+                    string domain = entity.Spec.Locomotor?.Domain ?? "Land";
+                    bool isTrackedVehicle = !entity.IsStructure &&
+                        !string.Equals(entity.Spec.Category, "Infantry", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                    // Empire Nano-Core buildings (non-ConYard structures) unpack with crisp RA3 nano-assembly rise
+                    bool useNanoUnpackRise = entity.IsStructure &&
+                        _world.MatchTimeSec > 0.5f &&
+                        !string.IsNullOrWhiteSpace(entity.Spec.NanoCoreEntityId);
+                    rig.Bind(modelSpec, clips, playBuildIntro: entity.IsStructure, isTrackedVehicle: isTrackedVehicle, useNanoUnpackRise: useNanoUnpackRise);
+                }
+
+                if (replaceExisting && _entityViews.TryGetValue(entity.EntityId, out var oldEntry) && oldEntry.Go != null)
+                {
+                    UnityObjectReleaser.Release(oldEntry.Go);
+                }
+                _entityViews[entity.EntityId] = (go, rig, resolvedModelId);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CNC-VIEW] SpawnEntityViewAsync failed for entity #{entity?.EntityId}: {ex.Message}");
             }
             finally
             {
@@ -323,152 +371,31 @@ namespace Cnc.Rendering
             }
         }
 
-        private void AttachContactShadow(Transform parent, EntitySpec spec)
-        {
-            if (_contactShadowMat == null || _contactShadowQuadMesh == null || spec == null) return;
-            var shadowGo = new GameObject("ContactShadow");
-            shadowGo.transform.SetParent(parent, false);
-            shadowGo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
-
-            float sx, sz;
-            if (string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
-            {
-                SimulationWorld.GetStructureFootprintMeters(spec, out float wm, out float hm);
-                // 建筑接触阴影适度外扩包裹地基垫板边缘以强化微缩接地暗框
-                sx = Mathf.Max(3.2f, wm * 1.18f);
-                sz = Mathf.Max(3.2f, hm * 1.18f);
-            }
-            else
-            {
-                float r = Mathf.Max(0.8f, spec.FootprintRadiusMeters);
-                sx = r * 2.5f;
-                sz = r * 2.8f;
-            }
-            shadowGo.transform.localScale = new Vector3(sx, 1f, sz);
-
-            var mf = shadowGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = _contactShadowQuadMesh;
-            var mr = shadowGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = _contactShadowMat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-        }
-
-        private static Material CreateContactShadowMaterial(DisposableScope scope)
-        {
-            var shader = Shader.Find("Sprites/Default");
-            if (shader == null) return null;
-
-            const int res = 64;
-            var tex = new Texture2D(res, res, TextureFormat.RGBA32, mipChain: false, linear: false)
-            {
-                name = "CNC_ContactShadowRadial",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            var px = new Color32[res * res];
-            for (int y = 0; y < res; y++)
-            {
-                float fy = (y + 0.5f) / res * 2f - 1f;
-                for (int x = 0; x < res; x++)
-                {
-                    float fx = (x + 0.5f) / res * 2f - 1f;
-                    float r = Mathf.Sqrt(fx * fx + fy * fy);
-                    float a = Mathf.Clamp01(1f - Mathf.SmoothStep(0.20f, 1.0f, r));
-                    // 增强接触阴影中心浓度以匹配微缩沙盘的紧凑落地遮蔽
-                    a = a * a * 0.38f;
-                    px[y * res + x] = new Color32(10, 14, 20, (byte)Mathf.RoundToInt(a * 255f));
-                }
-            }
-            tex.SetPixels32(px);
-            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
-            scope.Track(tex, UnityObjectReleaser.Release);
-
-            var mat = new Material(shader)
-            {
-                name = "CNC_ContactShadowMat",
-                mainTexture = tex,
-                color = Color.white,
-                renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 50
-            };
-            scope.Track(mat, UnityObjectReleaser.Release);
-            return mat;
-        }
-
-        private static Mesh CreateGroundQuadMesh(DisposableScope scope)
-        {
-            var mesh = new Mesh { name = "CNC_ContactShadowQuad" };
-            mesh.vertices = new[]
-            {
-                new Vector3(-0.5f, 0f, -0.5f),
-                new Vector3( 0.5f, 0f, -0.5f),
-                new Vector3(-0.5f, 0f,  0.5f),
-                new Vector3( 0.5f, 0f,  0.5f)
-            };
-            mesh.uv = new[]
-            {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f)
-            };
-            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
-            mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
-            mesh.RecalculateBounds();
-            scope.Track(mesh, UnityObjectReleaser.Release);
-            return mesh;
-        }
-
-        // 按建筑实际占格尺寸与当前主题插件(Biome.HardscapeKit)异步实例化并挂载通用切角混凝土地基垫板
-        private async System.Threading.Tasks.Task AttachStructureFoundationPadAsync(Transform parent, EntitySpec spec)
-        {
-            string padModelId = "model_prop_diorama_building_pad";
-            if (_world?.Map?.Spec != null && !string.IsNullOrEmpty(_world.Map.Spec.BiomeId) &&
-                _world.Database.Biomes.TryGetById(_world.Map.Spec.BiomeId, out var activeBiome) &&
-                !string.IsNullOrWhiteSpace(activeBiome?.HardscapeKit?.BuildingPadModelId))
-            {
-                padModelId = activeBiome.HardscapeKit.BuildingPadModelId;
-            }
-            // 若数据包未提供地基垫板模型则静默跳过，保持向后兼容
-            if (parent == null || spec == null || !_world.Database.Models.TryGetById(padModelId, out var padSpec))
-            {
-                return;
-            }
-            // 读取建筑占地宽高并在四周外扩留出清晰路缘边沿
-            SimulationWorld.GetStructureFootprintMeters(spec, out float wm, out float hm);
-            // 实例化通用地基垫板并挂载为建筑子节点
-            var padGo = await _assets.InstantiateModelAsync(padSpec, _materials, houseColorSlot: 0, parent, "FoundationPad");
-            if (padGo == null)
-            {
-                return;
-            }
-            // 异步等待后若宿主已销毁则立即释放避免孤立对象残留
-            if (_scope.IsDisposed || parent == null)
-            {
-                UnityObjectReleaser.Release(padGo);
-                return;
-            }
-            // 将垫板微沉贴地并按占格尺寸水平缩放，保持斜坡裙边吃入地面防悬空
-            padGo.transform.localPosition = new Vector3(0f, -0.03f, 0f);
-            padGo.transform.localRotation = Quaternion.identity;
-            padGo.transform.localScale = new Vector3(Mathf.Max(3.0f, wm + 1.6f), 1f, Mathf.Max(3.0f, hm + 1.6f));
-        }
-
         private async System.Threading.Tasks.Task SpawnWreckProjectileViewAsync(SimProjectile p, ModelSpec wreckModel)
         {
-            int houseSlot = _world.TryGetSeat(p.OwnerSeatId, out var seat) ? seat.HouseColorSlot : 0;
-            var go = await _assets.InstantiateModelAsync(
-                wreckModel, _materials, houseSlot, _root, $"WreckProj_{p.ProjectileId}_{wreckModel.Id}");
-
-            if (_scope.IsDisposed || _root == null || go == null || !p.IsActive)
+            try
             {
-                if (go != null) UnityObjectReleaser.Release(go);
-                _pendingWreckProjectiles.Remove(p.ProjectileId);
-                return;
-            }
+                int houseSlot = _world.TryGetSeat(p.OwnerSeatId, out var seat) ? seat.HouseColorSlot : 0;
+                var go = await _assets.InstantiateModelAsync(
+                    wreckModel, _materials, houseSlot, _root, $"WreckProj_{p.ProjectileId}_{wreckModel.Id}");
 
-            go.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
-            _projectileViews[p.ProjectileId] = go;
+                if (_scope.IsDisposed || _root == null || go == null || !p.IsActive)
+                {
+                    if (go != null) UnityObjectReleaser.Release(go);
+                    return;
+                }
+
+                go.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                _projectileViews[p.ProjectileId] = go;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CNC-VIEW] SpawnWreckProjectileViewAsync failed for projectile #{p?.ProjectileId}: {ex.Message}");
+            }
+            finally
+            {
+                _pendingWreckProjectiles.Remove(p.ProjectileId);
+            }
         }
 
         private GameObject CreateShellTracerView(SimProjectile p)

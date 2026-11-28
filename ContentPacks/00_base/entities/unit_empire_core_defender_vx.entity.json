@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_core_defender_vx",
+  "displayName": "防御者-VX核心",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "NanoCore",
+    "Builder",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_core_defender_vx",
+  "iconUri": "pack://ui/cameos/japanbasedefense.png",
+  "portraitUri": "pack://ui/portraits/japanbasedefense.png",
+  "cost": 800,
+  "buildTimeSec": 4.0,
+  "maxHp": 250.0,
+  "armorType": "LightArmor",
+  "visionRadiusMeters": 36.0,
+  "deployIntoEntityId": "struct_empire_defender_vx",
+  "footprintRadiusMeters": 1.75,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 9.2,
+    "turnRateDeg": 240.0,
+    "crushLevel": 0,
+    "crushableLevel": 2
+  },
+  "aiCard": {
+    "role": "BaseBuilder",
+    "aiUsageHint": "RA3 Empire 防御者-VX核心（两栖机动纳米核心，开至目标地点按F展开为防御者-VX）"
+  }
+}

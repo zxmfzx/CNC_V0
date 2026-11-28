@@ -12,13 +12,13 @@
     "fillLight1": {
       "azimuthDeg": 248.0,
       "elevationDeg": 34.0,
-      "colorHex": "#6DA6DF",
-      "intensity": 0.30
+      "colorHex": "#D6DEE8",
+      "intensity": 0.34
     },
-    "ambientSkyHex": "#6FA4DC",
-    "ambientEquatorHex": "#89A2BE",
-    "ambientGroundHex": "#4A515A",
-    "iblIntensity": 0.96,
+    "ambientSkyHex": "#9EC0E2",
+    "ambientEquatorHex": "#C6C4BC",
+    "ambientGroundHex": "#6B6458",
+    "iblIntensity": 0.90,
     "shadowStrength": 0.86
   },
   "colorGrading": {
@@ -34,10 +34,10 @@
       0.06,
       0.76
     ],
-    "propSaturationMul": 1.04,
-    "unitSaturationMul": 1.02,
-    "houseColorSaturationMul": 0.94,
-    "unitRimHighlight": 0.05
+    "propSaturationMul": 1.06,
+    "unitSaturationMul": 1.18,
+    "houseColorSaturationMul": 1.26,
+    "unitRimHighlight": 0.11
   },
   "atmosphere": {
     "fogStartMeters": 680.0,

@@ -26,9 +26,9 @@
     ]
   },
   "animations": {
-    "FirePrimary": {
-      "clip": "FirePrimary__JBBASEDEFENSEADVANCED_FX",
-      "loop": true
+    "Build": {
+      "clip": "Build__JBBASEDEFENSEADVANCED_BLD",
+      "loop": false
     }
   }
 }

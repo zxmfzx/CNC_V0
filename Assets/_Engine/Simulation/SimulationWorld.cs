@@ -848,6 +848,7 @@ namespace Cnc.Simulation
             _spatialHash.Rebuild(_entities);
 
             TickDynamicSurfaces(fixedDt);
+            TickTransformations(fixedDt);
             _productionSystem.Tick(fixedDt, _seats, _entities);
             _structureOpsSystem.Tick(fixedDt, _seats, _entities);
             _harvesterSystem.Tick(fixedDt, _seats, _entities, _resourceNodes);
@@ -985,6 +986,54 @@ namespace Cnc.Simulation
             }
         }
 
+        private void TickTransformations(float dt)
+        {
+            for (int i = _entities.Count - 1; i >= 0; i--)
+            {
+                var ent = _entities[i];
+                if (!ent.IsAlive || !ent.IsTransforming) continue;
+
+                ent.TransformElapsedSec += dt;
+                if (ent.TransformElapsedSec >= ent.TransformDurationSec)
+                {
+                    CompleteEntityTransformImmediate(ent, ent.TransformTargetDefId);
+                }
+            }
+        }
+
+        internal void CompleteEntityTransformImmediate(SimEntity deployer, string targetId)
+        {
+            if (deployer == null || !deployer.IsAlive || string.IsNullOrWhiteSpace(targetId)) return;
+            if (!_seats.TryGetValue(deployer.OwnerSeatId, out var seat)) return;
+
+            float hpRatio = deployer.MaxHp > 0f ? deployer.Hp / deployer.MaxHp : 1f;
+            Float3 deployPos = deployer.Position;
+            if (_db.Entities.TryGetById(targetId, out var targetSpec) &&
+                string.Equals(targetSpec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+            {
+                var snapped = SnapStructurePlacementXZ(deployPos.X, deployPos.Z);
+                deployPos = new Float3(snapped.X, deployPos.Y, snapped.Y);
+            }
+            float yaw = deployer.YawDeg;
+            int preservedOrder = deployer.CreatedOrder;
+            var oldPrimaryCat = ResolvePrimaryCategory(deployer.Spec);
+            bool wasPrimary = oldPrimaryCat != PrimaryBuildingCategory.None &&
+                seat.GetPrimaryEntityId(oldPrimaryCat) == deployer.EntityId;
+
+            RemoveEntityImmediate(deployer);
+            var spawned = SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
+            if (spawned != null)
+            {
+                spawned.Hp = Math.Max(1f, spawned.MaxHp * hpRatio);
+                spawned.CreatedOrder = preservedOrder;
+                if (wasPrimary && ResolvePrimaryCategory(spawned.Spec) == oldPrimaryCat)
+                {
+                    seat.SetPrimaryEntityId(oldPrimaryCat, spawned.EntityId);
+                }
+                EmitEvent(new SimEvent(SimEventKind.EntityDeployed, WorldTick, seat.SeatId, spawned.EntityId, deployer.EntityId, targetId, deployPos));
+            }
+        }
+
         private void TickTerrainHazards(float dt)
         {
             _hazardAccumulator += dt;
@@ -1089,7 +1138,9 @@ namespace Cnc.Simulation
                 }
                 if (orphanedQueue != null && primaryCat != PrimaryBuildingCategory.None)
                 {
-                    var nextPrimary = GetPrimaryBuilding(ent.OwnerSeatId, primaryCat);
+                    var nextPrimary = primaryCat == PrimaryBuildingCategory.MainBase
+                        ? GetPrimaryConstructionYard(ent.OwnerSeatId)
+                        : GetPrimaryBuilding(ent.OwnerSeatId, primaryCat);
                     if (nextPrimary != null)
                     {
                         for (int q = 0; q < orphanedQueue.Count; q++)

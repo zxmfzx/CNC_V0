@@ -47,6 +47,7 @@ namespace Cnc.Simulation
                             $"Entity '{prodDef.Id}' can only be entered via transformation.");
                     }
                     bool isStructProd = string.Equals(prodDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                    bool isNanoCoreProd = isStructProd && !string.IsNullOrWhiteSpace(prodDef.NanoCoreEntityId);
                     if (isStructProd)
                     {
                         if (SimulationWorld.IsConstructionYard(prodDef))
@@ -59,14 +60,30 @@ namespace Cnc.Simulation
                             return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
                                 "Deploy an MCV into a Construction Yard before constructing structures.");
                         }
-                        bool isDefense = SimulationWorld.IsDefenseStructure(prodDef);
-                        var activeSlot = seat.GetStructureSlot(isDefense);
-                        if (activeSlot != null)
+                        if (isNanoCoreProd)
                         {
-                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.CooldownActive,
-                                activeSlot.IsReady
-                                    ? $"Structure '{activeSlot.DefId}' is ready to place."
-                                    : $"Already constructing '{activeSlot.DefId}'.");
+                            if (!db.Entities.ContainsId(prodDef.NanoCoreEntityId))
+                            {
+                                return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit,
+                                    $"Missing Nano-Core entity '{prodDef.NanoCoreEntityId}'.");
+                            }
+                            if (_world.GetPrimaryConstructionYard(seat.SeatId) == null)
+                            {
+                                return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.TechLocked,
+                                    "Requires a deployed Construction Yard to manufacture Nano-Cores.");
+                            }
+                        }
+                        else
+                        {
+                            bool isDefense = SimulationWorld.IsDefenseStructure(prodDef);
+                            var activeSlot = seat.GetStructureSlot(isDefense);
+                            if (activeSlot != null)
+                            {
+                                return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.CooldownActive,
+                                    activeSlot.IsReady
+                                        ? $"Structure '{activeSlot.DefId}' is ready to place."
+                                        : $"Already constructing '{activeSlot.DefId}'.");
+                            }
                         }
                     }
                     if (seat.Funds < prodDef.Cost)
@@ -166,7 +183,8 @@ namespace Cnc.Simulation
                     {
                         return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"Unknown entity '{cmd.DefId}'.");
                     }
-                    if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase) &&
+                        string.IsNullOrWhiteSpace(cancelDef.NanoCoreEntityId))
                     {
                         var slot = seat.GetStructureSlot(SimulationWorld.IsDefenseStructure(cancelDef));
                         if (slot == null || !string.Equals(slot.DefId, cancelDef.Id, StringComparison.OrdinalIgnoreCase))
@@ -175,7 +193,8 @@ namespace Cnc.Simulation
                         }
                         return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
                     }
-                    if (!_world.HasQueuedUnit(seat.SeatId, cancelDef.Id))
+                    string cancelQueueId = !string.IsNullOrWhiteSpace(cancelDef.NanoCoreEntityId) ? cancelDef.NanoCoreEntityId : cancelDef.Id;
+                    if (!_world.HasQueuedUnit(seat.SeatId, cancelQueueId))
                     {
                         return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidUnit, $"No queued unit for '{cancelDef.Id}'.");
                     }
@@ -191,6 +210,10 @@ namespace Cnc.Simulation
                     {
                         if (!_world.TryGetEntity(cmd.EntityIds[i], out var actor) || !actor.IsAlive || actor.OwnerSeatId != seat.SeatId)
                             continue;
+                        if (actor.IsTransforming)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.CooldownActive, "正在变形中，请稍候。");
+                        }
                         if (!string.IsNullOrWhiteSpace(actor.Spec.DeployIntoEntityId) &&
                             db.Entities.TryGetById(actor.Spec.DeployIntoEntityId, out var targetDef))
                         {
@@ -199,18 +222,24 @@ namespace Cnc.Simulation
                             {
                                 SimulationWorld.GetStructureGridSize(targetDef, map.Spec.Bounds?.CellSizeMeters ?? 1f, out int fw, out int fh);
                                 bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
-                                var cell = map.Terrain.WorldToCell(actor.Position.X, actor.Position.Z);
+                                var snapped = _world.SnapStructurePlacementXZ(actor.Position.X, actor.Position.Z);
+                                var cell = map.Terrain.WorldToCell(snapped.X, snapped.Y);
                                 if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
                                 {
                                     bool oreBlocked = !onWater && map.Nav.HasOreInFootprint(cell, fw, fh);
                                     return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
                                         oreBlocked
                                             ? "矿石阻挡展开：请先采集或清除下方矿石。"
-                                            : "Cannot deploy here: ground blocked or uneven.");
+                                            : (onWater
+                                                ? "无法在此展开船坞：下方不是可建造深水区域。"
+                                                : "Cannot deploy here: ground blocked or uneven."));
                                 }
                             }
-                            else
+                            else if (!actor.IsStructure &&
+                                string.Equals(actor.Spec.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase))
                             {
+                                // Only Air -> Land/Naval landing transforms (e.g. Giga-Fortress Head -> Ship) need destination terrain passability;
+                                // packing a Structure back into its mobile vehicle (ConYard -> MCV) is ALWAYS legal on its own footprint!
                                 string targetDomain = targetDef.Locomotor?.Domain ?? "Land";
                                 if (!string.Equals(targetDomain, "Air", StringComparison.OrdinalIgnoreCase))
                                 {
@@ -273,6 +302,11 @@ namespace Cnc.Simulation
                     {
                         return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget,
                             "Target must be an owned living structure to sell.");
+                    }
+                    if (sellTarget.IsTransforming)
+                    {
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.CooldownActive,
+                            "建筑正在收起变形中，无法变卖。");
                     }
                     return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
 
@@ -471,8 +505,22 @@ namespace Cnc.Simulation
                         seat.Funds -= prodDef.Cost;
                         if (string.Equals(prodDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
                         {
-                            bool isDef = SimulationWorld.IsDefenseStructure(prodDef);
-                            seat.SetStructureSlot(isDef, new StructureBuildSlot(prodDef.Id, prodDef.BuildTimeSec, prodDef.Cost));
+                            if (!string.IsNullOrWhiteSpace(prodDef.NanoCoreEntityId) &&
+                                db.Entities.TryGetById(prodDef.NanoCoreEntityId, out var coreDef))
+                            {
+                                // Authentic RA3 Empire Nano-Core construction: ConYard manufactures & rolls out mobile amphibious Nano-Core!
+                                var conYard = _world.GetPrimaryConstructionYard(seat.SeatId);
+                                if (conYard != null)
+                                {
+                                    float coreTime = coreDef.BuildTimeSec > 0.1f ? coreDef.BuildTimeSec : prodDef.BuildTimeSec;
+                                    conYard.ProductionQueue.Enqueue(new ProductionQueueItem(coreDef.Id, coreTime, prodDef.Cost));
+                                }
+                            }
+                            else
+                            {
+                                bool isDef = SimulationWorld.IsDefenseStructure(prodDef);
+                                seat.SetStructureSlot(isDef, new StructureBuildSlot(prodDef.Id, prodDef.BuildTimeSec, prodDef.Cost));
+                            }
                         }
                         else
                         {
@@ -514,7 +562,8 @@ namespace Cnc.Simulation
                 case SeatCommandKind.CancelProduction:
                     if (db.Entities.TryGetById(cmd.DefId, out var cancelDef))
                     {
-                        if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(cancelDef.Category, "Structure", StringComparison.OrdinalIgnoreCase) &&
+                            string.IsNullOrWhiteSpace(cancelDef.NanoCoreEntityId))
                         {
                             bool isDef = SimulationWorld.IsDefenseStructure(cancelDef);
                             var slot = seat.GetStructureSlot(isDef);
@@ -524,9 +573,13 @@ namespace Cnc.Simulation
                                 seat.SetStructureSlot(isDef, null);
                             }
                         }
-                        else if (_world.CancelLastQueuedUnit(seat.SeatId, cancelDef.Id, out int refundedCost))
+                        else
                         {
-                            seat.Funds += refundedCost > 0 ? refundedCost : cancelDef.Cost;
+                            string cancelId = !string.IsNullOrWhiteSpace(cancelDef.NanoCoreEntityId) ? cancelDef.NanoCoreEntityId : cancelDef.Id;
+                            if (_world.CancelLastQueuedUnit(seat.SeatId, cancelId, out int refundedCost))
+                            {
+                                seat.Funds += refundedCost > 0 ? refundedCost : cancelDef.Cost;
+                            }
                         }
                     }
                     break;
@@ -537,28 +590,25 @@ namespace Cnc.Simulation
                     {
                         if (!_world.TryGetEntity(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
                             continue;
-                        if (string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId)) continue;
+                        if (deployer.IsTransforming || string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId)) continue;
 
-                        float hpRatio = deployer.MaxHp > 0f ? deployer.Hp / deployer.MaxHp : 1f;
-                        string targetId = deployer.Spec.DeployIntoEntityId;
-                        Float3 deployPos = deployer.Position;
-                        float yaw = deployer.YawDeg;
-                        int preservedOrder = deployer.CreatedOrder;
-                        var oldPrimaryCat = SimulationWorld.ResolvePrimaryCategory(deployer.Spec);
-                        bool wasPrimary = oldPrimaryCat != PrimaryBuildingCategory.None &&
-                            seat.GetPrimaryEntityId(oldPrimaryCat) == deployer.EntityId;
-
-                        _world.RemoveEntityImmediate(deployer);
-                        var spawned = _world.SpawnEntity(targetId, seat.SeatId, deployPos, yaw);
-                        if (spawned != null)
+                        if (deployer.Spec.DeployTransitionDurationSec > 0.05f &&
+                            !string.IsNullOrWhiteSpace(deployer.Spec.DeployTransitionModelId))
                         {
-                            spawned.Hp = Math.Max(1f, spawned.MaxHp * hpRatio);
-                            spawned.CreatedOrder = preservedOrder;
-                            if (wasPrimary && SimulationWorld.ResolvePrimaryCategory(spawned.Spec) == oldPrimaryCat)
-                            {
-                                seat.SetPrimaryEntityId(oldPrimaryCat, spawned.EntityId);
-                            }
-                            _world.EmitEvent(new SimEvent(SimEventKind.EntityDeployed, _world.WorldTick, seat.SeatId, spawned.EntityId, -1, targetId, deployPos));
+                            deployer.Waypoints.Clear();
+                            deployer.WaypointIndex = 0;
+                            deployer.TargetEntityId = -1;
+                            deployer.ForceAttackActive = false;
+                            deployer.ForceAttackGroundActive = false;
+                            deployer.TransformTargetDefId = deployer.Spec.DeployIntoEntityId;
+                            deployer.TransformModelId = deployer.Spec.DeployTransitionModelId;
+                            deployer.TransformElapsedSec = 0f;
+                            deployer.TransformDurationSec = deployer.Spec.DeployTransitionDurationSec;
+                            deployer.TransformReverse = deployer.Spec.DeployTransitionReverse;
+                        }
+                        else
+                        {
+                            _world.CompleteEntityTransformImmediate(deployer, deployer.Spec.DeployIntoEntityId);
                         }
                     }
                     break;
@@ -600,7 +650,8 @@ namespace Cnc.Simulation
 
                 case SeatCommandKind.SellStructure:
                     int sellId = ResolveSingleTargetId(cmd);
-                    if (_world.TryGetEntity(sellId, out var sellEnt) && sellEnt.IsAlive && sellEnt.OwnerSeatId == seat.SeatId && sellEnt.IsStructure)
+                    if (_world.TryGetEntity(sellId, out var sellEnt) && sellEnt.IsAlive &&
+                        sellEnt.OwnerSeatId == seat.SeatId && sellEnt.IsStructure && !sellEnt.IsTransforming)
                     {
                         float refundRatio = Math.Max(0f, Math.Min(1f, db.GlobalRules?.SellRefundRatio ?? 0.50f));
                         float hpRatio = Math.Max(0.1f, Math.Min(1f, sellEnt.Hp / Math.Max(1f, sellEnt.MaxHp)));

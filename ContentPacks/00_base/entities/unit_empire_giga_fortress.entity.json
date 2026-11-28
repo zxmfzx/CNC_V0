@@ -38,5 +38,8 @@
   "aiCard": {
     "role": "SuperUnit",
     "aiUsageHint": "RA3 Uprising 超级要塞海战形态（按F升空变形为浮空首级形态）"
-  }
+  },
+  "deployTransitionModelId": "model_empire_japangigafortress_trans",
+  "deployTransitionDurationSec": 3.53,
+  "deployTransitionReverse": false
 }

@@ -139,14 +139,18 @@ namespace Cnc.UI
 
                     Vector3 worldPos;
                     float footprintR = e.IsStructure ? 4.8f : 2.6f;
+                    float yawDeg = 0f;
+                    EntitySpec entSpec = null;
                     if (_world.TryGetEntity(e.EntityId, out var simEnt) && simEnt.IsAlive)
                     {
                         var prev = new Vector3(simEnt.PrevPosition.X, simEnt.PrevPosition.Y, simEnt.PrevPosition.Z);
                         var cur = new Vector3(simEnt.Position.X, simEnt.Position.Y, simEnt.Position.Z);
                         worldPos = Vector3.Lerp(prev, cur, alpha);
-                        if (simEnt.Spec != null && simEnt.Spec.FootprintRadiusMeters > 0.2f)
+                        yawDeg = Mathf.LerpAngle(simEnt.PrevYawDeg, simEnt.YawDeg, alpha);
+                        entSpec = simEnt.Spec;
+                        if (entSpec != null && entSpec.FootprintRadiusMeters > 0.2f)
                         {
-                            footprintR = simEnt.Spec.FootprintRadiusMeters;
+                            footprintR = entSpec.FootprintRadiusMeters;
                         }
                     }
                     else
@@ -154,7 +158,7 @@ namespace Cnc.UI
                         worldPos = new Vector3(e.Position.X, e.Position.Y, e.Position.Z);
                     }
 
-                    EmitBarForEntity(ref barCount, ref ringCount, e.EntityId, e.OwnerSeatId, e.IsStructure, footprintR, e.Hp, e.MaxHp, worldPos,
+                    EmitBarForEntity(ref barCount, ref ringCount, e.EntityId, e.OwnerSeatId, e.IsStructure, entSpec, footprintR, yawDeg, e.Hp, e.MaxHp, worldPos,
                         billboardRot, camPos, bgVec, borderVec);
                 }
             }
@@ -168,11 +172,12 @@ namespace Cnc.UI
                     var prev = new Vector3(simEnt.PrevPosition.X, simEnt.PrevPosition.Y, simEnt.PrevPosition.Z);
                     var cur = new Vector3(simEnt.Position.X, simEnt.Position.Y, simEnt.Position.Z);
                     Vector3 worldPos = Vector3.Lerp(prev, cur, alpha);
+                    float yawDeg = Mathf.LerpAngle(simEnt.PrevYawDeg, simEnt.YawDeg, alpha);
                     float footprintR = simEnt.Spec != null && simEnt.Spec.FootprintRadiusMeters > 0.2f
                         ? simEnt.Spec.FootprintRadiusMeters
                         : (simEnt.IsStructure ? 4.8f : 2.6f);
 
-                    EmitBarForEntity(ref barCount, ref ringCount, simEnt.EntityId, simEnt.OwnerSeatId, simEnt.IsStructure, footprintR, simEnt.Hp, simEnt.MaxHp, worldPos,
+                    EmitBarForEntity(ref barCount, ref ringCount, simEnt.EntityId, simEnt.OwnerSeatId, simEnt.IsStructure, simEnt.Spec, footprintR, yawDeg, simEnt.Hp, simEnt.MaxHp, worldPos,
                         billboardRot, camPos, bgVec, borderVec);
                 }
             }
@@ -181,13 +186,39 @@ namespace Cnc.UI
             FlushBarBatch(ref barCount);
         }
 
+        private Color ResolveSelectionFactionColor(int ownerSeatId)
+        {
+            if (ownerSeatId != _seat.SeatId)
+            {
+                return _enemyCol;
+            }
+
+            if (_world != null && _world.TryGetSeat(ownerSeatId, out var seatState) &&
+                _world.Database?.HouseColors?.Slots != null)
+            {
+                var slots = _world.Database.HouseColors.Slots;
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    if (slots[i].Slot == seatState.HouseColorSlot)
+                    {
+                        Color houseCol = CncShaderIds.ParseHex(slots[i].PrimaryHex, new Color(1f, 0.76f, 0.22f, 1f));
+                        // Lift slightly toward crisp luminous white-tint (Relic Essence style) so gold/blue/red stays sleek and legible over bright sand & deep water
+                        return Color.Lerp(houseCol, Color.white, 0.22f);
+                    }
+                }
+            }
+            return new Color(0.98f, 0.84f, 0.36f, 1f);
+        }
+
         private void EmitBarForEntity(
             ref int barCount,
             ref int ringCount,
             int entityId,
             int ownerSeatId,
             bool isStructure,
+            EntitySpec spec,
             float footprintRadius,
+            float yawDeg,
             float hp,
             float maxHp,
             Vector3 worldPos,
@@ -196,7 +227,7 @@ namespace Cnc.UI
             Vector4 bgVec,
             Vector4 borderVec)
         {
-            // 1) Always render a subtle depth-tested grounded Contact AO shadow disc beneath visible structures & units
+            // 1) Ground surface elevation & terrain normal for slope-conforming rings & contact shadows
             var terrain = _world.Map?.Terrain;
             float groundY = terrain != null ? terrain.SampleHeight(worldPos.x, worldPos.z) : worldPos.y;
             float waterY = terrain != null ? terrain.SampleWaterLevel(worldPos.x, worldPos.z) : float.NegativeInfinity;
@@ -205,31 +236,83 @@ namespace Cnc.UI
             float heightAboveSurface = Mathf.Max(0f, worldPos.y - surfaceY);
             float heightAtten = Mathf.Clamp01(1f - heightAboveSurface * 0.22f);
 
+            Vector3 surfNormal = Vector3.up;
+            if (!onWater && terrain != null)
+            {
+                var fn = terrain.SampleNormal(worldPos.x, worldPos.z).Normalized();
+                surfNormal = new Vector3(fn.X, fn.Y, fn.Z);
+                if (surfNormal.sqrMagnitude < 0.01f || surfNormal.y < 0.35f) surfNormal = Vector3.up;
+            }
+            Quaternion slopeAlign = Quaternion.FromToRotation(Vector3.up, surfNormal);
+
             if (heightAtten > 0.05f)
             {
                 float aoDiameter = Mathf.Clamp(footprintRadius * (isStructure ? 2.55f : 2.75f), isStructure ? 5.4f : 3.4f, isStructure ? 25.0f : 12.5f);
                 float aoAlpha = (isStructure ? 0.56f : 0.44f) * heightAtten * (onWater ? 0.45f : 1.0f);
                 Vector3 aoPos = new Vector3(worldPos.x, surfaceY + 0.07f, worldPos.z);
-                PushRingInstance(ref ringCount, aoPos, Quaternion.Euler(90f, 0f, 0f),
+                PushRingInstance(ref ringCount, aoPos, slopeAlign * Quaternion.Euler(90f, 0f, 0f),
                     new Vector3(aoDiameter, aoDiameter, 1f), -2.0f,
                     new Vector4(0.03f, 0.045f, 0.065f, aoAlpha), bgVec, borderVec);
             }
 
             bool selected = _input.IsEntitySelected(entityId);
+            bool hovered = !selected && _input.HoveredEntityId == entityId;
             bool damaged = hp < maxHp - 0.1f;
-            if (!selected && !damaged) return;
+            if (!selected && !hovered && !damaged) return;
 
-            if (selected)
+            if (selected || hovered)
             {
-                // Depth-tested ground circular selection ring beneath selected unit/structure (occluded by 3D hull/roof)
-                float ringDiameter = Mathf.Clamp(footprintRadius * (isStructure ? 2.55f : 2.95f), 4.2f, 22.0f);
-                Vector3 ringPos = new Vector3(worldPos.x, surfaceY + 0.14f, worldPos.z);
-                Vector4 ringCol = ownerSeatId == _seat.SeatId
-                    ? new Vector4(0.32f, 0.96f, 0.62f, 0.95f)
-                    : new Vector4(_enemyCol.r, _enemyCol.g, _enemyCol.b, 0.95f);
-                PushRingInstance(ref ringCount, ringPos, Quaternion.Euler(90f, 0f, 0f),
-                    new Vector3(ringDiameter, ringDiameter, 1f), -1f, ringCol, bgVec, borderVec);
+                // Relic-style faction-colored ground indicator differentiated by unit class:
+                //  - Structure: footprint-matched L-shaped corner brackets (-4.0)
+                //  - Air: ground-projected dashed ring (-5.0)
+                //  - Vehicle / Naval: thin ring + rotating forward facing chevron (-3.0)
+                //  - Infantry: minimalist thin ring (-1.0)
+                bool isAir = !isStructure && string.Equals(spec?.Locomotor?.Domain, "Air", StringComparison.OrdinalIgnoreCase);
+                bool isInfantry = !isStructure && string.Equals(spec?.Category, "Infantry", StringComparison.OrdinalIgnoreCase);
+
+                Color baseSelCol = ResolveSelectionFactionColor(ownerSeatId);
+                float ringAlpha = selected ? 0.94f : 0.48f;
+                if (hovered) baseSelCol = Color.Lerp(baseSelCol, Color.white, 0.30f);
+                Vector4 ringCol = new Vector4(baseSelCol.r, baseSelCol.g, baseSelCol.b, ringAlpha);
+                Vector4 ringBorder = new Vector4(0.02f, 0.03f, 0.05f, selected ? 0.88f : 0.48f);
+
+                Vector3 ringPos = new Vector3(worldPos.x, surfaceY + 0.13f, worldPos.z);
+                if (isStructure)
+                {
+                    float wm = footprintRadius * 2.15f;
+                    float hm = footprintRadius * 2.15f;
+                    if (spec != null)
+                    {
+                        SimulationWorld.GetStructureFootprintMeters(spec, out wm, out hm);
+                        wm = Mathf.Clamp(wm * 1.12f, 4.8f, 26.0f);
+                        hm = Mathf.Clamp(hm * 1.12f, 4.8f, 26.0f);
+                    }
+                    PushRingInstance(ref ringCount, ringPos, slopeAlign * Quaternion.Euler(90f, 0f, 0f),
+                        new Vector3(wm, hm, 1f), -4.0f, ringCol, bgVec, ringBorder);
+                }
+                else if (isAir)
+                {
+                    float airDiam = Mathf.Clamp(footprintRadius * 2.85f, 3.6f, 14.0f);
+                    PushRingInstance(ref ringCount, ringPos, slopeAlign * Quaternion.Euler(90f, 0f, 0f),
+                        new Vector3(airDiam, airDiam, 1f), -5.0f, ringCol, bgVec, ringBorder);
+                }
+                else if (isInfantry)
+                {
+                    float infDiam = Mathf.Clamp(footprintRadius * 2.65f, 2.2f, 6.0f);
+                    PushRingInstance(ref ringCount, ringPos, slopeAlign * Quaternion.Euler(90f, 0f, 0f),
+                        new Vector3(infDiam, infDiam, 1f), -1.0f, ringCol, bgVec, ringBorder);
+                }
+                else
+                {
+                    // Vehicle / Naval: rotate quad with unit yaw so quad +Y (chevron) aligns cleanly with unit +Z forward!
+                    float vehDiam = Mathf.Clamp(footprintRadius * 3.10f, 4.4f, 16.5f);
+                    Quaternion vehRot = slopeAlign * Quaternion.Euler(0f, yawDeg, 0f) * Quaternion.Euler(90f, 0f, 0f);
+                    PushRingInstance(ref ringCount, ringPos, vehRot,
+                        new Vector3(vehDiam, vehDiam, 1f), -3.0f, ringCol, bgVec, ringBorder);
+                }
             }
+
+            if (!selected && !damaged) return;
 
             float yOffset = isStructure ? 5.2f : 3.4f;
             Vector3 anchor = new Vector3(worldPos.x, worldPos.y + yOffset, worldPos.z);

@@ -26,5 +26,6 @@
   "aiCard": {
     "role": "Tech",
     "aiUsageHint": "RA3 Empire 纳米科技主机（解锁T3波能、火箭天使、百合子、将军战列舰与超级武器）"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_tech_center"
 }

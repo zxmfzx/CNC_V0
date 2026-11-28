@@ -39,6 +39,10 @@
     "Move": {
       "clip": "Move__JUANTIVEHICLEINFANTRYTECH3_MOVA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUANTIVEHICLEINFANTRYTECH3_DIEA",
+      "loop": false
     }
   }
 }

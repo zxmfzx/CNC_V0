@@ -18,5 +18,15 @@
   },
   "materialSlots": {
     "JBWarFactory": "mat_ra3_jbwarfactory"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JBWARFACTORY_BLD",
+      "loop": false
+    },
+    "Idle": {
+      "clip": "Idle__JBWARFACTORY_ARM_IDLA",
+      "loop": true
+    }
   }
 }

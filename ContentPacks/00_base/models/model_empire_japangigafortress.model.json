@@ -29,6 +29,10 @@
     ]
   },
   "animations": {
+    "Build": {
+      "clip": "Build__JUFORTRESSSHIP_BLD",
+      "loop": false
+    },
     "Idle": {
       "clip": "Idle__JUFORTRESSSHIP_IDLA",
       "loop": true

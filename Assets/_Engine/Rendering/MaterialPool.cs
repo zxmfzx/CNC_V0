@@ -358,7 +358,11 @@ namespace Cnc.Rendering
 
                 if (mat.HasProperty(CncShaderIds.Cull))
                 {
-                    mat.SetFloat(CncShaderIds.Cull, alphaClip ? 0f : 2f);
+                    // RA3 buildings contain coplanar interior back-faces (-N) for battle-damage cutouts:
+                    // only PropInstanced foliage cards should use Cull Off (0); UnitBuilding MUST keep Cull Back (2)
+                    // so inverted inner faces never Z-fight or overwrite the sunlit exterior shell!
+                    bool allowDoubleSided = alphaClip && string.Equals(spec.ShaderProfile, "PropInstanced", StringComparison.OrdinalIgnoreCase);
+                    mat.SetFloat(CncShaderIds.Cull, allowDoubleSided ? 0f : 2f);
                 }
                 if (mat.HasProperty(WindParamsId))
                 {

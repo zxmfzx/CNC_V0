@@ -31,6 +31,10 @@
     "Move": {
       "clip": "Move__JUCOMMANDOTECH1_RUNA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUCOMMANDOTECH1_DTBA",
+      "loop": false
     }
   }
 }

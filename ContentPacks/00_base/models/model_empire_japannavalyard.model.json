@@ -18,5 +18,11 @@
   },
   "materialSlots": {
     "JBNavalYard": "mat_ra3_jbnavalyard"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JBNAVALYARD_BLD",
+      "loop": false
+    }
   }
 }

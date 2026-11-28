@@ -376,7 +376,7 @@ namespace Cnc.Rendering
                 IDeferAgent deferAgent = Application.isPlaying ? null : new UninterruptedDeferAgent();
                 var importSettings = new ImportSettings
                 {
-                    AnimationMethod = AnimationMethod.Mecanim,
+                    AnimationMethod = AnimationMethod.Legacy,
                     NodeNameMethod = NameImportMethod.Original
                 };
                 var gltf = new GltfImport(deferAgent: deferAgent, materialGenerator: _slotTagMatGen);
@@ -534,6 +534,12 @@ namespace Cnc.Rendering
             }
         }
 
+        public async Task PrewarmModelAsync(ModelSpec spec)
+        {
+            if (spec == null || string.IsNullOrWhiteSpace(spec.MeshUri) || _scope.IsDisposed) return;
+            await LoadGltfPrototypeAsync(spec.MeshUri);
+        }
+
         public async Task<GameObject> InstantiateModelAsync(
             ModelSpec spec,
             MaterialPool materialPool,
@@ -543,6 +549,7 @@ namespace Cnc.Rendering
         {
             string goName = string.IsNullOrEmpty(instanceName) ? (spec?.Id ?? "MissingModel") : instanceName;
             var root = new GameObject(goName);
+            root.SetActive(false);
             if (parent != null)
             {
                 root.transform.SetParent(parent, worldPositionStays: false);
@@ -552,6 +559,7 @@ namespace Cnc.Rendering
             {
                 _diagnostics?.Error(CncErrorCodes.MeshMissing, goName, "ModelSpec or meshUri is empty. Creating fallback placeholder.");
                 AttachFallbackPlaceholder(root.transform, materialPool);
+                root.SetActive(true);
                 return root;
             }
 
@@ -564,6 +572,7 @@ namespace Cnc.Rendering
             if (gltf == null)
             {
                 AttachFallbackPlaceholder(root.transform, materialPool);
+                root.SetActive(true);
                 return root;
             }
 
@@ -580,11 +589,18 @@ namespace Cnc.Rendering
             {
                 _diagnostics?.Error(CncErrorCodes.MeshMissing, spec.MeshUri, "glTFast InstantiateMainSceneAsync returned false.");
                 AttachFallbackPlaceholder(root.transform, materialPool);
+                root.SetActive(true);
                 return root;
             }
 
             ApplyModelTransform(meshPivot.transform, spec.Transform);
             await BindModelMaterialsAsync(meshPivot, gltf, spec, materialPool, houseColorSlot);
+            if (_scope.IsDisposed || root == null)
+            {
+                if (root != null) UnityObjectReleaser.Release(root);
+                return null;
+            }
+            root.SetActive(true);
             return root;
         }
 

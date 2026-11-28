@@ -17,9 +17,9 @@
     "receiveShadows": true
   },
   "materialSlots": {
-    "AUTreads": "mat_ra3_autreads",
+    "JUMCV": "mat_ra3_jumcv",
     "JUAntiVehicleVehicleTech1": "mat_ra3_juantivehiclevehicletech1",
-    "JUMCV": "mat_ra3_jumcv"
+    "AUTreads": "mat_ra3_autreads"
   },
   "animations": {
     "Idle": {

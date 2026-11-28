@@ -25,6 +25,10 @@
     ]
   },
   "animations": {
+    "Build": {
+      "clip": "Build__JBSUPERWEAPON_BLD",
+      "loop": false
+    },
     "Idle": {
       "clip": "Idle__JBSUPERWEAPON_IDLA",
       "loop": true

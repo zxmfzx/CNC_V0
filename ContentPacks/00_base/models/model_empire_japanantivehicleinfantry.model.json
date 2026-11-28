@@ -20,6 +20,10 @@
     "JUAntiVehicleInfantry": "mat_ra3_juantivehicleinfantry"
   },
   "animations": {
+    "Build": {
+      "clip": "Build__JUANTIVEHICLEINFANTRY_CRCHB",
+      "loop": false
+    },
     "FirePrimary": {
       "clip": "FirePrimary__JUANTIVEHICLEINFANTRY_ATKA",
       "loop": true
@@ -31,6 +35,10 @@
     "Move": {
       "clip": "Move__JUANTIVEHICLEINFANTRY_RUNA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUANTIVEHICLEINFANTRY_CDIEB",
+      "loop": false
     }
   }
 }

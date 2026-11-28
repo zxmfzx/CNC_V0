@@ -29,8 +29,12 @@
       "loop": true
     },
     "Move": {
-      "clip": "Move__JUSENTINELVEHICLE_RUNA",
+      "clip": "Move__JUSENTINELVEHICLE_WLKA",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUSENTINELVEHICLE_DIEA",
+      "loop": false
     }
   }
 }

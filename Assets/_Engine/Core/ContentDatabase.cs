@@ -222,11 +222,44 @@ namespace Cnc.Core
                         $"cliff.materialId references missing material '{biome.Cliff.MaterialId}'.");
                 }
 
+                if (biome.HardscapeKit != null)
+                {
+                    string[] kitModels =
+                    {
+                        biome.HardscapeKit.SeawallStraightModelId,
+                        biome.HardscapeKit.SeawallCornerModelId,
+                        biome.HardscapeKit.BridgeDeckModelId,
+                        biome.HardscapeKit.BridgeDestroyedModelId,
+                        biome.HardscapeKit.BridgeTJunctionModelId,
+                        biome.HardscapeKit.BridgeCrossModelId,
+                        biome.HardscapeKit.PromenadeLampModelId,
+                        biome.HardscapeKit.BuildingPadModelId
+                    };
+                    for (int k = 0; k < kitModels.Length; k++)
+                    {
+                        if (!string.IsNullOrEmpty(kitModels[k]) && !Models.ContainsId(kitModels[k]))
+                        {
+                            diagnostics.Warning(
+                                CncErrorCodes.CrossReferenceMissing,
+                                $"biome:{biome.Id}",
+                                $"hardscapeKit references missing model '{kitModels[k]}'.");
+                        }
+                    }
+                }
+
                 if (biome.ScatterPools != null)
                 {
                     for (int s = 0; s < biome.ScatterPools.Count; s++)
                     {
-                        var modelIds = biome.ScatterPools[s].ModelIds;
+                        var sp = biome.ScatterPools[s];
+                        if (!string.IsNullOrEmpty(sp.StumpModelId) && !Models.ContainsId(sp.StumpModelId))
+                        {
+                            diagnostics.Warning(
+                                CncErrorCodes.CrossReferenceMissing,
+                                $"biome:{biome.Id}",
+                                $"scatterPools[{s}].stumpModelId references missing model '{sp.StumpModelId}'.");
+                        }
+                        var modelIds = sp.ModelIds;
                         if (modelIds == null) continue;
                         for (int m = 0; m < modelIds.Count; m++)
                         {
@@ -284,6 +317,10 @@ namespace Cnc.Core
                     diagnostics.Warning(CncErrorCodes.CrossReferenceMissing, $"entity:{ent.Id}", $"modelId references missing model '{ent.ModelId}'.");
                 if (!string.IsNullOrEmpty(ent.DeployIntoEntityId) && !Entities.ContainsId(ent.DeployIntoEntityId))
                     diagnostics.Warning(CncErrorCodes.CrossReferenceMissing, $"entity:{ent.Id}", $"deployIntoEntityId references missing entity '{ent.DeployIntoEntityId}'.");
+                if (!string.IsNullOrEmpty(ent.DeployTransitionModelId) && !Models.ContainsId(ent.DeployTransitionModelId))
+                    diagnostics.Warning(CncErrorCodes.CrossReferenceMissing, $"entity:{ent.Id}", $"deployTransitionModelId references missing model '{ent.DeployTransitionModelId}'.");
+                if (!string.IsNullOrEmpty(ent.NanoCoreEntityId) && !Entities.ContainsId(ent.NanoCoreEntityId))
+                    diagnostics.Warning(CncErrorCodes.CrossReferenceMissing, $"entity:{ent.Id}", $"nanoCoreEntityId references missing entity '{ent.NanoCoreEntityId}'.");
 
                 if (ent.Prerequisites != null)
                 {

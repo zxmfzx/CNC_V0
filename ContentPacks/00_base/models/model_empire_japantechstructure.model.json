@@ -18,5 +18,11 @@
   },
   "materialSlots": {
     "JBTechStructure": "mat_ra3_jbtechstructure"
+  },
+  "animations": {
+    "Build": {
+      "clip": "Build__JBTECHSTRUCTURE_BLD",
+      "loop": false
+    }
   }
 }

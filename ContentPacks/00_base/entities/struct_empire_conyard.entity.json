@@ -26,5 +26,8 @@
   "aiCard": {
     "role": "BaseHub",
     "aiUsageHint": "RA3 Empire 帝国建造厂"
-  }
+  },
+  "deployTransitionModelId": "model_empire_jumcv_trans",
+  "deployTransitionDurationSec": 2.37,
+  "deployTransitionReverse": true
 }

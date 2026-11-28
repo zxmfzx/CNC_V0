@@ -80,6 +80,24 @@
         "null"
       ]
     },
+    "deployTransitionModelId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "deployTransitionDurationSec": {
+      "type": "number"
+    },
+    "deployTransitionReverse": {
+      "type": "boolean"
+    },
+    "nanoCoreEntityId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "harvester": {
       "anyOf": [
         {

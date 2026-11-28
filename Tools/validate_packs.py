@@ -428,9 +428,17 @@ def main() -> int:
         cliff = bdoc.get("cliff") or {}
         if isinstance(cliff, dict) and cliff.get("materialId") and cliff["materialId"] not in mats:
             errors.append(f"[CNC-REF-404] {src}: biome '{bid}' cliff references missing material '{cliff['materialId']}'")
+        hkit = bdoc.get("hardscapeKit") or {}
+        if isinstance(hkit, dict):
+            for hk_key, hk_mid in hkit.items():
+                if isinstance(hk_mid, str) and hk_mid and hk_mid not in models:
+                    errors.append(f"[CNC-REF-404] {src}: biome '{bid}' hardscapeKit.{hk_key} references missing model '{hk_mid}'")
         for pool in bdoc.get("scatterPools") or []:
             if not isinstance(pool, dict):
                 continue
+            stump_id = pool.get("stumpModelId")
+            if isinstance(stump_id, str) and stump_id and stump_id not in models:
+                errors.append(f"[CNC-REF-404] {src}: biome '{bid}' scatterPool '{pool.get('id')}' stumpModelId references missing model '{stump_id}'")
             for mid in pool.get("modelIds") or []:
                 if mid and mid not in models:
                     errors.append(f"[CNC-REF-404] {src}: biome '{bid}' scatterPool '{pool.get('id')}' references missing model '{mid}'")
@@ -471,6 +479,12 @@ def main() -> int:
         dep_id = edoc.get("deployIntoEntityId")
         if dep_id and dep_id not in entities:
             errors.append(f"[CNC-REF-404] {src}: entity '{eid}' references missing deployIntoEntityId '{dep_id}'")
+        trans_mod = edoc.get("deployTransitionModelId")
+        if trans_mod and trans_mod not in models:
+            errors.append(f"[CNC-REF-404] {src}: entity '{eid}' references missing deployTransitionModelId '{trans_mod}'")
+        core_id = edoc.get("nanoCoreEntityId")
+        if core_id and core_id not in entities:
+            errors.append(f"[CNC-REF-404] {src}: entity '{eid}' references missing nanoCoreEntityId '{core_id}'")
         for pre in edoc.get("prerequisites") or []:
             if pre not in entities:
                 errors.append(f"[CNC-REF-404] {src}: entity '{eid}' references missing prerequisite '{pre}'")

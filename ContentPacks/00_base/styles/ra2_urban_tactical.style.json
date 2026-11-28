@@ -35,9 +35,9 @@
       0.76
     ],
     "propSaturationMul": 1.05,
-    "unitSaturationMul": 1.04,
-    "houseColorSaturationMul": 0.96,
-    "unitRimHighlight": 0.05
+    "unitSaturationMul": 1.22,
+    "houseColorSaturationMul": 1.26,
+    "unitRimHighlight": 0.10
   },
   "atmosphere": {
     "fogStartMeters": 680.0,

@@ -21,6 +21,10 @@
     "JUCommandoTech1": "mat_ra3_jucommandotech1"
   },
   "animations": {
+    "Build": {
+      "clip": "Build__JBSUPERWEAPONADVANCED_BLD",
+      "loop": false
+    },
     "Idle": {
       "clip": "Idle__JBSUPERWEAPONADVANCED_IDLA",
       "loop": true

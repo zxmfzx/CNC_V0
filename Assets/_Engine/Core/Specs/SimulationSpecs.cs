@@ -180,6 +180,10 @@ namespace Cnc.Core
         [JsonProperty("providesBuildRadiusMeters")] public float ProvidesBuildRadiusMeters { get; init; } = 0f;
         [JsonProperty("isRefinery")] public bool IsRefinery { get; init; } = false;
         [JsonProperty("deployIntoEntityId")] public string DeployIntoEntityId { get; init; }
+        [JsonProperty("deployTransitionModelId")] public string DeployTransitionModelId { get; init; }
+        [JsonProperty("deployTransitionDurationSec")] public float DeployTransitionDurationSec { get; init; } = 0f;
+        [JsonProperty("deployTransitionReverse")] public bool DeployTransitionReverse { get; init; } = false;
+        [JsonProperty("nanoCoreEntityId")] public string NanoCoreEntityId { get; init; }
         [JsonProperty("harvester")] public EntityHarvesterSpec Harvester { get; init; }
         [JsonProperty("prerequisites")] public List<string> Prerequisites { get; init; } = new List<string>();
         [JsonProperty("maxHp")] public float MaxHp { get; init; } = 400f;

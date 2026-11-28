@@ -31,5 +31,6 @@
   "aiCard": {
     "role": "BaseDefense",
     "aiUsageHint": "RA3 Empire 波能塔（高威力远程波能光束防御塔）"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_wave_force_tower"
 }

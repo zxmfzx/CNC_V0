@@ -27,10 +27,6 @@
     ]
   },
   "animations": {
-    "FirePrimary": {
-      "clip": "FirePrimary__JUANTISTRUCTUREVEHICLEFX",
-      "loop": true
-    },
     "Idle": {
       "clip": "Idle__JUANTISTRUCTUREVEHICLE_IDLA",
       "loop": true

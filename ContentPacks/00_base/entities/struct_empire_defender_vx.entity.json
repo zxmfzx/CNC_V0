@@ -30,5 +30,6 @@
   "aiCard": {
     "role": "BaseDefense",
     "aiUsageHint": "RA3 Empire 防御者-VX"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_defender_vx"
 }

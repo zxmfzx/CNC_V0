@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "unit_empire_core_wave_force_tower",
+  "displayName": "波能塔核心",
+  "factionId": "faction_empire",
+  "category": "Vehicle",
+  "tags": [
+    "NanoCore",
+    "Builder",
+    "TransformOnly"
+  ],
+  "modelId": "model_empire_core_wave_force_tower",
+  "iconUri": "pack://ui/cameos/japanbasedefenseadvanced.png",
+  "portraitUri": "pack://ui/portraits/japanbasedefenseadvanced.png",
+  "cost": 1400,
+  "buildTimeSec": 5.0,
+  "maxHp": 350.0,
+  "armorType": "LightArmor",
+  "visionRadiusMeters": 36.0,
+  "deployIntoEntityId": "struct_empire_wave_force_tower",
+  "footprintRadiusMeters": 1.75,
+  "locomotor": {
+    "domain": "Amphibious",
+    "maxSpeed": 9.2,
+    "turnRateDeg": 240.0,
+    "crushLevel": 0,
+    "crushableLevel": 2
+  },
+  "aiCard": {
+    "role": "BaseBuilder",
+    "aiUsageHint": "RA3 Empire 波能塔核心（两栖机动纳米核心，开至目标地点按F展开为波能塔）"
+  }
+}

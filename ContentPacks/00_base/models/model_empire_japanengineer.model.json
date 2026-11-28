@@ -25,8 +25,12 @@
       "loop": true
     },
     "Move": {
-      "clip": "Move__JUSEGWAY_MOVA",
+      "clip": "Move__JUENGINEER_RUNZ",
       "loop": true
+    },
+    "Die": {
+      "clip": "Die__JUENGINEER_DTKA",
+      "loop": false
     }
   }
 }

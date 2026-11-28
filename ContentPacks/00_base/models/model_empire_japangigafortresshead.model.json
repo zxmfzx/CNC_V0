@@ -30,7 +30,7 @@
   },
   "animations": {
     "Idle": {
-      "clip": "Idle__JUFORTRESSSHIP_IDLA",
+      "clip": "Idle__JUFORTRESSSHIPHEAD_IDLA",
       "loop": true
     }
   }

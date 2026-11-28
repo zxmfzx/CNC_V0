@@ -27,5 +27,6 @@
   "aiCard": {
     "role": "Production",
     "aiUsageHint": "RA3 Empire 帝国武士道场"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_barracks"
 }

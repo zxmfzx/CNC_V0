@@ -26,5 +26,6 @@
   "aiCard": {
     "role": "PowerPlant",
     "aiUsageHint": "RA3 Empire 帝国发电厂"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_powerplant"
 }

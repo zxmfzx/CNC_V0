@@ -36,9 +36,9 @@ CNC_V0/
 │       ├── MapData/                        # [纯 C#] 纯参数化地图合成器（最高 2048×2048）、16-bit 高度网、Dirty-Rect 净空与 32×32 HPA* 门户图、A1..H8 拓扑分析器
 │       ├── Simulation/                     # [纯 C#] 20Hz 权威仿真内核（HPA* 共享丝带走廊、SC2 群体礼让转向/传染停驻、L2 8m 连续链表网、L1 2m 十人迷雾、矿石生长清矿）
 │       ├── AgentBridge/                    # [纯 C#] AI 指挥官会话、双向 JSONL 协议、黑匣子回放、严格交替轮次 LLM/TCP 通道
-│       ├── Rendering/                      # [Unity URP] GLB/贴图异步去重加载器、SRP 材质池、矿区晶簇/水面波纹/真树实例化、Playables 骨骼驱动、IBattlefieldHud 契约
-│       │   └── Shaders/                    # 9 个核心 URP HLSL Shader（单位/地形/水体/水面波纹/双面风摆实例化真树/贴花/容错/UI 进度蒙版/GPU 实例化血条）
-│       ├── UI/                             # [Unity UI Toolkit] 零 OnGUI 侧边栏大雷达、Vector 进度蒙版、GPU 血条批渲染器、主题绑定器
+│       ├── Rendering/                      # [Unity URP] GLB/贴图异步去重加载器、SRP 材质池、矿区晶簇/水面波纹/真树实例化、Legacy 骨骼/变形动画驱动、IBattlefieldHud 契约
+│       │   └── Shaders/                    # 9 个核心 URP HLSL Shader（单位/地形/水体/水面波纹/双面风摆实例化真树/贴花/容错/UI 进度蒙版/GPU 实例化血条与战术底环）
+│       ├── UI/                             # [Unity UI Toolkit] 零 OnGUI 侧边栏大雷达、Vector 进度蒙版、水雷风阵营色 SDF 选中环与血条批渲染器、主题绑定器
 │       ├── LookDev/                        # [Unity UI Toolkit] AI 绑定器 & F1 零 OnGUI 一体化测试/实时调色写回面板
 │       ├── Editor/                         # [Editor] 顶部 CNC 菜单、Shader 自动注册、CLI 离屏多视角 LookDev 截图、构建后同步外部 ContentPacks
 │       └── Tests/EditMode/                 # NUnit 单元测试、端到端集成测试与架构回归守卫（含零 OnGUI 自动断言）
@@ -52,9 +52,13 @@ CNC_V0/
 └── Tools/
     ├── generate_schemas.py                 # 从 C# Spec 类自动同步全部 14 份嵌套 JSON Schema
     ├── validate_packs.py                   # 离线深度校验器（深合并 + 递归嵌套 Schema + 全注册表交叉引用 + 孤立资产扫描）
+    ├── import_ra3_empire_roster.py         # RA3 旭日帝国全套实体、武器、多槽 PBR 材质、切线烘焙 GLB 与无框图标导入管线
+    ├── sync_empire_animations.py           # RA3 帝国 35 模型全状态骨骼动画（Build/Idle/Move/FirePrimary/Die）同步与切线烘焙
+    ├── build_empire_transforms_and_cores.py# RA3 定时机械变形骨架（MCV/超级要塞）与 10 种两栖纳米核心生成管线
+    ├── generate_ra3_hud_skins.py           # 三阵营 2x HiDPI 9-Slice HUD 皮肤与矢量技能图标生成器
     ├── fetch_cc0_biomes.py                 # CC0 航拍地表贴图拉取与 ORM 打包工具
     ├── fetch_diorama_hardscape_pbr.py      # CC0 微缩沙盘硬景贴图拉取与 ORM 标定打包工具
-    ├── generate_diorama_kit_glb.py         # Blender 通用砌石护岸、跨海桥梁、混凝土地基与绿篱 GLB 生成器
+    ├── generate_diorama_kit_glb.py         # Blender 通用砌石护岸、跨海桥梁与绿篱 GLB 生成器
     ├── requirements.txt                    # Python 工具链依赖声明
     └── ai_commander/
         └── commander_bot.py                # 外部 Python AI 指挥官客户端
@@ -83,7 +87,7 @@ CNC_V0/
 | **`A` + 右键**（或 `Shift`+右键） | `AttackMove` | 攻击移动（Attack-Move） |
 | **`Ctrl` + 左键 / 右键** | — | 强制攻击（Force-Attack）地面、单位或矿石晶簇（可轰击清矿以腾出建筑空间） |
 | **`S`** | `Stop` | 停止当前移动与攻击 |
-| **`F`** | `Deploy` | 主动变形（MCV ↔ 建造厂） |
+| **`F`** | `Deploy` | 主动变形 / 展开（MCV ↔ 建造厂定时变形、帝国纳米核心展开建房、超级要塞海空切换） |
 | **`Space`（空格）** | `FocusHome` | 视角回主基地 / 双击工厂或按空格设为 `[主要]` 建筑 |
 | **`Esc`** | `PauseMenu` | 优先取消工具/摆放/攻击移动状态；否则开关暂停系统菜单（继续 / 重开当前地图 / 退出） |
 | **`F1`** | `ToggleLookDev` | 展开/收起左上角 `UI Toolkit` **测试与画面调优面板**（参数化地图/光影/UI 皮肤实时切换、机制测试、AI 思维流） |

@@ -73,7 +73,80 @@ Shader "CNC/WorldHealthBarInstanced"
                 half4 bgCol = UNITY_ACCESS_INSTANCED_PROP(Props, _BgColor);
                 half4 borderCol = UNITY_ACCESS_INSTANCED_PROP(Props, _BorderColor);
 
-                // _FillRatio < -1.5 renders a soft radial Contact AO ground shadow beneath buildings & vehicles (ZTest LEqual)
+                // _FillRatio encoding for grounded indicators (zero extra DrawCalls):
+                //  -5.0 (< -4.5): Air unit ground-projected dashed ring + center crosshair
+                //  -4.0 (< -3.5): Structure Relic/RA3 L-shaped corner brackets + faint perimeter
+                //  -3.0 (< -2.5): Vehicle/Naval thin ring + forward facing chevron (Relic CoH/DoW style)
+                //  -2.0 (< -1.5): Soft radial Contact AO ground shadow beneath buildings & vehicles
+                //  -1.0 (< -0.5): Infantry minimalist thin ring (Relic AoE4 style)
+                if (rawFill < -4.5)
+                {
+                    float2 p = (input.uv - 0.5) * 2.0;
+                    float dist = length(p);
+                    float aa = max(0.014, fwidth(dist) * 1.25);
+                    float angle = atan2(p.y, p.x);
+                    float dashWave = frac((angle / 6.2831853 + 0.5) * 16.0);
+                    float dashMask = smoothstep(0.12, 0.22, dashWave) * (1.0 - smoothstep(0.68, 0.78, dashWave));
+                    float ring = smoothstep(0.80 - aa, 0.80 + aa, dist) * (1.0 - smoothstep(0.865 - aa, 0.865 + aa, dist)) * dashMask;
+                    float halo = smoothstep(0.75 - aa, 0.79, dist) * (1.0 - smoothstep(0.88, 0.92 + aa, dist)) * dashMask * (1.0 - ring);
+                    float centerDot = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, dist);
+                    float mainMask = saturate(ring + centerDot * 0.78);
+                    half4 col = barCol * (half)mainMask + borderCol * (half)(halo * 0.65);
+                    col.a = saturate((half)(mainMask * barCol.a + halo * borderCol.a * 0.55));
+                    clip(col.a - 0.02h);
+                    return col;
+                }
+
+                if (rawFill < -3.5)
+                {
+                    // Structure corner brackets hugging footprint aspect ratio
+                    float2 p = abs(input.uv - 0.5) * 2.0;
+                    float edge = max(p.x, p.y);
+                    float cornerArm = min(p.x, p.y);
+                    float aa = max(0.010, fwidth(edge) * 1.25);
+
+                    float outerFrame = smoothstep(0.915 - aa, 0.915 + aa, edge) * (1.0 - smoothstep(0.965 - aa, 0.965 + aa, edge));
+                    float isCorner = smoothstep(0.56 - aa, 0.56 + aa, cornerArm);
+                    float bracket = outerFrame * isCorner;
+                    float faintPerimeter = smoothstep(0.932 - aa, 0.932 + aa, edge) * (1.0 - smoothstep(0.952 - aa, 0.952 + aa, edge)) * (1.0 - isCorner) * 0.28;
+                    float halo = smoothstep(0.885 - aa, 0.912, edge) * (1.0 - smoothstep(0.968, 0.995 + aa, edge)) * isCorner * (1.0 - bracket);
+
+                    float mainMask = saturate(bracket + faintPerimeter);
+                    half4 col = barCol * (half)mainMask + borderCol * (half)(halo * 0.72);
+                    col.a = saturate((half)(mainMask * barCol.a + halo * borderCol.a * 0.62));
+                    clip(col.a - 0.02h);
+                    return col;
+                }
+
+                if (rawFill < -2.5)
+                {
+                    // Relic-style thin vehicle/naval ring + crisp forward facing chevron (+Y in quad UV -> +Z world forward)
+                    float2 p = (input.uv - 0.5) * 2.0;
+                    float dist = length(p);
+                    float aa = max(0.012, fwidth(dist) * 1.25);
+
+                    float ring = smoothstep(0.755 - aa, 0.755 + aa, dist) * (1.0 - smoothstep(0.810 - aa, 0.810 + aa, dist));
+                    float ringHalo = smoothstep(0.715 - aa, 0.750, dist) * (1.0 - smoothstep(0.815, 0.855 + aa, dist)) * (1.0 - ring);
+
+                    // Forward facing triangle/chevron pointing to (0, +0.975) outside the ring
+                    float cy = p.y - 0.815;
+                    float triHalfWidth = saturate((0.155 - cy) * 0.92);
+                    float inTri = smoothstep(-aa, aa, cy) * (1.0 - smoothstep(0.155 - aa, 0.155 + aa, cy))
+                                * (1.0 - smoothstep(triHalfWidth - aa, triHalfWidth + aa, abs(p.x)));
+                    float haloHalfWidth = saturate((0.185 - (cy + 0.015)) * 0.96);
+                    float triHalo = smoothstep(-0.025 - aa, -0.005, cy) * (1.0 - smoothstep(0.175 - aa, 0.195 + aa, cy))
+                                  * (1.0 - smoothstep(haloHalfWidth - aa, haloHalfWidth + aa, abs(p.x))) * (1.0 - inTri);
+
+                    float mainMask = saturate(ring + inTri);
+                    float haloMask = saturate(ringHalo + triHalo) * (1.0 - mainMask);
+                    // Brighten chevron slightly toward warm white for instant nose-direction legibility
+                    half3 mainRgb = lerp(barCol.rgb, min(half3(1.0h, 1.0h, 1.0h), barCol.rgb * 1.22h + half3(0.12h, 0.12h, 0.12h)), (half)(inTri * 0.65));
+                    half4 col = half4(mainRgb, barCol.a) * (half)mainMask + borderCol * (half)(haloMask * 0.72);
+                    col.a = saturate((half)(mainMask * barCol.a + haloMask * borderCol.a * 0.62));
+                    clip(col.a - 0.02h);
+                    return col;
+                }
+
                 if (rawFill < -1.5)
                 {
                     float2 centered = (input.uv - 0.5) * 2.0;
@@ -85,16 +158,16 @@ Shader "CNC/WorldHealthBarInstanced"
                     return half4(barCol.rgb, (half)alpha);
                 }
 
-                // Negative _FillRatio (-1.5 .. -0.5) renders a crisp anti-aliased ground selection ring
                 if (rawFill < -0.5)
                 {
+                    // Infantry minimalist thin crisp ring + soft dark contrast halo (Relic AoE4 style)
                     float2 centered = (input.uv - 0.5) * 2.0;
                     float dist = length(centered);
-                    float outerRim = smoothstep(1.0, 0.95, dist);
-                    float ringMask = smoothstep(0.76, 0.81, dist) * smoothstep(0.95, 0.90, dist);
-                    float darkHalo = smoothstep(0.70, 0.77, dist) * outerRim * (1.0 - ringMask);
+                    float aa = max(0.014, fwidth(dist) * 1.25);
+                    float ringMask = smoothstep(0.815 - aa, 0.815 + aa, dist) * (1.0 - smoothstep(0.875 - aa, 0.875 + aa, dist));
+                    float darkHalo = smoothstep(0.770 - aa, 0.810, dist) * (1.0 - smoothstep(0.880, 0.925 + aa, dist)) * (1.0 - ringMask);
                     half4 col = barCol * (half)ringMask + borderCol * (half)(darkHalo * 0.72);
-                    col.a = saturate((half)(ringMask * barCol.a + darkHalo * borderCol.a * 0.65));
+                    col.a = saturate((half)(ringMask * barCol.a + darkHalo * borderCol.a * 0.62));
                     clip(col.a - 0.02h);
                     return col;
                 }

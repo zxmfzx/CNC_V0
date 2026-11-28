@@ -20,6 +20,10 @@
     "JBPowerPlant": "mat_ra3_jbpowerplant"
   },
   "animations": {
+    "Build": {
+      "clip": "Build__JBPOWERPLANT_BLD",
+      "loop": false
+    },
     "Idle": {
       "clip": "Idle__JBPOWERPLANT_IDLA",
       "loop": true

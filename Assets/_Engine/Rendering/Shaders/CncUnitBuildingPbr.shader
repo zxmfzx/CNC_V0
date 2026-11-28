@@ -113,21 +113,22 @@ Shader "CNC/UnitBuildingPbr"
                 half houseMask = SAMPLE_TEXTURE2D(_HouseMaskMap, sampler_CncLinearRepeat, input.uv).r;
                 half rawLuma = CncLuminance(albedo);
 
-                half houseSat = _CncReadabilityParams.w > 0.01 ? (half)_CncReadabilityParams.w : 1.0h;
-                half panelDetail = smoothstep(0.02h, 0.56h, rawLuma);
-                // 略微收敛阵营色亮度跨度，呈现沉稳冷战军用涂装而非玩具塑料漆感
-                half3 houseRaw = lerp(_HouseColorAccent.rgb * 0.84h, _HouseColorPrimary.rgb * 1.02h, panelDetail);
+                half houseSat = _CncReadabilityParams.w > 0.01 ? (half)_CncReadabilityParams.w : 1.22h;
+                half panelDetail = smoothstep(0.02h, 0.58h, rawLuma);
+                // RA3 鲜明阵营涂装：保留原版明快饱和的瓷白/军蓝/绯红/帝金高识别度，同时保留面板明暗层次
+                half3 houseRaw = lerp(_HouseColorAccent.rgb * 0.96h, _HouseColorPrimary.rgb * 1.24h, panelDetail);
                 half3 houseTint = CncAdjustSaturation(houseRaw, houseSat);
-                half paintMask = smoothstep(0.06h, 0.38h, houseMask);
-                // 仅对深色中灰钢板做温和提亮并移除二次高饱和放大，保留写实旧化金属与混凝土质感
-                half midSteelBand = smoothstep(0.012h, 0.045h, rawLuma) * (1.0h - smoothstep(0.10h, 0.42h, rawLuma));
-                half3 crispUnpainted = CncAdjustSaturation(albedo * lerp(1.0h, 1.18h, midSteelBand), 1.02h);
-                // 在世界与贴图空间引入细微风化污渍变化，打破光滑塑料块面的均匀感
+                half paintMask = smoothstep(0.05h, 0.34h, houseMask);
+                // RA3 高反差瓷白/黑铁 S 型对比曲线：压实深黑机械骨架与深蓝光伏板，提亮高光白瓷甲并保留红/金/蓝固有色彩
+                half contrastLift = lerp(0.84h, 1.24h, smoothstep(0.03h, 0.48h, rawLuma));
+                half3 liftedAlbedo = albedo * contrastLift;
+                half3 crispUnpainted = CncAdjustSaturation(liftedAlbedo, 1.22h);
+                // 仅保留极轻微表面质感变化，不再用厚重污渍把帝国瓷白涂装压成灰暗冷战钢板
                 half weatherGrime = (half)CncAntiTileNoise(input.positionWS.xz * 0.55 + input.uv * 7.5);
-                half grimeMod = lerp(0.91h, 1.05h, weatherGrime);
-                albedo = lerp(crispUnpainted, houseTint * lerp(0.64h, 1.06h, panelDetail), paintMask) * grimeMod;
+                half grimeMod = lerp(0.97h, 1.03h, weatherGrime);
+                albedo = lerp(crispUnpainted, houseTint * lerp(0.76h, 1.18h, panelDetail), paintMask) * grimeMod;
 
-                half unitSat = _CncReadabilityParams.z > 0.01 ? (half)_CncReadabilityParams.z : 1.0h;
+                half unitSat = _CncReadabilityParams.z > 0.01 ? (half)_CncReadabilityParams.z : 1.18h;
                 albedo = CncAdjustSaturation(albedo, unitSat);
 
                 half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_CncLinearRepeat, input.uv), _BumpScale);
@@ -135,7 +136,7 @@ Shader "CNC/UnitBuildingPbr"
                 half3 normalWS = normalize(TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangentWS, input.normalWS)));
 
                 half ao = 1.0h;
-                half roughness = 0.5h;
+                half roughness = 0.45h;
                 half metallic = 0.0h;
 
                 #ifdef _WORKFLOW_SPEC_REMAP
@@ -143,22 +144,19 @@ Shader "CNC/UnitBuildingPbr"
                     half specMask = specSample.r;
                     half envMask = specSample.g;
                     half specSignal = saturate(specMask * 0.85h + envMask * 0.55h);
-                    // 叠加微表面颗粒与风化粗糙度扰动，让大面积装甲与屋顶偏向哑光缎面
-                    half microGrain = ((half)CncAntiTileNoise(input.uv * 96.0) - 0.5h) * 0.05h + (0.5h - weatherGrime) * 0.09h;
-                    // 让大面积装甲板保持哑光缎面防止屋顶泛白，仅在高光倒角与炮管处保留紧致金属反光
-                    half tightSpec = smoothstep(0.22h, 0.90h, specSignal);
-                    roughness = saturate(lerp((half)_RoughnessRemap.y, (half)_RoughnessRemap.x, tightSpec) + microGrain);
-                    half bareMetal = lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, smoothstep(0.26h, 0.88h, specSignal));
-                    half enamelMetal = lerp(0.04h, 0.14h, tightSpec);
+                    half microGrain = ((half)CncAntiTileNoise(input.uv * 96.0) - 0.5h) * 0.03h;
+                    // RA3 标志性清漆瓷面与精工金属高光：让帝国白瓷/盟军精钢/苏联烤漆保持通透立体感
+                    half tightSpec = smoothstep(0.18h, 0.85h, specSignal);
+                    roughness = saturate(lerp((half)_RoughnessRemap.y * 0.86h, (half)_RoughnessRemap.x * 0.82h, tightSpec) + microGrain);
+                    half bareMetal = lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, smoothstep(0.24h, 0.86h, specSignal));
+                    half enamelMetal = lerp(0.06h, 0.18h, tightSpec);
                     metallic = lerp(bareMetal, enamelMetal, paintMask);
-                    // 收敛漆面最小粗糙度防止强阳光下产生塑料白光
-                    roughness = lerp(roughness, clamp(roughness * 0.96h, 0.42h, 0.74h), paintMask);
-                    // 加深缝隙腔体 AO，凸显微缩模型接缝与面板凹槽层次
-                    half cavityAo = lerp(0.42h, 1.0h, smoothstep(0.008h, 0.085h, rawLuma));
-                    ao = lerp(1.0h, cavityAo, _AoStrength);
-                    // 仅对地面以上（Y>=0）的单位与建筑施加底座接地 AO，避免误伤 Y<0 的护岸墙与桥体
-                    half baseFactor = smoothstep(0.0h, 1.65h, max(0.0h, (half)input.heightOS));
-                    ao *= lerp(0.66h, 1.0h, baseFactor);
+                    roughness = lerp(roughness, clamp(roughness * 0.88h, 0.28h, 0.58h), paintMask);
+                    // 温和腔体与底部接地 AO，保留缝隙立体感但绝不把明亮瓷白建筑底盘压黑发灰
+                    half cavityAo = lerp(0.64h, 1.0h, smoothstep(0.008h, 0.075h, rawLuma));
+                    ao = lerp(1.0h, cavityAo, _AoStrength * 0.78h);
+                    half baseFactor = smoothstep(0.0h, 1.35h, max(0.0h, (half)input.heightOS));
+                    ao *= lerp(0.84h, 1.0h, baseFactor);
                 #else
                     half3 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_CncLinearRepeat, input.uv).rgb;
                     ao = lerp(1.0h, orm.r, _AoStrength);
@@ -205,13 +203,13 @@ Shader "CNC/UnitBuildingPbr"
 
                 half4 lit = UniversalFragmentPBR(inputData, surfaceData);
 
-                // Subtle RTS readability rim highlight for crisp unit separation from terrain.
+                // Subtle RTS readability rim highlight for crisp unit separation from terrain (neutral-warm so porcelain stays bright white).
                 half rimStrength = (half)_CncReadabilityExtra.w;
                 if (rimStrength > 0.001h)
                 {
                     half ndotv = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
                     half rim = pow(1.0h - ndotv, 4.5h) * rimStrength * saturate(inputData.normalWS.y * 0.5h + 0.5h);
-                    lit.rgb += lerp(half3(0.85h, 0.92h, 1.0h), houseTint, 0.35h) * rim;
+                    lit.rgb += lerp(half3(1.0h, 0.98h, 0.95h), houseTint, 0.38h) * rim;
                 }
 
                 lit.rgb *= lerp(1.0h, CncSampleCloudShadow(input.positionWS), 0.75h);
@@ -228,7 +226,7 @@ Shader "CNC/UnitBuildingPbr"
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            Cull Off
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex ShadowVert

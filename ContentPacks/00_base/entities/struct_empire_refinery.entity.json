@@ -28,5 +28,6 @@
   "aiCard": {
     "role": "Economy",
     "aiUsageHint": "RA3 Empire 帝国精炼厂"
-  }
+  },
+  "nanoCoreEntityId": "unit_empire_core_refinery"
 }

@@ -99,6 +99,11 @@ def should_keep_mesh(cid: str, mesh_name: str) -> bool:
     # Global strip rules matching existing CNC_V0 clean Empire models
     strip_tokens = (
         "JUEGG_",
+        "JUMCV_TRANS",
+        "FLYING_SKN",
+        "_TRANS__",
+        "_TRANS2__",
+        "_AIR_SKN__",
         "_PLATFORM_SKN",
         "_DIE_SKN",
         "FXINVISBONE",
