@@ -50,6 +50,8 @@ namespace Cnc.Simulation
         [JsonProperty("defId")] public string DefId { get; init; }
         [JsonProperty("targetEntityId")] public int TargetEntityId { get; init; } = -1;
         [JsonProperty("targetPosition")] public Float3 TargetPosition { get; init; }
+        [JsonProperty("hasTargetPosition")] public bool HasTargetPosition { get; init; }
+        [JsonProperty("placementYawDeg")] public float PlacementYawDeg { get; init; }
         [JsonProperty("semanticZoneId")] public string SemanticZoneId { get; init; }
         [JsonProperty("stanceTag")] public string StanceTag { get; init; }
     }

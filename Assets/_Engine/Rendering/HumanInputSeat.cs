@@ -18,6 +18,9 @@ namespace Cnc.Rendering
         private IPlayerSeat _seat;
         private Camera _camera;
         private DisposableScope _scope;
+        private AssetProvider _assets;
+        private MaterialPool _materials;
+        private RtsCameraController _cameraController;
 
         private SeatObservationSnapshot _cachedObservation;
         private readonly List<int> _selectedIds = new List<int>();
@@ -27,10 +30,11 @@ namespace Cnc.Rendering
         private Vector2 _dragCurrentScreen;
         private int _cmdCounter;
 
-        // Interactive Building Placement Ghost
+        // Interactive 3D Hologram Building Placement Ghost (unified for Sidebar Ready Build + F-key MCV/Nano-Core Deploy!)
         private string _activeBuildStructureId;
-        private GameObject _placementGhost;
-        private Material _ghostMaterial;
+        private int _placementDeployerEntityId = -1;
+        private float _placementYawDeg;
+        private BuildingPlacementGhost _placementGhost;
         private bool _ghostIsValid;
         private Float3 _ghostSnappedPos;
 
@@ -67,6 +71,8 @@ namespace Cnc.Rendering
         public bool LastAckIsError => _lastAckIsError;
         public bool IsAttackMoveArmed => _attackMoveArmed;
         public string ActiveBuildStructureId => _activeBuildStructureId;
+        public bool IsInPlacementMode => !string.IsNullOrEmpty(_activeBuildStructureId);
+        public float PlacementYawDeg => _placementYawDeg;
         public StructureToolMode ActiveToolMode => _activeToolMode;
         public bool IsBoxDragging => _isDragging && Vector2.Distance(_dragStartScreen, _dragCurrentScreen) > 8f;
         public Vector2 DragStartScreen => _dragStartScreen;
@@ -75,22 +81,30 @@ namespace Cnc.Rendering
 
         public event Action<StructureToolMode> OnToolModeChanged;
 
-        public void Bind(SimulationWorld world, IPlayerSeat seat, Camera cam, DisposableScope scope)
+        public void Bind(
+            SimulationWorld world,
+            IPlayerSeat seat,
+            Camera cam,
+            DisposableScope scope,
+            AssetProvider assets = null,
+            MaterialPool materials = null,
+            RtsCameraController cameraController = null)
         {
             Unbind();
             _world = world;
             _seat = seat;
             _camera = cam;
             _scope = scope;
+            _assets = assets;
+            _materials = materials;
+            _cameraController = cameraController;
 
             RefreshKeybindings();
             RefreshObservationCache();
 
-            if (_scope != null)
+            if (_world != null && _scope != null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find(CncShaderIds.ShaderFallbackError);
-                _ghostMaterial = new Material(shader) { name = "CNC_BuildPlacementGhostMat" };
-                _scope.Track(_ghostMaterial, UnityObjectReleaser.Release);
+                _placementGhost = new BuildingPlacementGhost(_world, _assets, _materials, _scope);
             }
         }
 
@@ -103,7 +117,11 @@ namespace Cnc.Rendering
             _selectedIds.Clear();
             _selectedLookup.Clear();
             _cachedObservation = null;
-            _ghostMaterial = null;
+            _placementGhost?.Dispose();
+            _placementGhost = null;
+            _assets = null;
+            _materials = null;
+            _cameraController = null;
             _world = null;
             _seat = null;
             _camera = null;
@@ -298,9 +316,41 @@ namespace Cnc.Rendering
             if (string.IsNullOrEmpty(structureDefId)) return;
             SetToolMode(StructureToolMode.None, silent: true);
             _attackMoveArmed = false;
+            _placementDeployerEntityId = -1;
             _activeBuildStructureId = structureDefId;
-            CancelGhostObjectOnly();
-            SetStatus($"放置建筑：{structureDefId}（左键落地，右键/Esc 取消）", isError: false);
+            _placementYawDeg = 0f;
+            if (_cameraController != null) _cameraController.SuppressScrollZoom = true;
+            ShowPlacementGhostForCurrentSpec();
+            string disp = ResolveDefDisplayName(structureDefId);
+            SetStatus($"放置建筑：{disp}（滚轮切换4向，左键落地，右键/Esc 取消）", isError: false);
+        }
+
+        public void BeginUnitDeployPlacement(int deployerEntityId, string targetStructureDefId)
+        {
+            if (deployerEntityId <= 0 || string.IsNullOrEmpty(targetStructureDefId)) return;
+            SetToolMode(StructureToolMode.None, silent: true);
+            _attackMoveArmed = false;
+            _placementDeployerEntityId = deployerEntityId;
+            _activeBuildStructureId = targetStructureDefId;
+            _placementYawDeg = 0f;
+            if (_world != null && _world.TryGetEntity(deployerEntityId, out var deployer))
+            {
+                _placementYawDeg = SimulationWorld.NormalizeCardinalYawDeg(deployer.YawDeg);
+            }
+            if (_cameraController != null) _cameraController.SuppressScrollZoom = true;
+            ShowPlacementGhostForCurrentSpec();
+            string disp = ResolveDefDisplayName(targetStructureDefId);
+            SetStatus($"选址展开：{disp}（滚轮切换4向，左键选址展开，右键/Esc 取消）", isError: false);
+        }
+
+        private void ShowPlacementGhostForCurrentSpec()
+        {
+            if (_placementGhost == null || _world == null || string.IsNullOrEmpty(_activeBuildStructureId)) return;
+            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var spec))
+            {
+                int houseSlot = _seat != null ? _seat.HouseColorSlot : 0;
+                _placementGhost.Show(spec, _placementYawDeg, houseSlot);
+            }
         }
 
         public void ArmAttackMove()
@@ -351,6 +401,28 @@ namespace Cnc.Rendering
                 SetStatus("请先选择一个单位或建筑。", isError: true);
                 return;
             }
+
+            // Unified RA3 placement UX: if a selected mobile unit deploys into a Structure (MCV / Nano-Core),
+            // pressing F opens the 3D hologram placement ghost with 4-way scroll rotation instead of instant blind unpack!
+            if (_world != null)
+            {
+                for (int i = 0; i < _selectedIds.Count; i++)
+                {
+                    if (_world.TryGetEntity(_selectedIds[i], out var actor) &&
+                        actor.IsAlive &&
+                        actor.OwnerSeatId == _seat.SeatId &&
+                        !actor.IsStructure &&
+                        !actor.IsTransforming &&
+                        !string.IsNullOrWhiteSpace(actor.Spec.DeployIntoEntityId) &&
+                        _world.Database.Entities.TryGetById(actor.Spec.DeployIntoEntityId, out var targetStruct) &&
+                        string.Equals(targetStruct.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+                    {
+                        BeginUnitDeployPlacement(actor.EntityId, targetStruct.Id);
+                        return;
+                    }
+                }
+            }
+
             var ack = _seat.SubmitCommand(new SeatCommand
             {
                 CommandId = $"h_{++_cmdCounter}",
@@ -698,7 +770,27 @@ namespace Cnc.Rendering
 
         private void UpdatePlacementGhostMode()
         {
-            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var activeSpec))
+            if (_cameraController != null) _cameraController.SuppressScrollZoom = true;
+
+            bool isUnitDeployMode = _placementDeployerEntityId > 0;
+            if (!_world.Database.Entities.TryGetById(_activeBuildStructureId, out var activeSpec))
+            {
+                CancelPlacementGhost(silent: true);
+                return;
+            }
+
+            if (isUnitDeployMode)
+            {
+                if (!_world.TryGetEntity(_placementDeployerEntityId, out var deployer) ||
+                    !deployer.IsAlive ||
+                    deployer.OwnerSeatId != _seat.SeatId ||
+                    deployer.IsTransforming)
+                {
+                    CancelPlacementGhost(silent: true);
+                    return;
+                }
+            }
+            else
             {
                 string readyId = _world.GetReadyStructureDefId(_seat.SeatId, SimulationWorld.IsDefenseStructure(activeSpec));
                 if (!string.Equals(readyId, _activeBuildStructureId, StringComparison.OrdinalIgnoreCase))
@@ -717,87 +809,139 @@ namespace Cnc.Rendering
                 return;
             }
 
-            EnsureGhostObject();
+            // Mouse wheel switches strict 4-way cardinal orientation (scroll down = clockwise +90 deg!)
+            if (!CncInputReader.IsMouseOverUi())
+            {
+                float scroll = CncInputReader.ScrollY;
+                if (scroll < -0.001f)
+                {
+                    _placementYawDeg = SimulationWorld.NormalizeCardinalYawDeg(_placementYawDeg + 90f);
+                }
+                else if (scroll > 0.001f)
+                {
+                    _placementYawDeg = SimulationWorld.NormalizeCardinalYawDeg(_placementYawDeg + 270f);
+                }
+            }
+
+            if (_placementGhost != null && !_placementGhost.IsVisible)
+            {
+                ShowPlacementGhostForCurrentSpec();
+            }
 
             var ray = _camera.ScreenPointToRay(CncInputReader.MousePosition);
             if (Physics.Raycast(ray, out var hit, 4000f))
             {
                 var snapped = _world.SnapStructurePlacementXZ(hit.point.x, hit.point.z);
-                string placeDomain = activeSpec?.Locomotor?.Domain ?? "Land";
+                string placeDomain = activeSpec.Locomotor?.Domain ?? "Land";
                 float surfaceY = GridPathfinder.SampleDomainElevation(_world.Map.Terrain, placeDomain, snapped.X, snapped.Y);
                 _ghostSnappedPos = new Float3(snapped.X, surfaceY, snapped.Y);
 
-                _placementGhost.transform.position = new Vector3(_ghostSnappedPos.X, _ghostSnappedPos.Y + 0.5f, _ghostSnappedPos.Z);
-
-                var validation = _seat.ValidateCommand(new SeatCommand
-                {
-                    CommandId = "ghost_validate",
-                    SeatId = _seat.SeatId,
-                    Kind = SeatCommandKind.PlaceStructure,
-                    DefId = _activeBuildStructureId,
-                    TargetPosition = _ghostSnappedPos
-                });
-                _ghostIsValid = validation.Code == CommandResultCode.Ok;
-                if (_ghostMaterial != null)
-                {
-                    _ghostMaterial.color = _ghostIsValid
-                        ? new Color(0.15f, 0.95f, 0.35f, 0.65f)
-                        : new Color(0.95f, 0.20f, 0.20f, 0.65f);
-                }
-
-                if (CncInputReader.LeftMouseDown && !CncInputReader.IsMouseOverUi())
-                {
-                    var ack = _seat.SubmitCommand(new SeatCommand
+                SeatCommand previewCmd = isUnitDeployMode
+                    ? new SeatCommand
                     {
-                        CommandId = $"h_{++_cmdCounter}",
+                        CommandId = "ghost_deploy_validate",
+                        SeatId = _seat.SeatId,
+                        Kind = SeatCommandKind.Deploy,
+                        EntityIds = new List<int> { _placementDeployerEntityId },
+                        TargetPosition = _ghostSnappedPos,
+                        HasTargetPosition = true,
+                        PlacementYawDeg = _placementYawDeg
+                    }
+                    : new SeatCommand
+                    {
+                        CommandId = "ghost_validate",
                         SeatId = _seat.SeatId,
                         Kind = SeatCommandKind.PlaceStructure,
                         DefId = _activeBuildStructureId,
-                        TargetPosition = _ghostSnappedPos
-                    });
-                    SetStatus($"[{ack.Code}] 放置 {_activeBuildStructureId} -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+                        TargetPosition = _ghostSnappedPos,
+                        HasTargetPosition = true,
+                        PlacementYawDeg = _placementYawDeg
+                    };
+
+                var validation = _seat.ValidateCommand(previewCmd);
+                _ghostIsValid = validation.Code == CommandResultCode.Ok;
+                _placementGhost?.UpdateFrame(
+                    _ghostSnappedPos,
+                    _placementYawDeg,
+                    _ghostIsValid,
+                    enforceBuildRadius: !isUnitDeployMode,
+                    ownerSeatId: _seat.SeatId);
+
+                if (CncInputReader.LeftMouseDown && !CncInputReader.IsMouseOverUi())
+                {
+                    SeatCommand submitCmd = isUnitDeployMode
+                        ? new SeatCommand
+                        {
+                            CommandId = $"h_{++_cmdCounter}",
+                            SeatId = _seat.SeatId,
+                            Kind = SeatCommandKind.Deploy,
+                            EntityIds = new List<int> { _placementDeployerEntityId },
+                            TargetPosition = _ghostSnappedPos,
+                            HasTargetPosition = true,
+                            PlacementYawDeg = _placementYawDeg
+                        }
+                        : new SeatCommand
+                        {
+                            CommandId = $"h_{++_cmdCounter}",
+                            SeatId = _seat.SeatId,
+                            Kind = SeatCommandKind.PlaceStructure,
+                            DefId = _activeBuildStructureId,
+                            TargetPosition = _ghostSnappedPos,
+                            HasTargetPosition = true,
+                            PlacementYawDeg = _placementYawDeg
+                        };
+
+                    var ack = _seat.SubmitCommand(submitCmd);
+                    string disp = ResolveDefDisplayName(_activeBuildStructureId);
+                    string dirLabel = FormatCardinalDir(_placementYawDeg);
                     if (ack.Code == CommandResultCode.Ok)
                     {
+                        if (isUnitDeployMode)
+                        {
+                            bool deployedNow = false;
+                            var events = _world.LastTickEvents;
+                            for (int i = events.Count - 1; i >= 0; i--)
+                            {
+                                if (events[i].Kind == SimEventKind.EntityDeployed && events[i].SeatId == _seat.SeatId)
+                                {
+                                    SelectSingleEntity(events[i].SourceEntityId);
+                                    deployedNow = true;
+                                    break;
+                                }
+                            }
+                            SetStatus(deployedNow ? $"已展开：{disp}（朝向{dirLabel}）" : $"正在驶向目标点展开：{disp}（朝向{dirLabel}）", isError: false);
+                        }
+                        else
+                        {
+                            SetStatus($"已放置：{disp}（朝向{dirLabel}）", isError: false);
+                        }
                         CancelPlacementGhost(silent: true);
                         RefreshObservationCache();
+                    }
+                    else
+                    {
+                        SetStatus($"[{ack.Code}] {ack.Message}", isError: true);
                     }
                 }
             }
         }
 
-        private void EnsureGhostObject()
+        private static string FormatCardinalDir(float yawDeg)
         {
-            if (_placementGhost != null) return;
-            _placementGhost = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _placementGhost.name = "CNC_BuildFootprintGhost";
-            if (_placementGhost.TryGetComponent<Collider>(out var col)) UnityObjectReleaser.Release(col);
-            if (_placementGhost.TryGetComponent<Renderer>(out var rend) && _ghostMaterial != null)
-            {
-                rend.sharedMaterial = _ghostMaterial;
-            }
-
-            float wm = 8f, hm = 8f;
-            if (_world.Database.Entities.TryGetById(_activeBuildStructureId, out var spec))
-            {
-                SimulationWorld.GetStructureFootprintMeters(spec, out wm, out hm);
-            }
-            _placementGhost.transform.localScale = new Vector3(wm * 0.95f, 1.0f, hm * 0.95f);
-        }
-
-        private void CancelGhostObjectOnly()
-        {
-            if (_placementGhost != null)
-            {
-                UnityObjectReleaser.Release(_placementGhost);
-                _placementGhost = null;
-            }
+            float n = SimulationWorld.NormalizeCardinalYawDeg(yawDeg);
+            if (n == 90f) return "东";
+            if (n == 180f) return "南";
+            if (n == 270f) return "西";
+            return "北";
         }
 
         public void CancelPlacementGhost(bool silent = false)
         {
             bool hadActive = !string.IsNullOrEmpty(_activeBuildStructureId);
             _activeBuildStructureId = null;
-            CancelGhostObjectOnly();
+            _placementDeployerEntityId = -1;
+            if (_cameraController != null) _cameraController.SuppressScrollZoom = false;
+            _placementGhost?.Hide();
             if (!silent && hadActive) SetStatus("已取消建筑放置。", isError: false);
         }
 

@@ -1050,6 +1050,54 @@ namespace Cnc.Tests.EditMode
             Assert.Less(avgTickMs, 48.0, $"10,000-unit 20Hz simulation step must stay under real-time 50ms budget (actual {avgTickMs:F2}ms).");
         }
 
+        [Test]
+        public void CardinalFourWayPlacement_RemoteNanoCoreDeploy_And_HpaPrewarm_WorkCleanly()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+
+            // 1. Prewarm all 3 HPA* domain graphs (Land / Naval / Amphibious)
+            map.Nav.ChunkGraph.PrewarmAllDomains();
+
+            var world = new SimulationWorld(db, map);
+            var seat = world.RegisterSeat(1, "faction_empire", 3, true, 50000);
+
+            // 2. Verify strict 4-way cardinal yaw normalization & rotated non-square NavalYard footprint (10x14 -> 14x10 at 90 deg)
+            Assert.AreEqual(0f, SimulationWorld.NormalizeCardinalYawDeg(12f));
+            Assert.AreEqual(90f, SimulationWorld.NormalizeCardinalYawDeg(95f));
+            Assert.AreEqual(180f, SimulationWorld.NormalizeCardinalYawDeg(-178f));
+            Assert.AreEqual(270f, SimulationWorld.NormalizeCardinalYawDeg(-90f));
+
+            Assert.IsTrue(db.Entities.TryGetById("struct_empire_navalyard", out var dockSpec));
+            SimulationWorld.GetRotatedStructureFootprintMeters(dockSpec, 0f, out float w0, out float h0);
+            SimulationWorld.GetRotatedStructureFootprintMeters(dockSpec, 90f, out float w90, out float h90);
+            Assert.AreEqual(w0, h90, 0.01f);
+            Assert.AreEqual(h0, w90, 0.01f);
+
+            // 3. Remote Nano-Core Deploy with explicit 4-way cardinal yaw (90 deg East): core must auto-drive and unpack at exact 90 deg!
+            var core = world.SpawnEntity("unit_empire_core_powerplant", 1, new Float3(-190f, 0f, 150f));
+            var remoteSpot = new Float3(-174f, 0f, 150f);
+            var remoteAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "remote_core_deploy_east",
+                SeatId = 1,
+                Kind = SeatCommandKind.Deploy,
+                EntityIds = new System.Collections.Generic.List<int> { core.EntityId },
+                TargetPosition = remoteSpot,
+                HasTargetPosition = true,
+                PlacementYawDeg = 90f
+            });
+            Assert.AreEqual(CommandResultCode.Ok, remoteAck.Code, remoteAck.Message);
+            Assert.IsTrue(core.PendingDeployActive, "Remote deploy must arm auto-drive pending deploy.");
+
+            for (int t = 0; t < 100; t++) world.Step(0.05f);
+            var unpackedPp = world.Entities.FirstOrDefault(e => e.Spec.Id == "struct_empire_powerplant");
+            Assert.IsNotNull(unpackedPp, "Nano-Core must auto-drive to remote target and unpack into Power Plant.");
+            Assert.AreEqual(90f, unpackedPp.YawDeg, 0.01f, "Unpacked structure must honor selected 4-way cardinal yaw (90 deg East).");
+        }
+
         private static SimulationWorld CreateSandboxWorld()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();

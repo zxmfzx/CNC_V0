@@ -178,6 +178,10 @@ namespace Cnc.Rendering
                 return;
             }
 
+            // Prewarm all 3 HPA* domain portal graphs (Land/Naval/Amphibious) concurrently with GLB/terrain assembly
+            // so the very first cross-island or water move query executes with zero hitch!
+            var prewarmNavTask = Task.Run(() => _map.Nav.ChunkGraph.PrewarmAllDomains());
+
             _assets = new AssetProvider(_packFs, _matchScope, _diagnostics);
             _matchScope.Track(_assets);
             _materials = new MaterialPool(_db, _assets, _matchScope, _diagnostics);
@@ -196,6 +200,9 @@ namespace Cnc.Rendering
             }
 
             MapView = await MapViewAssembler.AssembleAsync(_map, _db, _assets, _materials, transform, _matchScope);
+            if (gen != _bootGeneration || _matchScope.IsDisposed) return;
+
+            await prewarmNavTask;
             if (gen != _bootGeneration || _matchScope.IsDisposed) return;
 
             _world = new SimulationWorld(_db, _map);
@@ -256,7 +263,7 @@ namespace Cnc.Rendering
 
             _humanInput = gameObject.GetComponent<HumanInputSeat>();
             if (_humanInput == null) _humanInput = gameObject.AddComponent<HumanInputSeat>();
-            _humanInput.Bind(_world, _humanSeat, _cameraController.Camera, _matchScope);
+            _humanInput.Bind(_world, _humanSeat, _cameraController.Camera, _matchScope, _assets, _materials, _cameraController);
 
             _hud ??= GetComponent<IBattlefieldHud>();
             if (_hud == null && s_hudFactory != null)
@@ -286,6 +293,12 @@ namespace Cnc.Rendering
             if (!_isReady || _world == null) return;
 
             PollStressBenchmarkHotkeys();
+
+            // Time-sliced HPA* intra-chunk edge prewarm (1.5ms/frame cap during opening seconds -> 0 load stall & 0 first-water hitch!)
+            if (_map?.Nav?.ChunkGraph != null && !_map.Nav.ChunkGraph.IsFullPrewarmComplete)
+            {
+                _map.Nav.ChunkGraph.TickIncrementalPrewarm(1.5);
+            }
 
             _hotReload?.DrainOnMainThread(ApplyHotReloadIncremental);
             if (!_isReady || _world == null) return;

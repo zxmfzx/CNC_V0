@@ -771,6 +771,11 @@ namespace Cnc.Simulation
                 }
             }
 
+            if (string.Equals(spec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
+            {
+                yawDeg = NormalizeCardinalYawDeg(yawDeg);
+            }
+
             var entity = new SimEntity(_nextEntityId++, handle, spec, ownerSeatId, finalPos, yawDeg)
             {
                 CreatedOrder = _nextCreatedOrder++
@@ -781,8 +786,8 @@ namespace Cnc.Simulation
             if (entity.IsStructure)
             {
                 float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
-                GetStructureFootprintMeters(spec, out float wm, out float hm);
-                GetStructureGridSize(spec, cellSize, out int fw, out int fh);
+                GetRotatedStructureFootprintMeters(spec, yawDeg, out float wm, out float hm);
+                GetRotatedStructureGridSize(spec, yawDeg, cellSize, out int fw, out int fh);
                 var cell = _map.Terrain.WorldToCell(finalPos.X, finalPos.Z);
                 _map.Nav.SetFootprintOccupied(cell, fw, fh, occupied: true);
                 ClearOreInFootprint(finalPos, wm, hm, suppressSec: 30f);
@@ -868,6 +873,7 @@ namespace Cnc.Simulation
             _spatialHash.Rebuild(_entities);
 
             TickDynamicSurfaces(fixedDt);
+            TickPendingDeploys();
             TickTransformations(fixedDt);
             _productionSystem.Tick(fixedDt, _seats, _entities);
             _structureOpsSystem.Tick(fixedDt, _seats, _entities);
@@ -1018,6 +1024,87 @@ namespace Cnc.Simulation
             }
         }
 
+        private void TickPendingDeploys()
+        {
+            for (int i = _entities.Count - 1; i >= 0; i--)
+            {
+                var ent = _entities[i];
+                if (!ent.IsAlive || !ent.PendingDeployActive || ent.IsTransforming) continue;
+
+                string targetId = ent.Spec.DeployIntoEntityId;
+                if (string.IsNullOrWhiteSpace(targetId) || !_db.Entities.TryGetById(targetId, out var targetDef))
+                {
+                    ent.PendingDeployActive = false;
+                    continue;
+                }
+
+                float reach = Math.Max(3.4f, ent.Spec.FootprintRadiusMeters + 1.85f);
+                float dist = DistanceXZ(ent.Position, ent.PendingDeployTargetPos);
+                if (dist <= reach)
+                {
+                    float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
+                    float cardinalYaw = NormalizeCardinalYawDeg(ent.PendingDeployYawDeg);
+                    GetRotatedStructureGridSize(targetDef, cardinalYaw, cellSize, out int fw, out int fh);
+                    bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                    var snapped = SnapStructurePlacementXZ(ent.PendingDeployTargetPos.X, ent.PendingDeployTargetPos.Z);
+                    var cell = _map.Terrain.WorldToCell(snapped.X, snapped.Y);
+                    ent.PendingDeployActive = false;
+
+                    if (_map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
+                    {
+                        float surfaceY = GridPathfinder.SampleDomainElevation(_map.Terrain, onWater ? "Naval" : "Land", snapped.X, snapped.Y);
+                        Float3 finalDeployPos = new Float3(snapped.X, surfaceY, snapped.Y);
+                        BeginOrCompleteDeployAt(ent, targetDef, finalDeployPos, cardinalYaw);
+                    }
+                    else
+                    {
+                        ent.Waypoints.Clear();
+                        ent.WaypointIndex = 0;
+                        ent.ActiveFlowFieldId = 0;
+                        ent.IsMoveSettled = true;
+                    }
+                }
+                else if (!ent.HasActiveNavigation)
+                {
+                    // Unit gave up / blocked before reaching remote deploy target
+                    ent.PendingDeployActive = false;
+                }
+            }
+        }
+
+        internal void BeginOrCompleteDeployAt(SimEntity deployer, EntitySpec targetDef, Float3 deployPos, float cardinalYaw)
+        {
+            if (deployer == null || !deployer.IsAlive || targetDef == null) return;
+            bool targetIsStruct = string.Equals(targetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+            float resolvedYaw = targetIsStruct ? NormalizeCardinalYawDeg(cardinalYaw) : deployer.YawDeg;
+
+            deployer.PendingDeployActive = false;
+            deployer.Waypoints.Clear();
+            deployer.WaypointIndex = 0;
+            deployer.ActiveFlowFieldId = 0;
+            deployer.TargetEntityId = -1;
+            deployer.ForceAttackActive = false;
+            deployer.ForceAttackGroundActive = false;
+            deployer.Position = new Float3(deployPos.X, deployer.Position.Y, deployPos.Z);
+            deployer.PrevPosition = deployer.Position;
+            deployer.YawDeg = resolvedYaw;
+            deployer.PrevYawDeg = resolvedYaw;
+
+            if (deployer.Spec.DeployTransitionDurationSec > 0.05f &&
+                !string.IsNullOrWhiteSpace(deployer.Spec.DeployTransitionModelId))
+            {
+                deployer.TransformTargetDefId = targetDef.Id;
+                deployer.TransformModelId = deployer.Spec.DeployTransitionModelId;
+                deployer.TransformElapsedSec = 0f;
+                deployer.TransformDurationSec = deployer.Spec.DeployTransitionDurationSec;
+                deployer.TransformReverse = deployer.Spec.DeployTransitionReverse;
+            }
+            else
+            {
+                CompleteEntityTransformImmediate(deployer, targetDef.Id);
+            }
+        }
+
         private void TickTransformations(float dt)
         {
             for (int i = _entities.Count - 1; i >= 0; i--)
@@ -1040,13 +1127,14 @@ namespace Cnc.Simulation
 
             float hpRatio = deployer.MaxHp > 0f ? deployer.Hp / deployer.MaxHp : 1f;
             Float3 deployPos = deployer.Position;
+            float yaw = deployer.YawDeg;
             if (_db.Entities.TryGetById(targetId, out var targetSpec) &&
                 string.Equals(targetSpec.Category, "Structure", StringComparison.OrdinalIgnoreCase))
             {
                 var snapped = SnapStructurePlacementXZ(deployPos.X, deployPos.Z);
                 deployPos = new Float3(snapped.X, deployPos.Y, snapped.Y);
+                yaw = NormalizeCardinalYawDeg(yaw);
             }
-            float yaw = deployer.YawDeg;
             int preservedOrder = deployer.CreatedOrder;
             var oldPrimaryCat = ResolvePrimaryCategory(deployer.Spec);
             bool wasPrimary = oldPrimaryCat != PrimaryBuildingCategory.None &&
@@ -1153,7 +1241,7 @@ namespace Cnc.Simulation
             if (ent.IsStructure)
             {
                 float cellSize = _map.Spec.Bounds?.CellSizeMeters ?? 1f;
-                GetStructureGridSize(ent.Spec, cellSize, out int fw, out int fh);
+                GetRotatedStructureGridSize(ent.Spec, ent.YawDeg, cellSize, out int fw, out int fh);
                 var cell = _map.Terrain.WorldToCell(ent.Position.X, ent.Position.Z);
                 _map.Nav.SetFootprintOccupied(cell, fw, fh, occupied: false);
             }
@@ -1279,7 +1367,7 @@ namespace Cnc.Simulation
             return _map.Nav.GetSurfaceTag(cell.X, cell.Y);
         }
 
-        internal bool IsWithinBuildRadius(int seatId, Float3 targetPos)
+        public bool IsWithinBuildRadius(int seatId, Float3 targetPos)
         {
             for (int i = 0; i < _entities.Count; i++)
             {
@@ -1291,6 +1379,35 @@ namespace Cnc.Simulation
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Snaps any angle strictly onto the 4 cardinal directions (0=North, 90=East, 180=South, 270=West)
+        /// so all structures align cleanly with the pathfinding grid.
+        /// </summary>
+        public static float NormalizeCardinalYawDeg(float yawDeg)
+        {
+            float wrapped = ((yawDeg % 360f) + 360f) % 360f;
+            int quadrant = (int)Math.Round(wrapped / 90f, MidpointRounding.AwayFromZero) & 3;
+            return quadrant * 90f;
+        }
+
+        public static void GetRotatedStructureFootprintMeters(EntitySpec spec, float yawDeg, out float widthMeters, out float heightMeters)
+        {
+            GetStructureFootprintMeters(spec, out widthMeters, out heightMeters);
+            float norm = NormalizeCardinalYawDeg(yawDeg);
+            if (norm == 90f || norm == 270f)
+            {
+                (widthMeters, heightMeters) = (heightMeters, widthMeters);
+            }
+        }
+
+        public static void GetRotatedStructureGridSize(EntitySpec spec, float yawDeg, float cellSizeMeters, out int fw, out int fh)
+        {
+            GetRotatedStructureFootprintMeters(spec, yawDeg, out float wm, out float hm);
+            float cs = Math.Max(0.25f, cellSizeMeters);
+            fw = Math.Max(1, (int)Math.Round(wm / cs, MidpointRounding.AwayFromZero));
+            fh = Math.Max(1, (int)Math.Round(hm / cs, MidpointRounding.AwayFromZero));
         }
 
         /// <summary>

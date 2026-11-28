@@ -305,6 +305,11 @@ namespace Cnc.Simulation
         public bool TransformReverse { get; set; }
         public bool IsTransforming => !string.IsNullOrEmpty(TransformTargetDefId);
 
+        // Pending remote Deploy/Unpack order (MCV / Nano-Core auto-driving to chosen placement spot & 4-way yaw)
+        public bool PendingDeployActive { get; set; }
+        public Float3 PendingDeployTargetPos { get; set; }
+        public float PendingDeployYawDeg { get; set; }
+
         // Factory roll-out state: newly produced unit rolls out from inside parent bay ignoring parent footprint until clear
         public int ExitingFactoryEntityId { get; set; }
         public float DoorOpenRemainingSec { get; set; }

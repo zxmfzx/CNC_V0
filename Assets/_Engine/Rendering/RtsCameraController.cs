@@ -56,6 +56,7 @@ namespace Cnc.Rendering
         public float PitchDeg => _pitchDeg;
         public float HeightMeters => _height;
         public bool IsOrthographic => _orthographic;
+        public bool SuppressScrollZoom { get; set; }
 
         // 严格遵守配置中的战术最大高度上限，避免大地图无限制拉高到卫星视角导致水面与单位细节丢失
         private float EffectiveMaxHeight => Mathf.Max(_rules.MinHeightMeters + 10f, _rules.MaxHeightMeters);
@@ -243,7 +244,8 @@ namespace Cnc.Rendering
             }
 
             // 4. Scroll: Zoom (height-proportional snappy feel) | Alt + Scroll: Tilt pitch up/down
-            float scroll = CncInputReader.IsMouseOverUi() ? 0f : CncInputReader.ScrollY;
+            // Suppressed while placing/rotating a 4-way building ghost so wheel strictly rotates the building!
+            float scroll = (SuppressScrollZoom || CncInputReader.IsMouseOverUi()) ? 0f : CncInputReader.ScrollY;
             if (Mathf.Abs(scroll) > 0.001f)
             {
                 if (CncInputReader.IsAltHeld)

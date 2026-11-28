@@ -141,7 +141,8 @@ namespace Cnc.Simulation
                     }
                     {
                         float cellSize = map.Spec.Bounds?.CellSizeMeters ?? 1f;
-                        SimulationWorld.GetStructureGridSize(def, cellSize, out int fw, out int fh);
+                        float cardinalYaw = SimulationWorld.NormalizeCardinalYawDeg(cmd.PlacementYawDeg);
+                        SimulationWorld.GetRotatedStructureGridSize(def, cardinalYaw, cellSize, out int fw, out int fh);
                         bool onWater = string.Equals(def.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                         var snapped = _world.SnapStructurePlacementXZ(cmd.TargetPosition.X, cmd.TargetPosition.Z);
                         Float3 placePos = new Float3(snapped.X, cmd.TargetPosition.Y, snapped.Y);
@@ -220,19 +221,24 @@ namespace Cnc.Simulation
                             bool targetIsStruct = string.Equals(targetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
                             if (targetIsStruct && !actor.IsStructure)
                             {
-                                SimulationWorld.GetStructureGridSize(targetDef, map.Spec.Bounds?.CellSizeMeters ?? 1f, out int fw, out int fh);
+                                float cardinalYaw = SimulationWorld.NormalizeCardinalYawDeg(cmd.HasTargetPosition ? cmd.PlacementYawDeg : actor.YawDeg);
+                                SimulationWorld.GetRotatedStructureGridSize(targetDef, cardinalYaw, map.Spec.Bounds?.CellSizeMeters ?? 1f, out int fw, out int fh);
                                 bool onWater = string.Equals(targetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
-                                var snapped = _world.SnapStructurePlacementXZ(actor.Position.X, actor.Position.Z);
+                                Float3 rawTarget = cmd.HasTargetPosition ? cmd.TargetPosition : actor.Position;
+                                var snapped = _world.SnapStructurePlacementXZ(rawTarget.X, rawTarget.Z);
                                 var cell = map.Terrain.WorldToCell(snapped.X, snapped.Y);
                                 if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
                                 {
                                     bool oreBlocked = !onWater && map.Nav.HasOreInFootprint(cell, fw, fh);
+                                    bool obsBlocked = !onWater && map.Nav.HasObstacleInFootprint(cell, fw, fh);
                                     return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
                                         oreBlocked
                                             ? "矿石阻挡展开：请先采集或清除下方矿石。"
-                                            : (onWater
-                                                ? "无法在此展开船坞：下方不是可建造深水区域。"
-                                                : "Cannot deploy here: ground blocked or uneven."));
+                                            : (obsBlocked
+                                                ? "树木或巨石阻挡展开：请先推倒或清除障碍。"
+                                                : (onWater
+                                                    ? "无法在此展开船坞：目标位置不是可建造深水区域。"
+                                                    : "无法在此展开：地形被占用或不平整。")));
                                 }
                             }
                             else if (!actor.IsStructure &&
@@ -399,6 +405,7 @@ namespace Cnc.Simulation
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
                         ent.ForceAttackClearingOre = false;
+                        ent.PendingDeployActive = false;
                         _moveGroupScratch.Add(ent);
                     }
                     _world.SquadNav.IssueGroupMove(_moveGroupScratch, dest, cmd.Kind == SeatCommandKind.AttackMove);
@@ -413,6 +420,7 @@ namespace Cnc.Simulation
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
                         ent.ForceAttackClearingOre = false;
+                        ent.PendingDeployActive = false;
                         ent.AttackMoveActive = false;
                         ent.MoveGroupId = 0;
                         ent.IsMoveSettled = false;
@@ -463,6 +471,7 @@ namespace Cnc.Simulation
                         }
 
                         ent.ForceAttackActive = true;
+                        ent.PendingDeployActive = false;
                         ent.MoveGroupId = 0;
                         ent.IsMoveSettled = false;
                         ent.BlockedNearGoalTimerSec = 0f;
@@ -490,10 +499,12 @@ namespace Cnc.Simulation
                             continue;
                         ent.Waypoints.Clear();
                         ent.ActiveFlowFieldId = 0;
+                        ent.PendingDeployActive = false;
                         ent.TargetEntityId = -1;
                         ent.ForceAttackActive = false;
                         ent.ForceAttackGroundActive = false;
                         ent.ForceAttackClearingOre = false;
+                        ent.PendingDeployActive = false;
                         ent.AttackMoveActive = false;
                         ent.MoveGroupId = 0;
                         ent.IsMoveSettled = false;
@@ -539,11 +550,12 @@ namespace Cnc.Simulation
                     if (db.Entities.TryGetById(cmd.DefId, out var structDef))
                     {
                         float cellSize = map.Spec.Bounds?.CellSizeMeters ?? 1f;
+                        float cardinalYaw = SimulationWorld.NormalizeCardinalYawDeg(cmd.PlacementYawDeg);
                         var snappedXZ = _world.SnapStructurePlacementXZ(cmd.TargetPosition.X, cmd.TargetPosition.Z);
                         Float3 pos = new Float3(snappedXZ.X, cmd.TargetPosition.Y, snappedXZ.Y);
                         if (!string.IsNullOrWhiteSpace(cmd.SemanticZoneId))
                         {
-                            SimulationWorld.GetStructureGridSize(structDef, cellSize, out int fw, out int fh);
+                            SimulationWorld.GetRotatedStructureGridSize(structDef, cardinalYaw, cellSize, out int fw, out int fh);
                             bool onWater = string.Equals(structDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
                             TacticalReflexExecutor.TrySolveSemanticPlacement(map.Terrain, map.Nav, map.Topology, cmd.SemanticZoneId, fw, fh, onWater, 8, out pos);
                         }
@@ -557,7 +569,7 @@ namespace Cnc.Simulation
                         {
                             seat.Funds -= structDef.Cost;
                         }
-                        _world.SpawnEntity(structDef.Id, seat.SeatId, pos);
+                        _world.SpawnEntity(structDef.Id, seat.SeatId, pos, yawDeg: cardinalYaw);
                     }
                     break;
 
@@ -593,26 +605,37 @@ namespace Cnc.Simulation
                         if (!_world.TryGetEntity(cmd.EntityIds[i], out var deployer) || !deployer.IsAlive || deployer.OwnerSeatId != seat.SeatId)
                             continue;
                         if (deployer.IsTransforming || string.IsNullOrWhiteSpace(deployer.Spec.DeployIntoEntityId)) continue;
+                        if (!db.Entities.TryGetById(deployer.Spec.DeployIntoEntityId, out var deployTargetDef)) continue;
 
-                        if (deployer.Spec.DeployTransitionDurationSec > 0.05f &&
-                            !string.IsNullOrWhiteSpace(deployer.Spec.DeployTransitionModelId))
+                        bool targetIsStruct = string.Equals(deployTargetDef.Category, "Structure", StringComparison.OrdinalIgnoreCase);
+                        if (targetIsStruct && !deployer.IsStructure)
                         {
-                            deployer.Waypoints.Clear();
-                            deployer.WaypointIndex = 0;
-                            deployer.ActiveFlowFieldId = 0;
-                            deployer.TargetEntityId = -1;
-                            deployer.ForceAttackActive = false;
-                            deployer.ForceAttackGroundActive = false;
-                            deployer.TransformTargetDefId = deployer.Spec.DeployIntoEntityId;
-                            deployer.TransformModelId = deployer.Spec.DeployTransitionModelId;
-                            deployer.TransformElapsedSec = 0f;
-                            deployer.TransformDurationSec = deployer.Spec.DeployTransitionDurationSec;
-                            deployer.TransformReverse = deployer.Spec.DeployTransitionReverse;
+                            float cardinalYaw = SimulationWorld.NormalizeCardinalYawDeg(cmd.HasTargetPosition ? cmd.PlacementYawDeg : deployer.YawDeg);
+                            Float3 rawTarget = cmd.HasTargetPosition ? cmd.TargetPosition : deployer.Position;
+                            var snapped = _world.SnapStructurePlacementXZ(rawTarget.X, rawTarget.Z);
+                            bool onWater = string.Equals(deployTargetDef.Locomotor?.Domain, "Naval", StringComparison.OrdinalIgnoreCase);
+                            float surfY = GridPathfinder.SampleDomainElevation(map.Terrain, onWater ? "Naval" : "Land", snapped.X, snapped.Y);
+                            Float3 deployPos = new Float3(snapped.X, surfY, snapped.Y);
+
+                            float reach = Math.Max(3.4f, deployer.Spec.FootprintRadiusMeters + 1.85f);
+                            if (cmd.HasTargetPosition && SimulationWorld.DistanceXZ(deployer.Position, deployPos) > reach)
+                            {
+                                // Authentic RA3 remote deploy: auto-drive to target spot and unpack cleanly at chosen 4-way yaw!
+                                if (_world.SetEntityMoveGoal(deployer, deployPos, attackMove: false))
+                                {
+                                    deployer.PendingDeployActive = true;
+                                    deployer.PendingDeployTargetPos = deployPos;
+                                    deployer.PendingDeployYawDeg = cardinalYaw;
+                                }
+                            }
+                            else
+                            {
+                                _world.BeginOrCompleteDeployAt(deployer, deployTargetDef, deployPos, cardinalYaw);
+                            }
+                            continue;
                         }
-                        else
-                        {
-                            _world.CompleteEntityTransformImmediate(deployer, deployer.Spec.DeployIntoEntityId);
-                        }
+
+                        _world.BeginOrCompleteDeployAt(deployer, deployTargetDef, deployer.Position, deployer.YawDeg);
                     }
                     break;
 

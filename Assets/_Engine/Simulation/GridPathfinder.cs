@@ -313,6 +313,8 @@ namespace Cnc.Simulation
             List<Int2> cellPath = null;
 
             // 1. Small arena or short-range direct bounded search
+            // On large maps (>256), cap short-range local A* to 2048 visited nodes so clicking across a seawall
+            // fails fast (<0.3ms) and hands off immediately to the prewarmed HPA* slipway route!
             bool smallGrid = width <= 256 && height <= 256;
             if (smallGrid || manhattan <= 72)
             {
@@ -321,8 +323,9 @@ namespace Cnc.Simulation
                 int wMinZ = smallGrid ? 0 : Math.Max(0, Math.Min(start.Y, goal.Y) - pad);
                 int wMaxX = smallGrid ? width - 1 : Math.Min(width - 1, Math.Max(start.X, goal.X) + pad);
                 int wMaxZ = smallGrid ? height - 1 : Math.Min(height - 1, Math.Max(start.Y, goal.Y) + pad);
+                int localBudget = smallGrid ? Math.Max(2048, maxVisitedNodes) : Math.Min(2048, Math.Max(512, maxVisitedNodes));
 
-                cellPath = RunBoundedAStarAndSmooth(s, nav, start, goal, wMinX, wMinZ, wMaxX, wMaxZ, domain, Math.Max(2048, maxVisitedNodes), effClearance, allowPartialBest: smallGrid);
+                cellPath = RunBoundedAStarAndSmooth(s, nav, start, goal, wMinX, wMinZ, wMaxX, wMaxZ, domain, localBudget, effClearance, allowPartialBest: smallGrid);
             }
 
             // 2. Long-range hierarchical HPA* over L3 32x32 portal graph (handles up to 2048x2048 in <0.1ms!)
