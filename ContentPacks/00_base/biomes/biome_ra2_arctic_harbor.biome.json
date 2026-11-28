@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_ra2_arctic_harbor",
+  "defaultStyleId": "ra2_arctic_tactical",
+  "terrainLayers": [
+    {
+      "channel": "R",
+      "materialId": "terrain_ra2_arctic_snow"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_snow_furrows"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_ra2_arctic_plaza"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_snow_path"
+    }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 20.0,
+    "slopeFullDeg": 30.0,
+    "triplanarTileMeters": 10.5
+  },
+  "water": {
+    "shallowColorHex": "#2A7E96",
+    "deepColorHex": "#082947",
+    "absorptionDepthMeters": 4.0,
+    "refractionStrength": 0.06,
+    "causticsStrength": 0.24,
+    "foamIntensity": 1.15,
+    "waveHeight": 0.08,
+    "waveScale": 0.27,
+    "waveSpeed": 0.58,
+    "shoreWetHeightMeters": 1.2
+  },
+  "hardscapeKit": {
+    "seawallStraightModelId": "model_prop_diorama_seawall_straight",
+    "seawallCornerModelId": "model_prop_diorama_seawall_corner",
+    "bridgeDeckModelId": "model_prop_diorama_bridge_deck",
+    "bridgeDestroyedModelId": "model_prop_diorama_bridge_destroyed",
+    "bridgeTJunctionModelId": "model_prop_diorama_bridge_t_junction",
+    "bridgeCrossModelId": "model_prop_diorama_bridge_cross",
+    "promenadeLampModelId": "model_prop_street_lamp",
+    "buildingPadModelId": "model_prop_diorama_building_pad"
+  },
+  "scatterPools": [
+    {
+      "id": "arctic_conifer_trees",
+      "modelIds": [
+        "model_nature_tree_fir_tall",
+        "model_nature_tree_fir_mid",
+        "model_nature_tree_fir_young"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.8,
+      "densityPer100Sqm": 0.036,
+      "scaleRange": [
+        0.85,
+        1.25
+      ],
+      "alignToSlope": 0.08,
+      "layerTier": "SoftBlocker",
+      "maxHp": 170.0,
+      "crushableLevel": 2,
+      "footprintRadiusMeters": 1.35,
+      "stumpModelId": "model_nature_prop_tree_stump"
+    },
+    {
+      "id": "arctic_shore_bushes",
+      "modelIds": [
+        "model_nature_bush_forest_a",
+        "model_nature_bush_forest_b",
+        "model_prop_shrub"
+      ],
+      "maxSlopeDeg": 25.0,
+      "minAboveWaterMeters": 1.6,
+      "densityPer100Sqm": 0.12,
+      "scaleRange": [
+        0.8,
+        1.2
+      ],
+      "alignToSlope": 0.2,
+      "layerTier": "VisualTopple"
+    },
+    {
+      "id": "arctic_frost_tufts",
+      "modelIds": [
+        "model_nature_detail_grass_clump"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.6,
+      "densityPer100Sqm": 0.04,
+      "scaleRange": [
+        0.7,
+        1.05
+      ],
+      "alignToSlope": 0.2,
+      "layerTier": "VisualClutter"
+    },
+    {
+      "id": "arctic_granite_rocks",
+      "modelIds": [
+        "model_nature_rock_moss_large",
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low"
+      ],
+      "maxSlopeDeg": 38.0,
+      "minAboveWaterMeters": 0.4,
+      "densityPer100Sqm": 0.16,
+      "scaleRange": [
+        0.95,
+        1.95
+      ],
+      "alignToSlope": 0.35,
+      "layerTier": "HardBlocker",
+      "maxHp": 480.0,
+      "crushableLevel": 99,
+      "footprintRadiusMeters": 1.65
+    }
+  ]
+}

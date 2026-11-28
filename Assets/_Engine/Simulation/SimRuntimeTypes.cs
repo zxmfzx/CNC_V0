@@ -14,7 +14,10 @@ namespace Cnc.Simulation
         EntityDeployed = 6,
         StructureSold = 7,
         StructurePowerToggled = 8,
-        StructureRepairToggled = 9
+        StructureRepairToggled = 9,
+        EnvObstacleDestroyed = 10,
+        BridgeDestroyed = 11,
+        BridgeRepaired = 12
     }
 
     public enum PrimaryBuildingCategory
@@ -397,6 +400,101 @@ namespace Cnc.Simulation
             CenterXZ = centerXZ;
             RadiusMeters = radiusMeters;
             RemainingSec = durationSec;
+        }
+    }
+
+    public sealed class SimEnvObstacle
+    {
+        public int ObstacleId { get; }
+        public string PoolId { get; }
+        public Cnc.MapData.EnvPropLayerTier Tier { get; }
+        public Float3 Position { get; }
+        public float YawDeg { get; }
+        public float Scale { get; }
+        public float FootprintRadiusMeters { get; }
+        public float MaxHp { get; }
+        public float Hp { get; set; }
+        public int CrushableLevel { get; }
+        public string StumpModelId { get; }
+        public bool IsRegisteredBlocking { get; set; }
+        public Float3 LastHitDirection { get; set; }
+
+        public bool IsAlive => Hp > 0.01f;
+
+        public SimEnvObstacle(
+            int obstacleId,
+            string poolId,
+            Cnc.MapData.EnvPropLayerTier tier,
+            Float3 position,
+            float yawDeg,
+            float scale,
+            float footprintRadiusMeters,
+            float maxHp,
+            int crushableLevel,
+            string stumpModelId)
+        {
+            ObstacleId = obstacleId;
+            PoolId = poolId ?? string.Empty;
+            Tier = tier;
+            Position = position;
+            YawDeg = yawDeg;
+            Scale = scale;
+            FootprintRadiusMeters = footprintRadiusMeters > 0.25f ? footprintRadiusMeters : 1.25f;
+            MaxHp = maxHp > 1f ? maxHp : 150f;
+            Hp = MaxHp;
+            CrushableLevel = crushableLevel;
+            StumpModelId = stumpModelId ?? string.Empty;
+        }
+    }
+
+    public sealed class SimBridgeSegment
+    {
+        public int BridgeId { get; }
+        public int CausewayIndex { get; }
+        public Float3 Center { get; }
+        public Float2 DirectionXZ { get; }
+        public float HalfLengthMeters { get; }
+        public float HalfWidthMeters { get; }
+        public float WidthScale { get; }
+        public float LengthScale { get; }
+        public float MaxHp { get; }
+        public float Hp { get; set; }
+        public bool IsDestroyed { get; set; }
+        public int RepairCost { get; }
+
+        public SimBridgeSegment(
+            int bridgeId,
+            int causewayIndex,
+            Float3 center,
+            Float2 directionXZ,
+            float halfLengthMeters,
+            float halfWidthMeters,
+            float widthScale,
+            float lengthScale,
+            float maxHp = 850f,
+            int repairCost = 200)
+        {
+            BridgeId = bridgeId;
+            CausewayIndex = causewayIndex;
+            Center = center;
+            DirectionXZ = directionXZ;
+            HalfLengthMeters = halfLengthMeters;
+            HalfWidthMeters = halfWidthMeters;
+            WidthScale = widthScale;
+            LengthScale = lengthScale;
+            MaxHp = maxHp;
+            Hp = maxHp;
+            RepairCost = repairCost;
+        }
+
+        public bool ContainsXZ(float wx, float wz, float extraMargin = 0f)
+        {
+            float dx = wx - Center.X;
+            float dz = wz - Center.Z;
+            float along = dx * DirectionXZ.X + dz * DirectionXZ.Y;
+            float perp = -dx * DirectionXZ.Y + dz * DirectionXZ.X;
+            return System.Math.Abs(along) <= HalfLengthMeters + extraMargin &&
+                   System.Math.Abs(perp) <= HalfWidthMeters + extraMargin;
         }
     }
 }

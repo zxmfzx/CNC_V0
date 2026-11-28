@@ -126,6 +126,7 @@ def finalize_and_export_glb(
     bevel_width: float = 0.05,
     apply_radial_normals: bool = False,
     skip_bevel_x_limit: float | None = None,
+    skip_corner_end_caps: bool = False,
 ) -> None:
     # 合并重合顶点并统一外法线朝向
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
@@ -134,10 +135,19 @@ def finalize_and_export_glb(
     if bevel_width > 0.0:
         sharp_edges = []
         for e in bm.edges:
-            if len(e.link_faces) != 2 or e.calc_face_angle(0.0) <= 0.45:
+            if len(e.link_faces) != 2 or e.calc_face_angle(0.0) <= 0.42:
                 continue
             if skip_bevel_x_limit is not None and abs(e.verts[0].co.x) > skip_bevel_x_limit and abs(e.verts[1].co.x) > skip_bevel_x_limit:
                 continue
+            # 跳过一体式切角转角两侧与直段护岸平齐对接的端面棱边，保证拼接处零接缝
+            if skip_corner_end_caps:
+                # 检验两端点是否同处于左翼端面（du=0）或右翼端面（dv=0）
+                on_left_cap = abs(e.verts[0].co.x - e.verts[0].co.y) < 0.03 and abs(e.verts[1].co.x - e.verts[1].co.y) < 0.03
+                # 校验右翼对接端面共线条件
+                on_right_cap = abs(e.verts[0].co.x + e.verts[0].co.y) < 0.03 and abs(e.verts[1].co.x + e.verts[1].co.y) < 0.03
+                # 若属于左右端面拼接边则跳过倒角保持绝对平齐
+                if on_left_cap or on_right_cap:
+                    continue
             sharp_edges.append(e)
         if sharp_edges:
             bmesh.ops.bevel(
@@ -234,12 +244,14 @@ def build_seawall_straight() -> None:
     mat_coping = get_or_create_slot_material("CopingConcrete", (0.78, 0.75, 0.68, 1.0))
     bm = bmesh.new()
 
-    # 主体斜坡石砌护岸墙（Y_back=+1.8 向岛内咬合，大面积呈现粗粝暖石块体）
+    # 主体斜坡石砌护岸墙（Y_back=+1.8 向岛内咬合，大面积呈现平整连续的粗粝暖石坡面）
     add_tapered_box(bm, -4.0, 4.0, y_back=1.8, y_front_top=-0.05, y_front_bot=-1.35, z_bot=-5.2, z_top=0.05, mat_idx=0)
-    # 顶部厚实浅米白混凝土压顶缘石（微微挑出石墙形成清晰顶缘高光与檐下投影）
-    add_tapered_box(bm, -4.0, 4.0, y_back=1.55, y_front_top=-0.24, y_front_bot=-0.20, z_bot=0.02, z_top=0.34, mat_idx=1)
-    # 仅在 8m 模数正中保留一处微凸同材质石砌扶壁，去掉密集竖条纹混凝土观感
-    add_tapered_box(bm, -0.42, 0.42, y_back=0.55, y_front_top=-0.16, y_front_bot=-1.45, z_bot=-5.0, z_top=0.04, mat_idx=0)
+    # 顶部两段式 4m 浅米白混凝土压顶石（中缝留 0.05m 真实伸缩缝，两端平齐对接零黑缝）
+    add_tapered_box(bm, -4.0, -0.025, y_back=1.55, y_front_top=-0.24, y_front_bot=-0.20, z_bot=0.02, z_top=0.34, mat_idx=1)
+    add_tapered_box(bm, 0.025, 4.0, y_back=1.55, y_front_top=-0.24, y_front_bot=-0.20, z_bot=0.02, z_top=0.34, mat_idx=1)
+    # 外缘微挑矮胸墙压顶沿（形成清晰阳光顶面高光与微缩建筑秩序感）
+    add_tapered_box(bm, -4.0, -0.025, y_back=0.45, y_front_top=-0.24, y_front_bot=-0.24, z_bot=0.32, z_top=0.48, mat_idx=1)
+    add_tapered_box(bm, 0.025, 4.0, y_back=0.45, y_front_top=-0.24, y_front_bot=-0.24, z_bot=0.32, z_top=0.48, mat_idx=1)
 
     finalize_and_export_glb(
         "prop_diorama_seawall_straight",
@@ -260,40 +272,107 @@ def build_seawall_straight() -> None:
     )
 
 
-# 生成 2：对称切角护岸转角垛口（局部 -Y 指向外角对角线，避免左右手镜像错位）
+# 生成 2：与两侧 90 度直段护岸外坡面严丝合缝共面咬合的一体式 45 度切角护岸转角模块
 def build_seawall_corner() -> None:
     clear_scene()
     mat_stone = get_or_create_slot_material("SeawallStone", (0.55, 0.52, 0.46, 1.0))
     mat_coping = get_or_create_slot_material("CopingConcrete", (0.78, 0.75, 0.68, 1.0))
     bm = bmesh.new()
 
-    # 构建八边形切角棱堡式转角石墩（覆盖圆角岛屿转角空隙）
-    def add_octa_prism(radius_top: float, radius_bot: float, z_bot: float, z_top: float, mat_idx: int) -> None:
-        # 使用八边形近似切角石堡，左右完全对称
-        sides = 8
-        top_verts = []
-        bot_verts = []
-        for i in range(sides):
-            ang = (i + 0.5) * (2.0 * math.pi / sides)
-            cx = math.cos(ang)
-            cy = math.sin(ang)
-            bot_verts.append(bm.verts.new((cx * radius_bot, cy * radius_bot, z_bot)))
-            top_verts.append(bm.verts.new((cx * radius_top, cy * radius_top, z_top)))
-        # 逐侧面连接形成放坡石墩
-        for i in range(sides):
-            j = (i + 1) % sides
-            f = bm.faces.new((bot_verts[i], bot_verts[j], top_verts[j], top_verts[i]))
-            f.material_index = mat_idx
-        # 封顶与封底
-        ft = bm.faces.new(top_verts)
-        ft.material_index = mat_idx
-        fb = bm.faces.new(list(reversed(bot_verts)))
-        fb.material_index = mat_idx
+    # 将岛角局部平面坐标 (du, dv) 映射到以对角线向外为 -Y 的对称 Blender 空间
+    inv_sqrt2 = 1.0 / math.sqrt(2.0)
 
-    # 适度加宽转角石堡并严格对齐直段顶面与放坡斜率，彻底封堵转角交界凹槽
-    add_octa_prism(radius_top=3.48, radius_bot=4.68, z_bot=-5.2, z_top=0.05, mat_idx=0)
-    # 顶部齐平浅色混凝土压顶盖板（略微咬合两侧直段压顶消除黑缝）
-    add_octa_prism(radius_top=3.66, radius_bot=3.64, z_bot=0.02, z_top=0.34, mat_idx=1)
+    # 定义拐角局部坐标到 Blender 顶点的正交变换函数
+    def to_corner_co(du: float, dv: float, z: float) -> tuple[float, float, float]:
+        # 保证左右两翼关于 X=0 完全镜像对称并使 -Y 指向外海角平分线
+        return ((du - dv) * inv_sqrt2, -(du + dv) * inv_sqrt2, z)
+
+    # 构建与直段护岸断面 100% 共面对接的 L 型 45 度斜切闭合石墙/压顶环带
+    def add_mitered_corner_ring(
+        d_out_top: float,
+        d_out_bot: float,
+        d_diag_top: float,
+        d_in: float,
+        d_diag_in: float,
+        z_bot: float,
+        z_top: float,
+        mat_idx: int,
+    ) -> None:
+        # 计算底部相对于顶部的放坡外扩水平距离，使三面外墙斜率完全一致
+        batter = d_out_bot - d_out_top
+        # 组装指定标高与外扩量下的 8 顶点闭合截面环（4 外缘点 + 4 内缘点）
+        def make_ring_verts(d_out: float, d_diag: float, z: float) -> list[bmesh.types.BMVert]:
+            # 计算外侧 45 度切角肩部交点坐标
+            shoulder_out = math.sqrt(2.0) * d_diag - d_out
+            # 计算内侧 45 度切角内缘交点坐标以维持恒定压顶石宽度
+            shoulder_in = math.sqrt(2.0) * d_diag_in - d_in
+            # 按顺时针外缘接逆时针内缘排列闭合八边形截面点
+            pts_2d = [
+                (0.0, d_out),
+                (shoulder_out, d_out),
+                (d_out, shoulder_out),
+                (d_out, 0.0),
+                (d_in, 0.0),
+                (d_in, shoulder_in),
+                (shoulder_in, d_in),
+                (0.0, d_in),
+            ]
+            # 生成当前标高层的 BMesh 顶点列表
+            return [bm.verts.new(to_corner_co(u, v, z)) for (u, v) in pts_2d]
+
+        # 分别创建底层与顶层各 8 个对应顶点
+        bot_v = make_ring_verts(d_out_bot, d_diag_top + batter, z_bot)
+        # 创建顶层截面环顶点
+        top_v = make_ring_verts(d_out_top, d_diag_top, z_top)
+        # 依次缝合 8 个侧面（含三面放坡外墙、两处对接端面与三面内壁）
+        n_ring = len(bot_v)
+        for idx in range(n_ring):
+            # 取环上相邻下一顶点索引完成闭合四边形缝合
+            nxt = (idx + 1) % n_ring
+            side_face = bm.faces.new((bot_v[idx], bot_v[nxt], top_v[nxt], top_v[idx]))
+            side_face.material_index = mat_idx
+        # 用三组连续四边形封盖顶面与底面，避免凹多边形三角化跨越内角产生破面
+        for q in ((0, 1, 6, 7), (1, 2, 5, 6), (2, 3, 4, 5)):
+            # 创建顶面对应分段四边形
+            ft = bm.faces.new((top_v[q[0]], top_v[q[1]], top_v[q[2]], top_v[q[3]]))
+            ft.material_index = mat_idx
+            # 创建底面反向绕序分段四边形
+            fb = bm.faces.new((bot_v[q[3]], bot_v[q[2]], bot_v[q[1]], bot_v[q[0]]))
+            fb.material_index = mat_idx
+
+    # 主体切角石砌护岸（断面 4.35/5.65/2.50 与 4m 退让直段护岸毫米级完全共面，彻底消除 V 字黑坑）
+    add_mitered_corner_ring(
+        d_out_top=4.35,
+        d_out_bot=5.65,
+        d_diag_top=4.68,
+        d_in=2.50,
+        d_diag_in=2.40,
+        z_bot=-5.2,
+        z_top=0.05,
+        mat_idx=0,
+    )
+    # 顶部浅色混凝土压顶缘石（内切线向岛内收至 2.35 完全盖住岛屿圆角坡口，彻底封堵转角月牙沙缝）
+    add_mitered_corner_ring(
+        d_out_top=4.54,
+        d_out_bot=4.50,
+        d_diag_top=4.87,
+        d_in=2.75,
+        d_diag_in=2.35,
+        z_bot=0.02,
+        z_top=0.34,
+        mat_idx=1,
+    )
+    # 外缘连续转角矮胸墙沿，与直段护岸外沿 0.48m 压顶精确共面平接
+    add_mitered_corner_ring(
+        d_out_top=4.54,
+        d_out_bot=4.54,
+        d_diag_top=4.87,
+        d_in=3.85,
+        d_diag_in=4.18,
+        z_bot=0.32,
+        z_top=0.48,
+        mat_idx=1,
+    )
 
     finalize_and_export_glb(
         "prop_diorama_seawall_corner",
@@ -301,7 +380,8 @@ def build_seawall_corner() -> None:
         [mat_stone, mat_coping],
         PROPS_GLB_DIR / "prop_diorama_seawall_corner.glb",
         uv_tile_meters=4.5,
-        bevel_width=0.06,
+        bevel_width=0.05,
+        skip_corner_end_caps=True,
     )
     write_model_json(
         "model_prop_diorama_seawall_corner",
@@ -313,22 +393,32 @@ def build_seawall_corner() -> None:
     )
 
 
-# 生成 3：标准 20m 宽 × 16m 长跨海钢混桥梁段（柏油行车道 + 两侧混凝土人行道与护栏 + 水下桥墩）
+# 生成 3：标准 20m 宽 × 16m 长跨海钢混桥梁段（深炭黑柏油双黄白标线车道 + 暖白人行道与护栏 + 水下桥墩）
 def build_bridge_deck() -> None:
     clear_scene()
-    mat_asphalt = get_or_create_slot_material("BridgeAsphalt", (0.28, 0.28, 0.29, 1.0))
-    mat_concrete = get_or_create_slot_material("CopingConcrete", (0.76, 0.73, 0.66, 1.0))
-    mat_stone = get_or_create_slot_material("SeawallStone", (0.52, 0.49, 0.44, 1.0))
+    mat_asphalt = get_or_create_slot_material("BridgeAsphalt", (0.18, 0.19, 0.21, 1.0))
+    mat_concrete = get_or_create_slot_material("CopingConcrete", (0.86, 0.83, 0.76, 1.0))
+    mat_stone = get_or_create_slot_material("SeawallStone", (0.58, 0.55, 0.49, 1.0))
+    mat_yellow = get_or_create_slot_material("RoadMarkYellow", (0.95, 0.76, 0.24, 1.0))
+    mat_white = get_or_create_slot_material("RoadMarkWhite", (0.94, 0.93, 0.90, 1.0))
     bm = bmesh.new()
 
-    # 中央 14.4m 宽柏油行车道面板（桥面标高 Z=+0.08 防止与底层地形 Z 冲突）
+    # 中央 14.4m 宽深色柏油行车道面板（桥面标高 Z=+0.08 防止与底层地形 Z 冲突）
     add_tapered_box(bm, -7.2, 7.2, y_back=8.0, y_front_top=-8.0, y_front_bot=-8.0, z_bot=-0.55, z_top=0.08, mat_idx=0)
-    # 在车道正中增设分段浅灰混凝土中央分隔隔离带，显著提升俯视双车道层次与微缩工程感
-    for my in (-5.6, 0.0, 5.6):
-        add_tapered_box(bm, -0.34, 0.34, y_back=my + 1.85, y_front_top=my - 1.85, y_front_bot=my - 1.85, z_bot=0.05, z_top=0.22, mat_idx=1)
+    # 双黄中心实线（清晰微缩公路视觉语言，替代突兀灰水泥块）
+    add_tapered_box(bm, -0.34, -0.14, y_back=8.0, y_front_top=-8.0, y_front_bot=-8.0, z_bot=0.072, z_top=0.105, mat_idx=3)
+    add_tapered_box(bm, 0.14, 0.34, y_back=8.0, y_front_top=-8.0, y_front_bot=-8.0, z_bot=0.072, z_top=0.105, mat_idx=3)
+    # 双向白色虚线车道分隔线与外侧路肩白边线
+    for side in (-1.0, 1.0):
+        # 白色虚线（每 16m 两段）
+        for dy in (-4.0, 4.0):
+            add_tapered_box(bm, side * 3.65 - 0.11, side * 3.65 + 0.11, y_back=dy + 2.0, y_front_top=dy - 2.0, y_front_bot=dy - 2.0, z_bot=0.072, z_top=0.105, mat_idx=4)
+        # 白色外侧路肩连续标线
+        add_tapered_box(bm, side * 6.72 - 0.10, side * 6.72 + 0.10, y_back=8.0, y_front_top=-8.0, y_front_bot=-8.0, z_bot=0.072, z_top=0.105, mat_idx=4)
+
     # 桥体下方主承重混凝土箱梁（包裹桥底）
     add_tapered_box(bm, -9.6, 9.6, y_back=8.0, y_front_top=-8.0, y_front_bot=-8.0, z_bot=-1.35, z_top=-0.45, mat_idx=1)
-    # 两侧加宽抬高浅色混凝土人行道沿与防撞护栏墙，与中灰沥青路面形成清晰明暗对比
+    # 两侧加宽抬高暖白混凝土人行道沿与防撞护栏墙，与深黑沥青路面形成高对比明暗层次
     for side in (-1.0, 1.0):
         x0 = side * 7.2 if side > 0 else -10.0
         x1 = 10.0 if side > 0 else side * 7.2
@@ -349,10 +439,10 @@ def build_bridge_deck() -> None:
     finalize_and_export_glb(
         "prop_diorama_bridge_deck",
         bm,
-        [mat_asphalt, mat_concrete, mat_stone],
+        [mat_asphalt, mat_concrete, mat_stone, mat_yellow, mat_white],
         PROPS_GLB_DIR / "prop_diorama_bridge_deck.glb",
         uv_tile_meters=6.0,
-        bevel_width=0.05,
+        bevel_width=0.04,
     )
     write_model_json(
         "model_prop_diorama_bridge_deck",
@@ -361,6 +451,234 @@ def build_bridge_deck() -> None:
             "BridgeAsphalt": "mat_diorama_bridge_asphalt",
             "CopingConcrete": "mat_diorama_concrete_pad",
             "SeawallStone": "mat_diorama_seawall_stone",
+            "RoadMarkYellow": "mat_diorama_road_yellow",
+            "RoadMarkWhite": "mat_diorama_road_white",
+        },
+    )
+
+
+# 生成 3D：标准 20m × 16m 被炸断跨海桥梁残骸段（保留水下石墩与两端断裂碎梁，中间完全敞开露出水面）
+def build_bridge_destroyed() -> None:
+    clear_scene()
+    mat_asphalt = get_or_create_slot_material("BridgeAsphalt", (0.16, 0.17, 0.19, 1.0))
+    mat_concrete = get_or_create_slot_material("CopingConcrete", (0.72, 0.69, 0.64, 1.0))
+    mat_stone = get_or_create_slot_material("SeawallStone", (0.50, 0.47, 0.43, 1.0))
+    bm = bmesh.new()
+
+    # 保留两端 2.6m 倾斜坍塌的断桥残端与两侧断护栏，中央 10.8m 完全断裂塌入水中
+    for end_sign in (-1.0, 1.0):
+        y_outer = end_sign * 8.0
+        y_inner = end_sign * 5.2
+        y_lo = min(y_outer, y_inner)
+        y_hi = max(y_outer, y_inner)
+        # 断裂主梁与破损路面残端
+        add_tapered_box(bm, -7.2, 7.2, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=-0.75, z_top=-0.06, mat_idx=0)
+        add_tapered_box(bm, -9.6, 9.6, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=-1.45, z_top=-0.55, mat_idx=1)
+        # 两侧断裂人行道与护栏残桩
+        for side in (-1.0, 1.0):
+            x0 = side * 7.2 if side > 0 else -10.0
+            x1 = 10.0 if side > 0 else side * 7.2
+            add_tapered_box(bm, x0, x1, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=-0.50, z_top=0.22, mat_idx=1)
+            gx0 = 9.25 if side > 0 else -10.0
+            gx1 = 10.0 if side > 0 else -9.25
+            add_tapered_box(bm, gx0, gx1, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=0.18, z_top=0.68, mat_idx=1)
+        # 几块跌落至断口边缘的混凝土碎块
+        for rx in (-4.8, -1.2, 2.4, 5.2):
+            add_tapered_box(bm, rx - 0.9, rx + 0.9, y_back=end_sign * 5.3 + 0.7, y_front_top=end_sign * 5.3 - 0.7, y_front_bot=end_sign * 5.3 - 0.9, z_bot=-1.35, z_top=-0.25, mat_idx=1)
+
+    # 水下石砌桥墩保留直立于水中，清晰指示桥梁可修复位置
+    for side in (-1.0, 1.0):
+        px0 = 6.2 if side > 0 else -9.8
+        px1 = 9.8 if side > 0 else -6.2
+        add_tapered_box(bm, px0, px1, y_back=2.1, y_front_top=-2.1, y_front_bot=-2.45, z_bot=-5.6, z_top=-1.25, mat_idx=2)
+
+    finalize_and_export_glb(
+        "prop_diorama_bridge_destroyed",
+        bm,
+        [mat_asphalt, mat_concrete, mat_stone],
+        PROPS_GLB_DIR / "prop_diorama_bridge_destroyed.glb",
+        uv_tile_meters=5.0,
+        bevel_width=0.03,
+    )
+    write_model_json(
+        "model_prop_diorama_bridge_destroyed",
+        "prop_diorama_bridge_destroyed.glb",
+        {
+            "BridgeAsphalt": "mat_diorama_bridge_asphalt",
+            "CopingConcrete": "mat_diorama_concrete_pad",
+            "SeawallStone": "mat_diorama_seawall_stone",
+        },
+    )
+
+
+# 生成 3B：标准 20m × 20m 跨海桥梁 T 字交汇路口（-X/+X 主干贯通，-Y 支路全敞开，含连贯双黄引线、白边线与路口停止线）
+def build_bridge_t_junction() -> None:
+    clear_scene()
+    # 创建柏油路面、混凝土路缘护栏、石砌桥墩、黄线与白线五材质槽
+    mat_asphalt = get_or_create_slot_material("BridgeAsphalt", (0.18, 0.19, 0.21, 1.0))
+    mat_concrete = get_or_create_slot_material("CopingConcrete", (0.86, 0.83, 0.76, 1.0))
+    mat_stone = get_or_create_slot_material("SeawallStone", (0.58, 0.55, 0.49, 1.0))
+    mat_yellow = get_or_create_slot_material("RoadMarkYellow", (0.95, 0.76, 0.24, 1.0))
+    mat_white = get_or_create_slot_material("RoadMarkWhite", (0.94, 0.93, 0.90, 1.0))
+    bm = bmesh.new()
+
+    # 铺设全幅贯通的柏油 T 字路口面板（横贯 -10..+10 且向 -Y 支路全敞开，无阻挡隔离带）
+    add_tapered_box(bm, -10.0, 10.0, y_back=7.2, y_front_top=-7.2, y_front_bot=-7.2, z_bot=-0.55, z_top=0.08, mat_idx=0)
+    # 向 -Y 支路方向延伸柏油行车道至路口前沿，严密衔接支桥柏油面板
+    add_tapered_box(bm, -7.2, 7.2, y_back=-7.2, y_front_top=-10.0, y_front_bot=-10.0, z_bot=-0.55, z_top=0.08, mat_idx=0)
+
+    # +Y 封闭侧连续白边线
+    add_tapered_box(bm, -10.0, 10.0, y_back=6.82, y_front_top=6.62, y_front_bot=6.62, z_bot=0.072, z_top=0.105, mat_idx=4)
+    # -X / +X 两侧入口短白边线、双黄中线引线与白色路口停止线
+    for sx in (-1.0, 1.0):
+        x_lo = 7.4 if sx > 0 else -10.0
+        x_hi = 10.0 if sx > 0 else -7.4
+        add_tapered_box(bm, x_lo, x_hi, y_back=-6.62, y_front_top=-6.82, y_front_bot=-6.82, z_bot=0.072, z_top=0.105, mat_idx=4)
+        add_tapered_box(bm, x_lo, x_hi, y_back=-0.14, y_front_top=-0.34, y_front_bot=-0.34, z_bot=0.072, z_top=0.105, mat_idx=3)
+        add_tapered_box(bm, x_lo, x_hi, y_back=0.34, y_front_top=0.14, y_front_bot=0.14, z_bot=0.072, z_top=0.105, mat_idx=3)
+        # 白色路口停车标线
+        sb_x = sx * 7.25
+        add_tapered_box(bm, sb_x - 0.22, sb_x + 0.22, y_back=6.40, y_front_top=-6.40, y_front_bot=-6.40, z_bot=0.072, z_top=0.105, mat_idx=4)
+    # -Y 支路双黄中线引线、两侧短白边线与白色路口停止线
+    add_tapered_box(bm, -0.34, -0.14, y_back=-7.4, y_front_top=-10.0, y_front_bot=-10.0, z_bot=0.072, z_top=0.105, mat_idx=3)
+    add_tapered_box(bm, 0.14, 0.34, y_back=-7.4, y_front_top=-10.0, y_front_bot=-10.0, z_bot=0.072, z_top=0.105, mat_idx=3)
+    for sx in (-1.0, 1.0):
+        add_tapered_box(bm, sx * 6.72 - 0.10, sx * 6.72 + 0.10, y_back=-7.2, y_front_top=-10.0, y_front_bot=-10.0, z_bot=0.072, z_top=0.105, mat_idx=4)
+    add_tapered_box(bm, -6.40, 6.40, y_back=-7.03, y_front_top=-7.47, y_front_bot=-7.47, z_bot=0.072, z_top=0.105, mat_idx=4)
+
+    # 路口下方承重混凝土箱梁基座（支撑 T 字交汇整体跨度）
+    add_tapered_box(bm, -9.6, 9.6, y_back=9.6, y_front_top=-9.6, y_front_bot=-9.6, z_bot=-1.35, z_top=-0.45, mat_idx=1)
+    # 封闭背侧（+Y）连续浅灰混凝土人行道沿
+    add_tapered_box(bm, -10.0, 10.0, y_back=10.0, y_front_top=7.2, y_front_bot=7.2, z_bot=-0.45, z_top=0.34, mat_idx=1)
+    # 封闭背侧（+Y）连续防撞护栏胸墙
+    add_tapered_box(bm, -10.0, 10.0, y_back=10.0, y_front_top=9.25, y_front_bot=9.25, z_bot=0.30, z_top=0.88, mat_idx=1)
+    # 在封闭背侧护栏等距布置柱墩与相邻直桥保持一致节律
+    for px in (-8.0, -4.0, 0.0, 4.0, 8.0):
+        add_tapered_box(bm, px - 0.42, px + 0.42, y_back=10.08, y_front_top=9.17, y_front_bot=9.17, z_bot=0.28, z_top=1.08, mat_idx=1)
+    # 在 -Y 支路左右两个内转角布置 L 型人行道转角与收口短护栏，让主桥与支桥护栏平齐拐弯不挡车道
+    for sx in (-1.0, 1.0):
+        # 计算左右转角人行道块横坐标区间
+        cx0 = 7.2 if sx > 0 else -10.0
+        cx1 = 10.0 if sx > 0 else -7.2
+        # 转角抬高人行道基台
+        add_tapered_box(bm, cx0, cx1, y_back=-7.2, y_front_top=-10.0, y_front_bot=-10.0, z_bot=-0.45, z_top=0.34, mat_idx=1)
+        # 计算角部护栏收口柱墩横坐标区间（主桥与支桥外护栏精确汇交于角点，不遮挡人行道转角）
+        gx0 = 9.25 if sx > 0 else -10.0
+        gx1 = 10.0 if sx > 0 else -9.25
+        # 转角收口立柱墩精准衔接两条正交外护栏并保持人行道拐弯畅通
+        add_tapered_box(bm, gx0 - 0.08, gx1 + 0.08, y_back=-9.17, y_front_top=-10.08, y_front_bot=-10.08, z_bot=0.28, z_top=1.08, mat_idx=1)
+    # 在路口四角水下布置四座厚实石砌承重桥墩直抵海底
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            # 计算单个角墩的水平边界坐标
+            px0 = 6.2 if sx > 0 else -9.8
+            px1 = 9.8 if sx > 0 else -6.2
+            py0 = 6.2 if sy > 0 else -9.8
+            py1 = 9.8 if sy > 0 else -6.2
+            # 挤出略微放坡的水下石砌角墩
+            add_tapered_box(bm, px0, px1, y_back=py1, y_front_top=py0, y_front_bot=py0, z_bot=-5.6, z_top=-1.25, mat_idx=2)
+
+    finalize_and_export_glb(
+        "prop_diorama_bridge_t_junction",
+        bm,
+        [mat_asphalt, mat_concrete, mat_stone, mat_yellow, mat_white],
+        PROPS_GLB_DIR / "prop_diorama_bridge_t_junction.glb",
+        uv_tile_meters=6.0,
+        bevel_width=0.04,
+    )
+    write_model_json(
+        "model_prop_diorama_bridge_t_junction",
+        "prop_diorama_bridge_t_junction.glb",
+        {
+            "BridgeAsphalt": "mat_diorama_bridge_asphalt",
+            "CopingConcrete": "mat_diorama_concrete_pad",
+            "SeawallStone": "mat_diorama_seawall_stone",
+            "RoadMarkYellow": "mat_diorama_road_yellow",
+            "RoadMarkWhite": "mat_diorama_road_white",
+        },
+    )
+
+
+# 生成 3C：标准 20m × 20m 跨海桥梁四向全敞开十字路口（含四向双黄引线、白边线与白色停止线）
+def build_bridge_cross() -> None:
+    clear_scene()
+    # 创建柏油、混凝土、石砌桥墩、黄线与白线五材质槽
+    mat_asphalt = get_or_create_slot_material("BridgeAsphalt", (0.18, 0.19, 0.21, 1.0))
+    mat_concrete = get_or_create_slot_material("CopingConcrete", (0.86, 0.83, 0.76, 1.0))
+    mat_stone = get_or_create_slot_material("SeawallStone", (0.58, 0.55, 0.49, 1.0))
+    mat_yellow = get_or_create_slot_material("RoadMarkYellow", (0.95, 0.76, 0.24, 1.0))
+    mat_white = get_or_create_slot_material("RoadMarkWhite", (0.94, 0.93, 0.90, 1.0))
+    bm = bmesh.new()
+
+    # 横向与纵向十字贯通柏油路口面板（四向无任何护栏或中央隔离带阻拦）
+    add_tapered_box(bm, -10.0, 10.0, y_back=7.2, y_front_top=-7.2, y_front_bot=-7.2, z_bot=-0.55, z_top=0.08, mat_idx=0)
+    add_tapered_box(bm, -7.2, 7.2, y_back=10.0, y_front_top=-10.0, y_front_bot=-10.0, z_bot=-0.55, z_top=0.08, mat_idx=0)
+
+    # 四向入口双黄引线、路肩白边线与白色路口停止线
+    for s in (-1.0, 1.0):
+        # X 方向两侧入口
+        x_lo = 7.4 if s > 0 else -10.0
+        x_hi = 10.0 if s > 0 else -7.4
+        add_tapered_box(bm, x_lo, x_hi, y_back=-0.14, y_front_top=-0.34, y_front_bot=-0.34, z_bot=0.072, z_top=0.105, mat_idx=3)
+        add_tapered_box(bm, x_lo, x_hi, y_back=0.34, y_front_top=0.14, y_front_bot=0.14, z_bot=0.072, z_top=0.105, mat_idx=3)
+        for sy in (-1.0, 1.0):
+            add_tapered_box(bm, x_lo, x_hi, y_back=sy * 6.72 + 0.10, y_front_top=sy * 6.72 - 0.10, y_front_bot=sy * 6.72 - 0.10, z_bot=0.072, z_top=0.105, mat_idx=4)
+        sb_x = s * 7.25
+        add_tapered_box(bm, sb_x - 0.22, sb_x + 0.22, y_back=6.40, y_front_top=-6.40, y_front_bot=-6.40, z_bot=0.072, z_top=0.105, mat_idx=4)
+
+        # Y 方向两侧入口
+        y_lo = 7.4 if s > 0 else -10.0
+        y_hi = 10.0 if s > 0 else -7.4
+        add_tapered_box(bm, -0.34, -0.14, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=0.072, z_top=0.105, mat_idx=3)
+        add_tapered_box(bm, 0.14, 0.34, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=0.072, z_top=0.105, mat_idx=3)
+        for sx in (-1.0, 1.0):
+            add_tapered_box(bm, sx * 6.72 - 0.10, sx * 6.72 + 0.10, y_back=y_hi, y_front_top=y_lo, y_front_bot=y_lo, z_bot=0.072, z_top=0.105, mat_idx=4)
+        sb_y = s * 7.25
+        add_tapered_box(bm, -6.40, 6.40, y_back=sb_y + 0.22, y_front_top=sb_y - 0.22, y_front_bot=sb_y - 0.22, z_bot=0.072, z_top=0.105, mat_idx=4)
+
+    # 十字路口下方主承重箱梁
+    add_tapered_box(bm, -9.6, 9.6, y_back=9.6, y_front_top=-9.6, y_front_bot=-9.6, z_bot=-1.35, z_top=-0.45, mat_idx=1)
+    # 在四个外角布置 L 型人行道转角、收口护栏立柱与水下石砌角墩
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            # 计算当前角块人行道坐标范围
+            cx0 = 7.2 if sx > 0 else -10.0
+            cx1 = 10.0 if sx > 0 else -7.2
+            cy0 = 7.2 if sy > 0 else -10.0
+            cy1 = 10.0 if sy > 0 else -7.2
+            # 角部人行道垫台
+            add_tapered_box(bm, cx0, cx1, y_back=cy1, y_front_top=cy0, y_front_bot=cy0, z_bot=-0.45, z_top=0.34, mat_idx=1)
+            # 计算角部收口防撞柱墩位置（四向相邻直桥外护栏于四角柱墩处精准收口，人行道转角畅通）
+            gx0 = 9.25 if sx > 0 else -10.0
+            gx1 = 10.0 if sx > 0 else -9.25
+            gy0 = 9.25 if sy > 0 else -10.0
+            gy1 = 10.0 if sy > 0 else -9.25
+            # 四角收口防撞柱墩
+            add_tapered_box(bm, gx0 - 0.08, gx1 + 0.08, y_back=gy1 + 0.08, y_front_top=gy0 - 0.08, y_front_bot=gy0 - 0.08, z_bot=0.28, z_top=1.08, mat_idx=1)
+            # 水下石砌角墩直插海底
+            px0 = 6.2 if sx > 0 else -9.8
+            px1 = 9.8 if sx > 0 else -6.2
+            py0 = 6.2 if sy > 0 else -9.8
+            py1 = 9.8 if sy > 0 else -6.2
+            add_tapered_box(bm, px0, px1, y_back=py1, y_front_top=py0, y_front_bot=py0, z_bot=-5.6, z_top=-1.25, mat_idx=2)
+
+    finalize_and_export_glb(
+        "prop_diorama_bridge_cross",
+        bm,
+        [mat_asphalt, mat_concrete, mat_stone, mat_yellow, mat_white],
+        PROPS_GLB_DIR / "prop_diorama_bridge_cross.glb",
+        uv_tile_meters=6.0,
+        bevel_width=0.04,
+    )
+    write_model_json(
+        "model_prop_diorama_bridge_cross",
+        "prop_diorama_bridge_cross.glb",
+        {
+            "BridgeAsphalt": "mat_diorama_bridge_asphalt",
+            "CopingConcrete": "mat_diorama_concrete_pad",
+            "SeawallStone": "mat_diorama_seawall_stone",
+            "RoadMarkYellow": "mat_diorama_road_yellow",
+            "RoadMarkWhite": "mat_diorama_road_white",
         },
     )
 
@@ -439,14 +757,20 @@ def build_hedge_cluster() -> None:
     )
 
 
-# 主流程：依次导出全部五件通用微缩沙盘硬表面与饱满绿篱资产
+# 主流程：依次导出全部八件通用微缩沙盘硬表面（含 T 字/十字路口及断桥残骸）与饱满绿篱资产
 def main() -> None:
     build_seawall_straight()
     build_seawall_corner()
     build_bridge_deck()
+    # 导出被炸断的跨海桥梁残骸模块（供可炸断桥段/维修恢复系统实时切换）
+    build_bridge_destroyed()
+    # 导出跨海桥梁 T 字三向敞开路口模块
+    build_bridge_t_junction()
+    # 导出跨海桥梁四向全敞开十字路口模块
+    build_bridge_cross()
     build_building_pad()
     build_hedge_cluster()
-    print("[CNC-KIT] All 5 modular diorama .glb assets and .model.json files generated.")
+    print("[CNC-KIT] All 8 modular diorama .glb assets and .model.json files generated.")
 
 
 if __name__ == "__main__":

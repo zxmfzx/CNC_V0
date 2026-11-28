@@ -4,40 +4,40 @@
   "extends": "modern_tactical_bright",
   "displayName": "海岸战术 2.5D",
   "lighting": {
-    "sunAzimuthDeg": 72.0,
-    "sunElevationDeg": 36.0,
+    "sunAzimuthDeg": 68.0,
+    "sunElevationDeg": 42.0,
     "normalizeGroundIrradiance": true,
-    "sunColorHex": "#FFF1D4",
-    "sunIntensity": 1.82,
+    "sunColorHex": "#FFF5DF",
+    "sunIntensity": 2.15,
     "fillLight1": {
-      "azimuthDeg": 252.0,
-      "elevationDeg": 30.0,
-      "colorHex": "#6B98CC",
-      "intensity": 0.16
+      "azimuthDeg": 248.0,
+      "elevationDeg": 34.0,
+      "colorHex": "#6DA6DF",
+      "intensity": 0.30
     },
-    "ambientSkyHex": "#5E8EC6",
-    "ambientEquatorHex": "#6E747C",
-    "ambientGroundHex": "#34302A",
-    "iblIntensity": 0.88,
-    "shadowStrength": 0.94
+    "ambientSkyHex": "#6FA4DC",
+    "ambientEquatorHex": "#89A2BE",
+    "ambientGroundHex": "#4A515A",
+    "iblIntensity": 0.96,
+    "shadowStrength": 0.86
   },
   "colorGrading": {
     "tonemapper": "ACES",
-    "postExposure": -0.02,
-    "contrast": 20.0,
-    "saturation": 3.0,
-    "whiteBalanceTemp": 5.0
+    "postExposure": 0.03,
+    "contrast": 14.0,
+    "saturation": 10.0,
+    "whiteBalanceTemp": 4.0
   },
   "readability": {
-    "terrainSaturationMul": 0.90,
+    "terrainSaturationMul": 1.0,
     "terrainLumaClamp": [
       0.06,
-      0.74
+      0.76
     ],
-    "propSaturationMul": 1.0,
-    "unitSaturationMul": 0.96,
-    "houseColorSaturationMul": 0.90,
-    "unitRimHighlight": 0.03
+    "propSaturationMul": 1.04,
+    "unitSaturationMul": 1.02,
+    "houseColorSaturationMul": 0.94,
+    "unitRimHighlight": 0.05
   },
   "atmosphere": {
     "fogStartMeters": 680.0,

@@ -37,7 +37,8 @@ namespace Cnc.Simulation
         SetPrimaryBuilding = 11,
         SellStructure = 12,
         ToggleStructurePower = 13,
-        ToggleStructureRepair = 14
+        ToggleStructureRepair = 14,
+        RepairBridge = 15
     }
 
     public sealed class SeatCommand

@@ -230,7 +230,8 @@ namespace Cnc.Rendering
             }
 
             _waterInteraction = new WaterInteractionRenderer(_world, _matchScope);
-            _viewSync = new EntityViewSync(_world, _assets, _materials, _fxAudio, transform, _matchScope, _waterInteraction);
+            _viewSync = new EntityViewSync(_world, _assets, _materials, _fxAudio, transform, _matchScope,
+                _waterInteraction, MapView.ScatterInstancer, MapView.BridgeVisuals);
 
             if (enforceLocalFogOfWar && _humanSeat != null)
             {
@@ -292,6 +293,7 @@ namespace Cnc.Rendering
                 _simAccumulator -= fixedStep;
                 _world.Step(fixedStep);
                 _viewSync.ConsumeSimEvents();
+                MapView?.ScatterInstancer?.TickVehicleClutterReactions(_world);
                 OnAfterSimTick?.Invoke();
                 ticked = true;
             }

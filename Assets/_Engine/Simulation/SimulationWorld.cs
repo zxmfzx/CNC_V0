@@ -28,6 +28,10 @@ namespace Cnc.Simulation
         private readonly List<SimProjectile> _projectiles = new List<SimProjectile>(128);
         private readonly List<SimResourceNode> _resourceNodes = new List<SimResourceNode>(16);
         private readonly List<SimOrePatch> _orePatches = new List<SimOrePatch>(1536);
+        private readonly List<SimEnvObstacle> _envObstacles = new List<SimEnvObstacle>(256);
+        private readonly Dictionary<int, SimEnvObstacle> _envObstacleById = new Dictionary<int, SimEnvObstacle>(256);
+        private readonly List<SimBridgeSegment> _bridgeSegments = new List<SimBridgeSegment>(64);
+        private readonly Dictionary<int, SimBridgeSegment> _bridgeById = new Dictionary<int, SimBridgeSegment>(64);
         private readonly List<DynamicSurfaceZone> _dynamicSurfaces = new List<DynamicSurfaceZone>(16);
         private readonly List<SimEvent> _tickEvents = new List<SimEvent>(64);
 
@@ -54,6 +58,8 @@ namespace Cnc.Simulation
         public IReadOnlyList<SimProjectile> Projectiles => _projectiles;
         public IReadOnlyList<SimResourceNode> ResourceNodes => _resourceNodes;
         public IReadOnlyList<SimOrePatch> OrePatches => _orePatches;
+        public IReadOnlyList<SimEnvObstacle> EnvObstacles => _envObstacles;
+        public IReadOnlyList<SimBridgeSegment> BridgeSegments => _bridgeSegments;
         public IReadOnlyList<SimEvent> LastTickEvents => _tickEvents;
 
         internal SpatialHashGrid SpatialHash => _spatialHash;
@@ -77,6 +83,8 @@ namespace Cnc.Simulation
             _squadNavSystem = new SquadNavigationSystem(this);
 
             InitializeMapResourceNodes();
+            InitializeMapEnvironmentObstacles();
+            InitializeMapBridgeSegments();
         }
 
         public void ReloadDatabase(ContentDatabase newDb)
@@ -103,6 +111,291 @@ namespace Cnc.Simulation
                     }
                 }
             }
+        }
+
+        private void InitializeMapEnvironmentObstacles()
+        {
+            _envObstacles.Clear();
+            _envObstacleById.Clear();
+
+            BiomeSpec biome = null;
+            if (!string.IsNullOrEmpty(_map.Spec.BiomeId))
+            {
+                _db.Biomes.TryGetById(_map.Spec.BiomeId, out biome);
+            }
+            if (biome == null && _db.Biomes.Count > 0) biome = _db.Biomes[0];
+            if (biome == null) return;
+
+            var placements = EnvironmentLayoutSolver.SolveBiomeScatter(biome, _map);
+            for (int i = 0; i < placements.Count; i++)
+            {
+                var p = placements[i];
+                if (p.ObstacleId <= 0) continue;
+                var obs = new SimEnvObstacle(
+                    p.ObstacleId,
+                    p.PoolId,
+                    p.Tier,
+                    p.Position,
+                    p.YawDeg,
+                    p.Scale,
+                    p.FootprintRadiusMeters,
+                    p.MaxHp,
+                    p.CrushableLevel,
+                    p.StumpModelId);
+                _envObstacles.Add(obs);
+                _envObstacleById[obs.ObstacleId] = obs;
+                SyncEnvObstacleNavBlock(obs);
+            }
+        }
+
+        private void InitializeMapBridgeSegments()
+        {
+            _bridgeSegments.Clear();
+            _bridgeById.Clear();
+
+            EnvironmentLayoutSolver.SolveBridgeLayout(_map.Spec, out var segments, out _);
+            for (int i = 0; i < segments.Count; i++)
+            {
+                var s = segments[i];
+                var seg = new SimBridgeSegment(
+                    s.BridgeId,
+                    s.CausewayIndex,
+                    s.Center,
+                    s.DirectionXZ,
+                    s.HalfLengthMeters,
+                    s.HalfWidthMeters,
+                    s.WidthScale,
+                    s.LengthScale);
+                _bridgeSegments.Add(seg);
+                _bridgeById[seg.BridgeId] = seg;
+            }
+        }
+
+        public bool TryGetEnvObstacle(int obstacleId, out SimEnvObstacle obstacle) =>
+            _envObstacleById.TryGetValue(obstacleId, out obstacle);
+
+        public bool TryGetBridgeSegment(int bridgeId, out SimBridgeSegment segment) =>
+            _bridgeById.TryGetValue(bridgeId, out segment);
+
+        public SimBridgeSegment FindBridgeAt(Float3 worldPos, float extraMargin = 1.5f)
+        {
+            SimBridgeSegment best = null;
+            float bestDistSq = float.MaxValue;
+            for (int i = 0; i < _bridgeSegments.Count; i++)
+            {
+                var seg = _bridgeSegments[i];
+                if (!seg.ContainsXZ(worldPos.X, worldPos.Z, extraMargin)) continue;
+                float dx = seg.Center.X - worldPos.X;
+                float dz = seg.Center.Z - worldPos.Z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = seg;
+                }
+            }
+            return best;
+        }
+
+        public SimEnvObstacle FindNearestAliveObstacle(Float3 worldPos, float maxRadiusMeters)
+        {
+            SimEnvObstacle best = null;
+            float bestDistSq = maxRadiusMeters * maxRadiusMeters;
+            for (int i = 0; i < _envObstacles.Count; i++)
+            {
+                var obs = _envObstacles[i];
+                if (!obs.IsAlive) continue;
+                float dx = obs.Position.X - worldPos.X;
+                float dz = obs.Position.Z - worldPos.Z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq <= bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = obs;
+                }
+            }
+            return best;
+        }
+
+        internal void SyncEnvObstacleNavBlock(SimEnvObstacle obs)
+        {
+            if (obs == null) return;
+            bool shouldBlock = obs.IsAlive;
+            if (obs.IsRegisteredBlocking == shouldBlock) return;
+
+            float cellSize = Math.Max(0.25f, _map.Spec.Bounds?.CellSizeMeters ?? 1f);
+            int cells = Math.Max(1, (int)Math.Round((obs.FootprintRadiusMeters * 1.65f) / cellSize, MidpointRounding.AwayFromZero));
+            var cell = _map.Terrain.WorldToCell(obs.Position.X, obs.Position.Z);
+            int delta = shouldBlock ? 1 : -1;
+
+            if (obs.Tier == EnvPropLayerTier.HardBlocker)
+            {
+                _map.Nav.AddHardObstacleBlock(cell, cells, cells, delta);
+            }
+            else if (obs.Tier == EnvPropLayerTier.SoftBlocker)
+            {
+                _map.Nav.AddSoftObstacleBlock(cell, cells, cells, delta);
+            }
+            obs.IsRegisteredBlocking = shouldBlock;
+        }
+
+        public bool DestroyEnvObstacle(SimEnvObstacle obs, Float3 hitDir, int sourceEntityId = -1, int ownerSeatId = 0, string reasonTag = "Blast")
+        {
+            if (obs == null || !obs.IsAlive) return false;
+            obs.Hp = 0f;
+            obs.LastHitDirection = hitDir.LengthSquared > 1e-4f ? hitDir.Normalized() : new Float3(1f, 0f, 0f);
+            SyncEnvObstacleNavBlock(obs);
+            EmitEvent(new SimEvent(
+                SimEventKind.EnvObstacleDestroyed,
+                WorldTick,
+                ownerSeatId,
+                sourceEntityId,
+                obs.ObstacleId,
+                reasonTag,
+                obs.Position,
+                obs.LastHitDirection));
+            return true;
+        }
+
+        public int DamageEnvObstaclesAt(Float3 impactPos, float radiusMeters, float rawDamage, Float3 hitDir, int sourceEntityId = -1, int ownerSeatId = 0)
+        {
+            if (rawDamage <= 0f || radiusMeters <= 0f || _envObstacles.Count == 0) return 0;
+            int affected = 0;
+            for (int i = 0; i < _envObstacles.Count; i++)
+            {
+                var obs = _envObstacles[i];
+                if (!obs.IsAlive) continue;
+                float dx = obs.Position.X - impactPos.X;
+                float dz = obs.Position.Z - impactPos.Z;
+                float effR = radiusMeters + obs.FootprintRadiusMeters;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > effR * effR) continue;
+
+                float dist = (float)Math.Sqrt(dSq);
+                float falloff = Math.Max(0.35f, 1f - dist / Math.Max(0.5f, effR));
+                obs.Hp = Math.Max(0f, obs.Hp - rawDamage * falloff);
+                affected++;
+                if (!obs.IsAlive)
+                {
+                    Float3 pushDir = dist > 0.05f ? new Float3(dx / dist, 0f, dz / dist) : hitDir;
+                    obs.Hp = 0.1f; // allow DestroyEnvObstacle transition
+                    DestroyEnvObstacle(obs, pushDir, sourceEntityId, ownerSeatId, "Blast");
+                }
+            }
+            return affected;
+        }
+
+        public int DamageBridgesAt(Float3 impactPos, float radiusMeters, float rawDamage, int sourceEntityId = -1, int ownerSeatId = 0)
+        {
+            if (rawDamage <= 0f || radiusMeters <= 0f || _bridgeSegments.Count == 0) return 0;
+            int affected = 0;
+            for (int i = 0; i < _bridgeSegments.Count; i++)
+            {
+                var seg = _bridgeSegments[i];
+                if (seg.IsDestroyed) continue;
+                if (!seg.ContainsXZ(impactPos.X, impactPos.Z, radiusMeters)) continue;
+
+                seg.Hp = Math.Max(0f, seg.Hp - rawDamage);
+                affected++;
+                if (seg.Hp <= 0.01f)
+                {
+                    DestroyBridgeSegment(seg, sourceEntityId, ownerSeatId);
+                }
+            }
+            return affected;
+        }
+
+        public bool DestroyBridgeSegment(SimBridgeSegment seg, int sourceEntityId = -1, int ownerSeatId = 0)
+        {
+            if (seg == null || seg.IsDestroyed) return false;
+            seg.Hp = 0f;
+            seg.IsDestroyed = true;
+            ApplyBridgeNavState(seg, destroyed: true);
+
+            // 桥梁炸断瞬间，桥面上所有纯陆地单位随坍塌坠海销毁（两栖与空军幸存）
+            for (int i = 0; i < _entities.Count; i++)
+            {
+                var ent = _entities[i];
+                if (!ent.IsAlive) continue;
+                string dom = ent.Spec.Locomotor?.Domain ?? "Land";
+                if (!string.Equals(dom, "Land", StringComparison.OrdinalIgnoreCase)) continue;
+                if (seg.ContainsXZ(ent.Position.X, ent.Position.Z, extraMargin: 0.25f))
+                {
+                    ent.Hp = 0f;
+                }
+            }
+
+            EmitEvent(new SimEvent(
+                SimEventKind.BridgeDestroyed,
+                WorldTick,
+                ownerSeatId,
+                sourceEntityId,
+                seg.BridgeId,
+                "BridgeDestroyed",
+                seg.Center));
+            return true;
+        }
+
+        public bool TryRepairBridge(int bridgeId, int seatId, out string message)
+        {
+            message = "未找到目标桥梁段。";
+            if (!_bridgeById.TryGetValue(bridgeId, out var seg)) return false;
+            if (!seg.IsDestroyed && seg.Hp >= seg.MaxHp - 0.5f)
+            {
+                message = "该桥段完好无损，无需维修。";
+                return false;
+            }
+
+            int cost = seg.IsDestroyed
+                ? seg.RepairCost
+                : Math.Max(25, (int)Math.Round(seg.RepairCost * (1f - seg.Hp / Math.Max(1f, seg.MaxHp))));
+
+            SeatRuntime seat = null;
+            if (seatId > 0 && _seats.TryGetValue(seatId, out seat))
+            {
+                if (seat.Funds < cost)
+                {
+                    message = $"资金不足：修复桥段需要 ${cost}，当前仅有 ${seat.Funds}。";
+                    return false;
+                }
+                seat.Funds -= cost;
+            }
+
+            bool wasDestroyed = seg.IsDestroyed;
+            seg.IsDestroyed = false;
+            seg.Hp = seg.MaxHp;
+            if (wasDestroyed)
+            {
+                ApplyBridgeNavState(seg, destroyed: false);
+            }
+
+            EmitEvent(new SimEvent(
+                SimEventKind.BridgeRepaired,
+                WorldTick,
+                seatId,
+                -1,
+                seg.BridgeId,
+                "BridgeRepaired",
+                seg.Center));
+            message = wasDestroyed ? $"已修复断裂桥段 #{seg.BridgeId}（花费 ${cost}）" : $"已加固受损桥段 #{seg.BridgeId}（花费 ${cost}）";
+            return true;
+        }
+
+        private void ApplyBridgeNavState(SimBridgeSegment seg, bool destroyed)
+        {
+            float extent = (float)Math.Sqrt(seg.HalfLengthMeters * seg.HalfLengthMeters + seg.HalfWidthMeters * seg.HalfWidthMeters) + 1.5f;
+            var minCell = _map.Terrain.WorldToCell(seg.Center.X - extent, seg.Center.Z - extent);
+            var maxCell = _map.Terrain.WorldToCell(seg.Center.X + extent, seg.Center.Z + extent);
+            int x0 = Math.Min(minCell.X, maxCell.X);
+            int x1 = Math.Max(minCell.X, maxCell.X);
+            int z0 = Math.Min(minCell.Y, maxCell.Y);
+            int z1 = Math.Max(minCell.Y, maxCell.Y);
+
+            _map.Nav.SetBridgeCellsDestroyed(x0, z0, x1, z1, (cx, cz) =>
+            {
+                var wp = _map.Terrain.CellToWorld(cx, cz);
+                return seg.ContainsXZ(wp.X, wp.Y, extraMargin: 0.35f);
+            }, destroyed);
         }
 
         private void InitializeMapResourceNodes()

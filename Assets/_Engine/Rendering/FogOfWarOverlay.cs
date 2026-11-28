@@ -8,8 +8,8 @@ namespace Cnc.Rendering
 {
     /// <summary>
     /// Zero-drawcall global Fog-of-War GPU texture synchronizer.
-    /// Uploads the local player's SeatFogOfWar grid to a bilinear R8 texture sampled by CncPbrCommon.hlsl,
-    /// smoothly rendering black unexplored shroud and dimmed explored shadow across terrain, water, props, and structures.
+    /// Uploads dual-channel R (live Visible) + G (Explored) visibility masks to a bilinear RGBA32 texture
+    /// sampled by CncPbrCommon.hlsl, preserving bright clean explored terrain while shrouding unexplored areas.
     /// </summary>
     public sealed class FogOfWarOverlay : IDisposable
     {
@@ -18,8 +18,10 @@ namespace Cnc.Rendering
         private readonly int _texW;
         private readonly int _texH;
         private readonly byte[] _rawStates;
-        private readonly float[] _blurA;
-        private readonly float[] _blurB;
+        private readonly float[] _visA;
+        private readonly float[] _visB;
+        private readonly float[] _expA;
+        private readonly float[] _expB;
         private readonly Color32[] _pixels;
         private readonly Vector4 _worldRect;
         private int _lastSyncedRevision = -1;
@@ -39,9 +41,12 @@ namespace Cnc.Rendering
             _texW = Math.Min(512, w);
             _texH = Math.Min(512, h);
             _rawStates = new byte[w * h];
-            _blurA = new float[_texW * _texH];
-            _blurB = new float[_texW * _texH];
-            _pixels = new Color32[_texW * _texH];
+            int count = _texW * _texH;
+            _visA = new float[count];
+            _visB = new float[count];
+            _expA = new float[count];
+            _expB = new float[count];
+            _pixels = new Color32[count];
 
             _fogTex = new Texture2D(_texW, _texH, TextureFormat.RGBA32, mipChain: false, linear: true)
             {
@@ -81,11 +86,17 @@ namespace Cnc.Rendering
             uint hash = 2166136261u;
             if (tw == gw && th == gh)
             {
-                for (int i = 0; i < _blurA.Length; i++)
+                for (int i = 0; i < _visA.Length; i++)
                 {
-                    float vis = _rawStates[i] == (byte)VisibilityState.Visible ? 1f : 0f;
-                    _blurA[i] = vis;
-                    if (vis > 0.5f) hash = (hash ^ (uint)i) * 16777619u;
+                    byte state = _rawStates[i];
+                    float vis = state == (byte)VisibilityState.Visible ? 1f : 0f;
+                    float exp = state != (byte)VisibilityState.Unexplored ? 1f : 0f;
+                    _visA[i] = vis;
+                    _expA[i] = exp;
+                    if (state != (byte)VisibilityState.Unexplored)
+                    {
+                        hash = (hash ^ (uint)((i << 2) | state)) * 16777619u;
+                    }
                 }
             }
             else
@@ -99,9 +110,15 @@ namespace Cnc.Rendering
                     {
                         int gx = Math.Min(gw - 1, (int)((tx + 0.5f) * gw / tw));
                         int tIdx = tRow + tx;
-                        float vis = _rawStates[gRow + gx] == (byte)VisibilityState.Visible ? 1f : 0f;
-                        _blurA[tIdx] = vis;
-                        if (vis > 0.5f) hash = (hash ^ (uint)tIdx) * 16777619u;
+                        byte state = _rawStates[gRow + gx];
+                        float vis = state == (byte)VisibilityState.Visible ? 1f : 0f;
+                        float exp = state != (byte)VisibilityState.Unexplored ? 1f : 0f;
+                        _visA[tIdx] = vis;
+                        _expA[tIdx] = exp;
+                        if (state != (byte)VisibilityState.Unexplored)
+                        {
+                            hash = (hash ^ (uint)((tIdx << 2) | state)) * 16777619u;
+                        }
                     }
                 }
             }
@@ -113,8 +130,29 @@ namespace Cnc.Rendering
             _lastVisibilityHash = hash;
             _hasUploadedOnce = true;
 
-            // 采用四遍可分离高斯近似模糊柔化圆形视野边界，消除生硬手电筒光圈观感
-            for (int pass = 0; pass < 4; pass++)
+            // 双通道同步八遍可分离高斯柔化，生成极顺滑的实时视野边界(R)与已探索区域边界(G)
+            BlurSeparable(_visA, _visB, tw, th, passes: 8);
+            BlurSeparable(_expA, _expB, tw, th, passes: 8);
+
+            for (int i = 0; i < _pixels.Length; i++)
+            {
+                byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(_visA[i] * 255f), 0, 255);
+                byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(_expA[i] * 255f), 0, 255);
+                _pixels[i] = new Color32(r, g, 0, 255);
+            }
+
+            _fogTex.SetPixels32(_pixels);
+            _fogTex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+
+            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarWorldRect, _worldRect);
+            // x=启用, y=未探索高可见薄雾明度(0.58), z=已探索清透微冷明度(0.80), w=已探索饱和度(0.58)
+            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.58f, 0.80f, 0.58f));
+            Shader.SetGlobalTexture(CncShaderIds.GlobalFogOfWarTex, _fogTex);
+        }
+
+        private static void BlurSeparable(float[] bufA, float[] bufB, int tw, int th, int passes)
+        {
+            for (int pass = 0; pass < passes; pass++)
             {
                 for (int z = 0; z < th; z++)
                 {
@@ -122,12 +160,12 @@ namespace Cnc.Rendering
                     for (int x = 0; x < tw; x++)
                     {
                         float s =
-                            _blurA[row + Math.Max(0, x - 2)] * 1f +
-                            _blurA[row + Math.Max(0, x - 1)] * 2f +
-                            _blurA[row + x] * 3f +
-                            _blurA[row + Math.Min(tw - 1, x + 1)] * 2f +
-                            _blurA[row + Math.Min(tw - 1, x + 2)] * 1f;
-                        _blurB[row + x] = s / 9f;
+                            bufA[row + Math.Max(0, x - 2)] * 1f +
+                            bufA[row + Math.Max(0, x - 1)] * 2f +
+                            bufA[row + x] * 3f +
+                            bufA[row + Math.Min(tw - 1, x + 1)] * 2f +
+                            bufA[row + Math.Min(tw - 1, x + 2)] * 1f;
+                        bufB[row + x] = s / 9f;
                     }
                 }
                 for (int z = 0; z < th; z++)
@@ -140,29 +178,15 @@ namespace Cnc.Rendering
                     for (int x = 0; x < tw; x++)
                     {
                         float s =
-                            _blurB[zM2 + x] * 1f +
-                            _blurB[zM1 + x] * 2f +
-                            _blurB[z0 + x] * 3f +
-                            _blurB[zP1 + x] * 2f +
-                            _blurB[zP2 + x] * 1f;
-                        _blurA[z0 + x] = s / 9f;
+                            bufB[zM2 + x] * 1f +
+                            bufB[zM1 + x] * 2f +
+                            bufB[z0 + x] * 3f +
+                            bufB[zP1 + x] * 2f +
+                            bufB[zP2 + x] * 1f;
+                        bufA[z0 + x] = s / 9f;
                     }
                 }
             }
-
-            for (int i = 0; i < _pixels.Length; i++)
-            {
-                byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(_blurA[i] * 255f), 0, 255);
-                _pixels[i] = new Color32(v, v, v, 255);
-            }
-
-            _fogTex.SetPixels32(_pixels);
-            _fogTex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
-
-            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarWorldRect, _worldRect);
-            // 适度抬升冷蓝战术迷雾明度与饱和度，使未探索区保持通透可读而非死灰
-            Shader.SetGlobalVector(CncShaderIds.GlobalFogOfWarParams, new Vector4(1f, 0.38f, 0.50f, 0f));
-            Shader.SetGlobalTexture(CncShaderIds.GlobalFogOfWarTex, _fogTex);
         }
 
         public static void DisableGlobalFogOfWar()

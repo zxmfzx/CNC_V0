@@ -138,10 +138,13 @@ namespace Cnc.Simulation
                             if (!map.Nav.CanPlaceFootprint(cell, fw, fh, onWater))
                             {
                                 bool oreBlocked = !onWater && map.Nav.HasOreInFootprint(cell, fw, fh);
+                                bool obsBlocked = !onWater && map.Nav.HasObstacleInFootprint(cell, fw, fh);
                                 return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.BlockedFootprint,
                                     oreBlocked
                                         ? "矿石阻挡建造：请先派矿车采集或按 Ctrl+左键/右键 强制攻击清除矿石。"
-                                        : "Target footprint is occupied, steep, or unbuildable.");
+                                        : (obsBlocked
+                                            ? "树木或巨石阻挡建造：请派重型坦克推倒或炮火轰碎清除后再建。"
+                                            : "Target footprint is occupied, steep, or unbuildable."));
                             }
                         }
 
@@ -282,6 +285,36 @@ namespace Cnc.Simulation
                             $"'{repTarget.Spec.DisplayName}' is already at full health.");
                     }
                     return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+
+                case SeatCommandKind.RepairBridge:
+                    {
+                        SimBridgeSegment bridge = null;
+                        if (cmd.TargetEntityId > 0)
+                        {
+                            _world.TryGetBridgeSegment(cmd.TargetEntityId, out bridge);
+                        }
+                        if (bridge == null)
+                        {
+                            bridge = _world.FindBridgeAt(cmd.TargetPosition, extraMargin: 4.0f);
+                        }
+                        if (bridge == null)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, "未找到目标桥梁段。");
+                        }
+                        if (!bridge.IsDestroyed && bridge.Hp >= bridge.MaxHp - 0.5f)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, "该桥段已完好无损。");
+                        }
+                        int needCost = bridge.IsDestroyed
+                            ? bridge.RepairCost
+                            : Math.Max(25, (int)Math.Round(bridge.RepairCost * (1f - bridge.Hp / Math.Max(1f, bridge.MaxHp))));
+                        if (seat.Funds < needCost)
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InsufficientFunds,
+                                $"资金不足：修复桥段需要 ${needCost}，当前仅有 ${seat.Funds}。");
+                        }
+                        return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, "OK");
+                    }
 
                 default:
                     return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.InvalidTarget, $"Unsupported command '{cmd.Kind}'.");
@@ -581,6 +614,18 @@ namespace Cnc.Simulation
                             repEnt.IsRepairing ? "ON" : "OFF", repEnt.Position));
                     }
                     break;
+
+                case SeatCommandKind.RepairBridge:
+                    {
+                        SimBridgeSegment bridge = null;
+                        if (cmd.TargetEntityId > 0) _world.TryGetBridgeSegment(cmd.TargetEntityId, out bridge);
+                        if (bridge == null) bridge = _world.FindBridgeAt(cmd.TargetPosition, extraMargin: 4.0f);
+                        if (bridge != null && _world.TryRepairBridge(bridge.BridgeId, seat.SeatId, out string repMsg))
+                        {
+                            return _world.MakeAck(cmd.CommandId, seat.SeatId, CommandResultCode.Ok, repMsg);
+                        }
+                        break;
+                    }
             }
 
             return ack;

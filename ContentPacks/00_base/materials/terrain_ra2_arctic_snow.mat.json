@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_ra2_arctic_snow",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/terrain/snow_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/terrain/snow_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/terrain/snow_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/snow_hgt.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#D2DCE6",
+    "normalScale": 0.72,
+    "roughnessRemap": [
+      0.52,
+      0.84
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.48,
+    "wetnessSmoothness": 0.82
+  },
+  "mapping": {
+    "tileMeters": 18.0,
+    "antiTilingRotateDeg": 43.0,
+    "antiTilingBlend": 0.42,
+    "heightBlendSharpness": 0.16
+  }
+}

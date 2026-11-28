@@ -1783,8 +1783,10 @@ namespace Cnc.UI
 
             if (_input.EmptyGroundClickRevision != _lastObservedEmptyClickRev)
             {
+                bool hadPrev = _lastObservedEmptyClickRev >= 0;
                 _lastObservedEmptyClickRev = _input.EmptyGroundClickRevision;
-                if (_showingSelectionGrid)
+                // 点击地图空白区域时与 M3 同步自动收起 M2（无论当前处于建造栏还是编队网格），释放右侧战场视野
+                if (hadPrev && string.IsNullOrEmpty(_input.ActiveBuildStructureId))
                 {
                     _showingSelectionGrid = false;
                     _m2Expanded = false;

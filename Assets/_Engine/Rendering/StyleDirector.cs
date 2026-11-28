@@ -193,28 +193,16 @@ namespace Cnc.Rendering
                     {
                         float u = ((x + 0.5f) / EnvCubemapSize) * 2f - 1f;
                         Vector3 dir = FaceUVToDir(face, u, v).normalized;
-                        // 上半球构建天顶冷蓝到地平线亮薄雾的渐变，下半球保留柔和地面漫反射色阶
+                        // 上半球构建纯净无云的天顶冷蓝至地平线渐变，彻底消除俯视海面上无源头的反光白块
                         Color env = dir.y >= 0f
-                            ? Color.Lerp(equator * 1.06f, sky * 1.12f, Mathf.Pow(dir.y, 0.52f))
+                            ? Color.Lerp(equator * 1.04f, sky * 1.10f, Mathf.Pow(dir.y, 0.55f))
                             : Color.Lerp(equator * 0.62f, ground * 0.70f, Mathf.Pow(-dir.y, 0.72f));
-                        // 在天空穹顶叠加多频程序化高空亮云带，让港湾水面倒影具备丰富明暗块面
-                        if (dir.y > 0.03f)
-                        {
-                            float cx = dir.x / (dir.y + 0.32f);
-                            float cz = dir.z / (dir.y + 0.32f);
-                            float bandA = Mathf.Sin(cx * 2.1f + cz * 1.4f) * Mathf.Cos(cx * 0.9f - cz * 2.3f);
-                            float bandB = Mathf.Sin(cx * 4.7f - cz * 3.1f + 1.2f) * 0.5f + 0.5f;
-                            float cloudMask = Mathf.Clamp01((bandA * 0.55f + bandB * 0.45f - 0.12f) * 1.65f);
-                            float horizonFade = Mathf.Clamp01((dir.y - 0.03f) * 4.0f) * Mathf.Clamp01(1.15f - dir.y);
-                            Color cloudCol = Color.Lerp(equator * 1.18f, Color.white * 1.15f, 0.65f);
-                            env = Color.Lerp(env, cloudCol, cloudMask * horizonFade * 0.42f);
-                        }
-                        // 在地平线附近增加暖白散射光带强化水面侧逆光反射层次
+                        // 仅在地平线附近保留轻柔大气散射光带，为水面与金属提供顺滑天光过渡
                         float horizonGlow = Mathf.Exp(-Mathf.Abs(dir.y) * 9.5f);
-                        env += Color.Lerp(equator, sunCol, 0.45f) * (horizonGlow * 0.22f);
+                        env += Color.Lerp(equator, sunCol, 0.42f) * (horizonGlow * 0.16f);
                         float sunDot = Mathf.Max(0f, Vector3.Dot(dir, sunN));
-                        // 强化太阳核心高光与大气光晕以驱动水面闪烁星芒
-                        env += sunCol * (Mathf.Pow(sunDot, 96f) * 3.6f + Mathf.Pow(sunDot, 12f) * 0.18f);
+                        // 保留太阳主光源高光核驱动水面波峰碎金闪光
+                        env += sunCol * (Mathf.Pow(sunDot, 96f) * 3.2f + Mathf.Pow(sunDot, 14f) * 0.14f);
                         pixels[y * EnvCubemapSize + x] = env;
                     }
                 }

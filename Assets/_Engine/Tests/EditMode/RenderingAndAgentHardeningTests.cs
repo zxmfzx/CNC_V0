@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,6 +9,7 @@ using Cnc.Rendering;
 using Cnc.Simulation;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Cnc.Tests.EditMode
 {
@@ -66,8 +68,8 @@ namespace Cnc.Tests.EditMode
             Assert.AreEqual("Move", rig.ActiveLogicalState);
         }
 
-        [Test]
-        public void ScatterPoolInstancer_GeneratesDeterministicInstances_InMapViewAssembler()
+        [UnityTest]
+        public IEnumerator ScatterPoolInstancer_GeneratesDeterministicInstances_InMapViewAssembler()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
             using var scope = new DisposableScope("ScatterTest");
@@ -78,7 +80,13 @@ namespace Cnc.Tests.EditMode
             var assets = new AssetProvider(fs, scope, sink);
             var pool = new MaterialPool(db, assets, scope, sink);
 
-            var view = MapViewAssembler.AssembleAsync(map, db, assets, pool, null, scope).GetAwaiter().GetResult();
+            var assembleTask = MapViewAssembler.AssembleAsync(map, db, assets, pool, null, scope);
+            while (!assembleTask.IsCompleted)
+            {
+                yield return null;
+            }
+            Assert.IsFalse(assembleTask.IsFaulted, assembleTask.Exception?.ToString());
+            var view = assembleTask.Result;
             Assert.IsNotNull(view.ScatterInstancer);
             Assert.Greater(view.ScatteredInstanceCount, 20, "alpine_boulders scatterPool must generate instanced props.");
         }

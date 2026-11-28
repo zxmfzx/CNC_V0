@@ -165,23 +165,26 @@ Shader "CNC/UnitBuildingPbr"
                     // 为硬表面石材与混凝土同样注入轻微粗糙度微差避免反光呆板
                     roughness = saturate(lerp((half)_RoughnessRemap.x, (half)_RoughnessRemap.y, orm.g) + (0.5h - weatherGrime) * 0.06h);
                     metallic = lerp((half)_MetallicRemap.x, (half)_MetallicRemap.y, orm.b);
-                    // 为入水硬表面砌石护岸与桥墩叠加真实水线湿石潮痕暗化与潮湿光泽
+                    // 为入水硬表面砌石护岸与桥墩叠加真实水线湿石潮痕暗化与半哑光湿石质感
                     if (_CncWaterParams.y > 0.5)
                     {
                         float aboveWater = input.positionWS.y - _CncWaterParams.x;
-                        float tideJitter = (CncAntiTileNoise(input.positionWS.xz * 0.65) - 0.5) * 0.16;
-                        half wetWall = (half)saturate(1.0 - (aboveWater + tideJitter) / 0.72);
-                        // 通过局部负高度识别下探入水的砌石护岸与桥墩，避免浅滩涉水步兵误染青苔色
-                        half submergedMasonry = 1.0h - smoothstep(-0.35h, -0.05h, (half)input.heightOS);
-                        // 仅在入水砌石护岸潮间带叠加微绿青苔水渍
-                        half mossBand = (half)(smoothstep(-0.15, 0.10, aboveWater) * (1.0 - smoothstep(0.18, 0.48, aboveWater + tideJitter))) * submergedMasonry;
-                        // 涉水单位仅保留轻度水湿变暗，入水砌石护岸与桥墩施加完整潮汐浸润暗带
-                        half wetDarkStrength = lerp(0.28h, 0.82h, submergedMasonry);
-                        // 按潮湿强度压暗水线以下固有色
-                        albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.56h, 0.60h, 0.54h), wetWall * wetDarkStrength);
-                        albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.76h, 0.84h, 0.68h), mossBand * 0.45h);
-                        // 降低浸水石面粗糙度以形成真实湿石高光反射
-                        roughness = lerp(roughness, 0.24h, wetWall * lerp(0.35h, 0.78h, submergedMasonry));
+                        float tideJitter = (CncAntiTileNoise(input.positionWS.xz * 0.65) - 0.5) * 0.20;
+                        // 使用非线性陡峭衰减曲线塑造底部 1.05m 清晰厚重的港湾湿石潮痕带
+                        half rawWet = (half)saturate(1.0 - (aboveWater + tideJitter) / 1.05);
+                        // 强化潮间带下半段湿润压暗饱和度使其在强侧光下依然清晰可辨
+                        half wetWall = pow(rawWet, 0.70h);
+                        // 采用不受静态合批顶点烘焙影响的纯石材非金属特征识别硬景护岸，避开涉水步兵与金属路灯
+                        half isPureMasonry = 1.0h - smoothstep(0.01h, 0.06h, (half)_MetallicRemap.y);
+                        // 仅在入水砌石护岸潮间带叠加克制的湿润青苔色温
+                        half mossBand = (half)(smoothstep(-0.15, 0.14, aboveWater) * (1.0 - smoothstep(0.24, 0.65, aboveWater + tideJitter))) * isPureMasonry;
+                        // 柔和但清晰的潮间带湿石暗化，保持背光面砌石肌理清晰不发黑
+                        half wetDarkStrength = lerp(0.20h, 0.72h, isPureMasonry);
+                        albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.48h, 0.52h, 0.50h), wetWall * wetDarkStrength);
+                        // 在水线上缘混入自然海港青苔色调
+                        albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.76h, 0.86h, 0.70h), mossBand * 0.42h);
+                        // 将湿石粗糙度维持在半哑光 0.46，兼顾水润感与石材清晰度
+                        roughness = lerp(roughness, 0.46h, wetWall * lerp(0.25h, 0.65h, isPureMasonry));
                     }
                 #endif
 

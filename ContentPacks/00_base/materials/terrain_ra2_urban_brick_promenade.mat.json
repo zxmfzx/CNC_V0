@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "terrain_ra2_urban_brick_promenade",
+  "shaderProfile": "TerrainLayer",
+  "workflow": "StandardOrm",
+  "textures": {
+    "albedo": {
+      "uri": "pack://textures/hardscape/hardscape_brick_plaza_alb.png",
+      "srgb": true
+    },
+    "normal": {
+      "uri": "pack://textures/hardscape/hardscape_brick_plaza_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/hardscape/hardscape_brick_plaza_orm.png",
+      "srgb": false
+    },
+    "height": {
+      "uri": "pack://textures/terrain/beach_wet_hgt.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#FFFFFF",
+    "targetAlbedoHex": "#B97D64",
+    "normalScale": 1.15,
+    "roughnessRemap": [
+      0.55,
+      0.86
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.62,
+    "wetnessSmoothness": 0.80
+  },
+  "mapping": {
+    "tileMeters": 6.5,
+    "antiTilingRotateDeg": 37.0,
+    "antiTilingBlend": 0.28,
+    "heightBlendSharpness": 0.14
+  }
+}

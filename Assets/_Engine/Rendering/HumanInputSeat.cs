@@ -147,7 +147,7 @@ namespace Cnc.Rendering
                 {
                     StructureToolMode.Sell => "[Z 卖除模式] 左键点击己方建筑变卖返款（右键/Esc 退出）",
                     StructureToolMode.Power => "[X 断电模式] 左键点击己方耗电建筑切换停机/供电（右键/Esc 退出）",
-                    StructureToolMode.Repair => "[C 修理模式] 左键点击己方受损建筑开启/停止维修（右键/Esc 退出）",
+                    StructureToolMode.Repair => "[C 修理模式] 左键点击己方受损建筑或断裂桥梁进行维修（右键/Esc 退出）",
                     _ => "已退出建筑工具模式"
                 };
                 SetStatus(msg, isError: false);
@@ -516,6 +516,29 @@ namespace Cnc.Rendering
                 if (structId > 0)
                 {
                     SubmitStructureToolOnEntity(_activeToolMode, structId);
+                }
+                else if (_activeToolMode == StructureToolMode.Repair &&
+                         Physics.Raycast(_camera.ScreenPointToRay(CncInputReader.MousePosition), out var hit, 4000f))
+                {
+                    var hitPos = new Float3(hit.point.x, hit.point.y, hit.point.z);
+                    var bridge = _world.FindBridgeAt(hitPos, extraMargin: 4.5f);
+                    if (bridge != null)
+                    {
+                        var ack = _seat.SubmitCommand(new SeatCommand
+                        {
+                            CommandId = $"h_{++_cmdCounter}",
+                            SeatId = _seat.SeatId,
+                            Kind = SeatCommandKind.RepairBridge,
+                            TargetEntityId = bridge.BridgeId,
+                            TargetPosition = hitPos
+                        });
+                        SetStatus($"[{ack.Code}] 桥梁维修 -> {ack.Message}", ack.Code != CommandResultCode.Ok);
+                        RefreshObservationCache();
+                    }
+                    else
+                    {
+                        SetStatus("请左键点击己方受损建筑或受损/断裂桥梁（右键/Esc 退出工具模式）", isError: false);
+                    }
                 }
                 else
                 {

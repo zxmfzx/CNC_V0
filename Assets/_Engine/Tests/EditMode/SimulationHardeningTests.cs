@@ -419,7 +419,8 @@ namespace Cnc.Tests.EditMode
         }
 
         [Test]
-        public void OreField_GrowsOverTime_BlocksStructurePlacement_CollidesWithUnits_AndClearsUnderWeaponFire()
+        // 验证矿区自然生长、仅阻挡建筑放置、不阻拦作战单位自由通行及强攻清矿后允许建房
+        public void OreField_GrowsOverTime_BlocksStructurePlacement_AllowsUnitTraversal_AndClearsUnderWeaponFire()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
             var fs = new PackFileSystem(packsRoot);
@@ -477,13 +478,15 @@ namespace Cnc.Tests.EditMode
             Assert.Greater(nwVein.RemainingValue, beforeValue, "Ore drill must regrow mineral wealth over time.");
             Assert.GreaterOrEqual(nwVein.ActivePatchCount, beforeActive);
 
-            // 3. Combat vehicle driving onto an active ore crystal physically collides and deflects around it!
+            // 3. 验证作战单位可无阻挡直接驶过活跃矿石晶簇（矿石仅阻挡建筑摆放而非通行障碍）
             var tank = world.SpawnEntity("unit_allied_guardian_tank", 1, new Float3(edgePatch.Position.X - 4f, 0f, edgePatch.Position.Z));
             tank.Waypoints.Add(edgePatch.Position);
             tank.WaypointIndex = 0;
             for (int i = 0; i < 40; i++) world.Step(0.05f);
-            Assert.Greater(DistXZ(tank.Position, edgePatch.Position), 0.9f,
-                "Tank must collide against active ore outcrop rather than ghosting directly through its center.");
+            // 断言坦克顺利抵达矿石晶簇中心（落在终点到达半径 arriveR=0.924m 内且已停稳）而不被矿石弹开
+            Assert.IsTrue(tank.IsMoveSettled, "Tank must settle cleanly at the ore patch center.");
+            Assert.Less(DistXZ(tank.Position, edgePatch.Position), 1.0f,
+                "Active ore crystals must not block unit movement (only block structure placement).");
 
             // 4. Out-of-range ForceAttack (Ctrl+Left/RightClick) moves tank into range, halts, blasts & clears all ore crystals!
             var snap = world.SnapStructurePlacementXZ(edgePatch.Position.X, edgePatch.Position.Z);
@@ -518,6 +521,124 @@ namespace Cnc.Tests.EditMode
                 TargetPosition = clearPos
             });
             Assert.AreEqual(CommandResultCode.Ok, placeClearedAck.Code, placeClearedAck.Message);
+        }
+
+        [Test]
+        public void EnvObstacles_InfantryPassesTrees_LightVehicleDeflects_HeavyTankCrushesAndLeavesStump()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+            var world = new SimulationWorld(db, map);
+            world.RegisterSeat(1, "faction_empire", 3, true, 5000);
+
+            SimEnvObstacle tree = null;
+            for (int i = 0; i < world.EnvObstacles.Count; i++)
+            {
+                if (world.EnvObstacles[i].Tier == EnvPropLayerTier.SoftBlocker && world.EnvObstacles[i].IsAlive)
+                {
+                    tree = world.EnvObstacles[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(tree, "Expected SoftBlocker trees to be spawned on ra2_island_fortress.");
+            Assert.IsFalse(string.IsNullOrEmpty(tree.StumpModelId), "SoftBlocker trees must carry a permanent stump model ID.");
+            var treeCell = map.Terrain.WorldToCell(tree.Position.X, tree.Position.Z);
+            Assert.IsTrue(map.Nav.IsBlockedBySoftObstacle(treeCell.X, treeCell.Y), "Alive tree must block structure footprint.");
+
+            // 1. 步兵可穿过树林且不摧毁大树
+            var infantry = world.SpawnEntity("unit_empire_imperial_warrior", 1, new Float3(tree.Position.X - 3.5f, 0f, tree.Position.Z));
+            infantry.Waypoints.Add(new Float3(tree.Position.X + 3.5f, 0f, tree.Position.Z));
+            infantry.WaypointIndex = 0;
+            for (int i = 0; i < 45; i++) world.Step(0.05f);
+            Assert.IsTrue(tree.IsAlive, "Infantry walking through forest must not destroy trees.");
+            Assert.Greater(infantry.Position.X, tree.Position.X + 0.5f, "Infantry must pass cleanly through SoftBlocker trees.");
+
+            // 2. 轻型载具（CrushLevel=1）被树干阻挡绕偏，无法碾倒大树
+            var lightVeh = world.SpawnEntity("unit_empire_striker_vx", 1, new Float3(tree.Position.X - 3.5f, 0f, tree.Position.Z));
+            lightVeh.Waypoints.Add(tree.Position);
+            lightVeh.WaypointIndex = 0;
+            for (int i = 0; i < 30; i++) world.Step(0.05f);
+            Assert.IsTrue(tree.IsAlive, "Light vehicle (CrushLevel=1) must not crush SoftBlocker tree (CrushableLevel=2).");
+            float lightDist = (float)System.Math.Sqrt(
+                (lightVeh.Position.X - tree.Position.X) * (lightVeh.Position.X - tree.Position.X) +
+                (lightVeh.Position.Z - tree.Position.Z) * (lightVeh.Position.Z - tree.Position.Z));
+            Assert.GreaterOrEqual(lightDist, tree.FootprintRadiusMeters * 0.65f,
+                "Light vehicle must stay deflected outside tree trunk collision envelope.");
+
+            // 3. 重型坦克/基地车（CrushLevel>=2）直接撞倒开路并永久移除阻挡
+            var heavyTank = world.SpawnEntity("unit_empire_tsunami_tank", 1, new Float3(tree.Position.X - 4.0f, 0f, tree.Position.Z));
+            heavyTank.Waypoints.Add(new Float3(tree.Position.X + 4.0f, 0f, tree.Position.Z));
+            heavyTank.WaypointIndex = 0;
+            bool sawDestroyEvent = false;
+            for (int i = 0; i < 40; i++)
+            {
+                world.Step(0.05f);
+                for (int e = 0; e < world.LastTickEvents.Count; e++)
+                {
+                    if (world.LastTickEvents[e].Kind == SimEventKind.EnvObstacleDestroyed &&
+                        world.LastTickEvents[e].TargetEntityId == tree.ObstacleId)
+                    {
+                        sawDestroyEvent = true;
+                    }
+                }
+            }
+            Assert.IsFalse(tree.IsAlive, "Heavy tank (CrushLevel=2) must permanently crush SoftBlocker tree.");
+            Assert.IsTrue(sawDestroyEvent, "Crushing tree must emit EnvObstacleDestroyed event for permanent stump & topple.");
+            Assert.IsFalse(map.Nav.IsBlockedBySoftObstacle(treeCell.X, treeCell.Y), "Crushed tree must release soft-obstacle footprint block.");
+        }
+
+        [Test]
+        public void DestructibleBridge_BlowsUpDropsLandUnitsBlocksNav_AndRepairBridgeRestoresPassage()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var fs = new PackFileSystem(packsRoot);
+            var db = ContentDatabase.Load(fs);
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress");
+            var world = new SimulationWorld(db, map);
+            var seat = world.RegisterSeat(1, "faction_allies", 1, true, 5000);
+
+            Assert.Greater(world.BridgeSegments.Count, 0, "Archipelago map must initialize deterministic destructible bridge segments.");
+            SimBridgeSegment bridge = null;
+            for (int i = 0; i < world.BridgeSegments.Count; i++)
+            {
+                var c = map.Terrain.WorldToCell(world.BridgeSegments[i].Center.X, world.BridgeSegments[i].Center.Z);
+                if (map.Nav.IsPassable(c.X, c.Y, "Land"))
+                {
+                    bridge = world.BridgeSegments[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(bridge, "Expected at least one passable bridge segment.");
+            var bridgeCell = map.Terrain.WorldToCell(bridge.Center.X, bridge.Center.Z);
+            Assert.IsTrue(map.Nav.IsPassable(bridgeCell.X, bridgeCell.Y, "Land"));
+
+            // 在桥面上放置一辆纯陆地坦克，炸断桥梁时应随桥坠海销毁
+            var landTank = world.SpawnEntity("unit_allied_guardian_tank", 1, bridge.Center);
+            Assert.IsTrue(landTank.IsAlive);
+
+            int hitCount = world.DamageBridgesAt(bridge.Center, 4.0f, bridge.MaxHp + 200f, -1, 2);
+            Assert.Greater(hitCount, 0);
+            Assert.IsTrue(bridge.IsDestroyed, "Bridge segment must transition to destroyed when HP reaches 0.");
+            Assert.IsFalse(map.Nav.IsPassable(bridgeCell.X, bridgeCell.Y, "Land"), "Destroyed bridge must block Land pathfinding.");
+            Assert.IsFalse(landTank.IsAlive, "Land unit standing on destroyed bridge span must plunge and die.");
+
+            // 通过标准 RepairBridge 指挥指令修复断裂桥段并恢复通行
+            int fundsBefore = seat.CaptureObservation().Economy.Funds;
+            var repairAck = seat.SubmitCommand(new SeatCommand
+            {
+                CommandId = "repair_bridge_1",
+                SeatId = 1,
+                Kind = SeatCommandKind.RepairBridge,
+                TargetEntityId = bridge.BridgeId,
+                TargetPosition = bridge.Center
+            });
+            Assert.AreEqual(CommandResultCode.Ok, repairAck.Code, repairAck.Message);
+            Assert.IsFalse(bridge.IsDestroyed, "Repaired bridge must be intact again.");
+            Assert.AreEqual(bridge.MaxHp, bridge.Hp, 0.01f);
+            Assert.IsTrue(map.Nav.IsPassable(bridgeCell.X, bridgeCell.Y, "Land"), "Repaired bridge must reopen Land pathfinding.");
+            Assert.Less(seat.CaptureObservation().Economy.Funds, fundsBefore, "Repairing blown bridge must deduct repair cost.");
         }
 
         private static SimulationWorld CreateSandboxWorld()

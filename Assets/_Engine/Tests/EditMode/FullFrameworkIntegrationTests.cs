@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,6 +10,7 @@ using Cnc.Rendering;
 using Cnc.Simulation;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Cnc.Tests.EditMode
 {
@@ -198,8 +200,8 @@ namespace Cnc.Tests.EditMode
             }
         }
 
-        [Test]
-        public void MapViewAssembler_BuildsChunkedTerrainWaterAndRoads_AndDisposesCleanly()
+        [UnityTest]
+        public IEnumerator MapViewAssembler_BuildsChunkedTerrainWaterAndRoads_AndDisposesCleanly()
         {
             string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
             using var scope = new DisposableScope("MapViewTest");
@@ -210,7 +212,13 @@ namespace Cnc.Tests.EditMode
             var assets = new AssetProvider(fs, scope, sink);
             var pool = new MaterialPool(db, assets, scope, sink);
 
-            var assembled = MapViewAssembler.AssembleAsync(map, db, assets, pool, null, scope).GetAwaiter().GetResult();
+            var assembleTask = MapViewAssembler.AssembleAsync(map, db, assets, pool, null, scope);
+            while (!assembleTask.IsCompleted)
+            {
+                yield return null;
+            }
+            Assert.IsFalse(assembleTask.IsFaulted, assembleTask.Exception?.ToString());
+            var assembled = assembleTask.Result;
 
             Assert.IsFalse(sink.HasErrors, string.Join("\n", sink.Snapshot()));
             Assert.IsNotNull(assembled.Root);

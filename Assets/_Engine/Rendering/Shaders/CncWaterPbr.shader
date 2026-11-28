@@ -113,75 +113,88 @@ Shader "CNC/WaterPbr"
                 float waterEyeDepth = unity_OrthoParams.w > 0.5
                     ? lerp(_ProjectionParams.y, _ProjectionParams.z, orthoWater01)
                     : LinearEyeDepth(input.positionCS.z, _ZBufferParams);
-                float waterDepth = max(0.0, sceneEyeDepth - waterEyeDepth);
+                float eyeDepthDiff = max(0.0, sceneEyeDepth - waterEyeDepth);
+                // 通过深度图还原水底世界坐标并提取真实世界垂直水深，彻底消除斜视角与陡墙上的欠采样 1px 白线伪影
+                float3 scenePosWS = ComputeWorldSpacePosition(screenUV, rawDepth, UNITY_MATRIX_I_VP);
+                bool validDepthHit =
+                #if defined(UNITY_REVERSED_Z)
+                    rawDepth > 0.0001;
+                #else
+                    rawDepth < 0.9999;
+                #endif
+                float verticalDepth = validDepthHit ? max(0.0, input.positionWS.y - scenePosWS.y) : eyeDepthDiff;
+                float waterDepth = min(eyeDepthDiff, verticalDepth);
 
                 float t = _Time.y * _WaveParams.z;
                 float sc = _WaveParams.y * 2.4;
 
-                // Use FOV-compensated logical altitude so 26-deg telephoto keeps crisp ripples matching 42-deg 3D view.
+                // Use FOV-compensated logical altitude so 20-deg telephoto keeps crisp ripples matching 42-deg 3D view.
                 float actualFocusDist = max(1.0, distance(_WorldSpaceCameraPos.xyz, _CncCameraFocusPos.xyz));
                 float logicalFocusAlt = _CncCameraFocusPos.w > 1.0 ? _CncCameraFocusPos.w : waterEyeDepth * 0.72;
                 float logicalWaterDist = unity_OrthoParams.w > 0.5
                     ? logicalFocusAlt
                     : waterEyeDepth * (logicalFocusAlt / actualFocusDist);
-                // 将近景与高空双尺度过渡延展至 62m..195m，确保大人口 195m 视角下海面仍有生动大涌浪流动
                 float highAltT = saturate((logicalWaterDist - 62.0) / 135.0);
-                float chopFade = lerp(1.0, 0.36, highAltT);
+                float chopFade = lerp(1.0, 0.42, highAltT);
                 float2 wp = input.positionWS.xz;
-                float2 wpWarp = wp + float2(CncWaterNoise(wp * 0.017 + 3.1) - 0.5, CncWaterNoise(wp * 0.019 + 7.7) - 0.5) * 9.5;
-                // 宏观定向流动海浪带（波长 20-42m），支撑 195m 大团战视角下的清晰动态海流
-                float nMacro = CncWaterNoise(CncRotateUV(wpWarp * 0.022, 0.43h) + float2(t * 0.105, -t * 0.080));
-                float nSwell = CncWaterNoise(CncRotateUV(wpWarp * 0.062, -0.71h) + float2(-t * 0.175, t * 0.135));
-                float nWaveTrain = sin(dot(wpWarp, float2(0.13, 0.10)) - t * 1.40 + (nMacro - 0.5) * 3.4) * 0.5 + 0.5;
-                float n1 = CncWaterNoise(wp * (sc * 0.82) + float2(t * 0.44, -t * 0.34));
-                float n2 = CncWaterNoise(wp * (sc * 2.15) + float2(-t * 0.78, t * 0.60));
-                float n3 = CncWaterNoise(wp * (sc * 4.65) + float2(t * 1.02, t * 0.75));
-                float nCap = CncWaterNoise(CncRotateUV(wp * (sc * 7.4), 0.52h) + float2(-t * 1.18, t * 0.92));
+                float2 wpWarp = wp + float2(CncWaterNoise(wp * 0.022 + 3.1) - 0.5, CncWaterNoise(wp * 0.024 + 7.7) - 0.5) * 7.5;
+                float nMacro = CncWaterNoise(CncRotateUV(wpWarp * 0.026, 0.43h) + float2(t * 0.105, -t * 0.080)) * 0.55
+                             + CncWaterNoise(CncRotateUV(wpWarp * 0.036, -1.12h) + float2(-t * 0.078, -t * 0.064)) * 0.45;
+                float nSwell = CncWaterNoise(CncRotateUV(wpWarp * 0.068, -0.71h) + float2(-t * 0.175, t * 0.135));
+                float nWaveTrain = sin(dot(wpWarp, float2(0.15, 0.11)) - t * 1.45 + (nMacro - 0.5) * 3.0) * 0.5 + 0.5;
+                // 连续平滑双层微浪 + 交叉短波涌动（完全平滑导数，带来灵动港湾微浪棱面而绝不产生白色折线刮痕）
+                float n1 = CncWaterNoise(CncRotateUV(wp * (sc * 0.85), 0.35h) + float2(t * 0.40, -t * 0.30));
+                float n2 = CncWaterNoise(CncRotateUV(wp * (sc * 1.75), -0.68h) + float2(-t * 0.54, t * 0.42));
+                float n3 = CncWaterNoise(wp * (sc * 3.15) + float2(t * 0.70, t * 0.52));
+                float chopSinA = sin(dot(wp, float2(0.82, 0.56)) + t * 1.85 + n1 * 2.6) * 0.5 + 0.5;
+                float chopSinB = sin(dot(wp, float2(-0.54, 0.94)) - t * 1.55 + n2 * 2.4) * 0.5 + 0.5;
 
-                float2 wUvA = wp * 0.055 + float2(t * 0.044, -t * 0.032);
-                float2 wUvB = CncRotateUV(wp * 0.155, 0.62h) + float2(-t * 0.068, t * 0.050);
-                // 微提近景短波法线锐度，同时在高空将权重平滑交接给宏观涌浪
-                half3 bumpA = CncSampleAntiTilingNormal(TEXTURE2D_ARGS(_BumpMap, sampler_CncLinearRepeat), wUvA, (half)lerp(0.98, 0.76, highAltT), 0.94h, 0.50h);
-                half3 bumpB = CncSampleAntiTilingNormal(TEXTURE2D_ARGS(_DetailBumpMap, sampler_CncLinearRepeat), wUvB, (half)lerp(0.78, 0.32, highAltT), 0.73h, 0.46h);
+                float2 wUvA = wp * 0.068 + float2(t * 0.042, -t * 0.030);
+                float2 wUvB = CncRotateUV(wp * 0.155, 0.62h) + float2(-t * 0.056, t * 0.044);
+                half3 bumpA = CncSampleAntiTilingNormal(TEXTURE2D_ARGS(_BumpMap, sampler_CncLinearRepeat), wUvA, (half)lerp(1.24, 0.95, highAltT), 0.94h, 0.50h);
+                half3 bumpB = CncSampleAntiTilingNormal(TEXTURE2D_ARGS(_DetailBumpMap, sampler_CncLinearRepeat), wUvB, (half)lerp(0.84, 0.44, highAltT), 0.73h, 0.46h);
                 bumpB.xy = (half2)CncRotateUV(bumpB.xy, -0.62h);
 
-                float macroGain = lerp(1.0, 1.72, highAltT);
-                float nx = ((nSwell - 0.5) * 0.27 + (nWaveTrain - 0.5) * 0.16) * macroGain + (n1 - 0.5) * 0.22 + (float)(bumpA.x + bumpB.x) * 0.34
-                         + ((n2 - 0.5) * 0.16 + (n3 - 0.5) * 0.09 + (nCap - 0.5) * 0.04) * chopFade;
-                float nz = ((nMacro - 0.5) * 0.25 + (nWaveTrain - 0.5) * 0.14) * macroGain + (n1 - 0.5) * 0.20 + (float)(bumpA.y + bumpB.y) * 0.34
-                         + ((n2 - 0.5) * 0.18 + (n3 - 0.5) * 0.09 - (nCap - 0.5) * 0.04) * chopFade;
+                float macroGain = lerp(0.72, 1.20, highAltT);
+                float localNx = (n1 - 0.5) * 0.24 + (chopSinA - 0.5) * 0.14 * chopFade + (float)(bumpA.x + bumpB.x) * 0.46
+                              + ((n2 - 0.5) * 0.16 + (n3 - 0.5) * 0.05) * chopFade;
+                float localNz = (n1 - 0.5) * 0.22 + (chopSinB - 0.5) * 0.14 * chopFade + (float)(bumpA.y + bumpB.y) * 0.46
+                              + ((n2 - 0.5) * 0.16 + (n3 - 0.5) * 0.05) * chopFade;
+                float nx = ((nSwell - 0.5) * 0.09 + (nWaveTrain - 0.5) * 0.075) * macroGain + localNx;
+                float nz = ((nMacro - 0.5) * 0.085 + (nWaveTrain - 0.5) * 0.065) * macroGain + localNz;
                 half3 normalWS = normalize(half3(-nx, 1.0h, -nz));
 
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half ndotv = saturate(dot(normalWS, viewDirWS));
-                half fresnel = 0.04h + 0.96h * pow(1.0h - ndotv, 3.2h);
+                half fresnel = 0.04h + 0.96h * pow(1.0h - ndotv, 3.4h);
 
-                float absorption = 1.0 - exp(-waterDepth / max(0.2, _WaveParams.w));
+                // 三段海港深度色彩：近岸浅滩清澈碧青，入海迅速沉降为沉稳饱满的深海藏青蓝
+                float absorption = 1.0 - exp(-waterDepth / max(0.35, _WaveParams.w * 0.55));
                 half3 waterTint = lerp(_ShallowColor.rgb, _DeepColor.rgb, (half)absorption);
-                // 拉高波峰亮青与波谷深藏青的反差，并在高空强化宏观流动涌浪明暗带
-                half macroMotion = lerp(0.76h, 1.24h, (half)(nMacro * 0.42 + nSwell * 0.33 + nWaveTrain * 0.25));
-                half chopShade = lerp(1.0h, lerp(0.78h, 1.22h, (half)(n1 * 0.42 + n2 * 0.36 + n3 * 0.16 + nCap * 0.06)), (half)chopFade);
-                waterTint *= lerp(lerp(0.84h, 1.16h, (half)(nMacro * 0.55 + nSwell * 0.45)), macroMotion, (half)highAltT) * chopShade;
-                half waveSlope = saturate((half)(-nx * 0.72 + nz * 0.55) * 2.8h + 0.5h);
-                half crestLight = smoothstep(0.40h, 0.82h, waveSlope) * (half)lerp(0.68, 1.0, chopFade);
-                waterTint += (_ShallowColor.rgb * 1.18h + half3(0.05h, 0.10h, 0.12h)) * crestLight * 0.26h;
+                half macroMotion = lerp(0.90h, 1.10h, (half)(nMacro * 0.45 + nSwell * 0.33 + nWaveTrain * 0.22));
+                half chopShade = lerp(1.0h, lerp(0.87h, 1.13h, (half)(n1 * 0.38 + n2 * 0.26 + chopSinA * 0.20 + chopSinB * 0.16)), (half)chopFade);
+                waterTint *= lerp(lerp(0.94h, 1.06h, (half)(nMacro * 0.55 + nSwell * 0.45)), macroMotion, (half)highAltT) * chopShade;
+                half waveSlope = saturate((half)(-localNx * 0.72 + localNz * 0.58) * 2.4h + 0.5h);
+                half crestLight = smoothstep(0.48h, 0.88h, waveSlope) * (half)lerp(0.55, 0.95, chopFade);
+                waterTint += _ShallowColor.rgb * crestLight * 0.17h;
 
-                float shallowMask = 1.0 - smoothstep(0.25, 2.35, waterDepth);
-                float2 refractUV = saturate(screenUV + normalWS.xz * _OpticalParams.x * saturate(waterDepth * 0.5) * shallowMask);
+                // 近岸 2.4m 浅水折射，透出清晰水下护岸石基
+                float shallowMask = 1.0 - smoothstep(0.05, 2.45, waterDepth);
+                float2 refractUV = saturate(screenUV + normalWS.xz * _OpticalParams.x * saturate(waterDepth * 0.35) * shallowMask);
                 half3 underWater = (half3)SampleSceneColor(refractUV);
 
                 float2 cUv1 = float2(wp.x * 0.68 - wp.y * 0.46, wp.x * 0.46 + wp.y * 0.68);
                 float2 cUv2 = float2(wp.x * 0.52 + wp.y * 0.73, -wp.x * 0.73 + wp.y * 0.52);
                 float c1 = 1.0 - abs(CncWaterNoise(cUv1 + float2(t * 0.24, -t * 0.19)) * 2.0 - 1.0);
                 float c2 = 1.0 - abs(CncWaterNoise(cUv2 + float2(-t * 0.21, t * 0.27)) * 2.0 - 1.0);
-                half causticWave = (half)pow(saturate(c1 * c2 * 1.35), 2.2);
+                half causticWave = (half)pow(saturate(c1 * c2 * 1.30), 2.2);
                 half causticMask = (half)shallowMask * (half)_OpticalParams.y;
-                underWater += _ShallowColor.rgb * causticWave * causticMask * 0.26h;
+                underWater += _ShallowColor.rgb * causticWave * causticMask * 0.18h;
 
-                half waterOpacity = saturate(1.0h - (half)shallowMask * 0.76h);
+                half waterOpacity = saturate(1.0h - (half)shallowMask * 0.48h);
                 half3 baseCol = lerp(underWater, waterTint, waterOpacity);
 
-                // 使用 URP 三参数主光采样并加入阴影视锥 UV 边界守卫，彻底杜绝拖拽视角时阴影边框拉丝灰线
+                // 使用 URP 三参数主光采样并加入阴影视锥 UV 边界守卫
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 Light mainLight = GetMainLight(shadowCoord, input.positionWS, half4(1.0h, 1.0h, 1.0h, 1.0h));
                 bool shadowInBounds = !BEYOND_SHADOW_FAR(shadowCoord) &&
@@ -189,63 +202,66 @@ Shader "CNC/WaterPbr"
                     shadowCoord.y > 0.004 && shadowCoord.y < 0.996;
                 half safeShadow = shadowInBounds ? (half)mainLight.shadowAttenuation : 1.0h;
 
-                // 加深护岸墙脚与桥墩邻近水面的接触倒影暗带，增强石墙入水厚重感
-                half shoreWallAo = lerp(0.62h, 1.0h, (half)smoothstep(0.18, 3.8, waterDepth));
-                half shadowTint = lerp(0.36h, 1.0h, safeShadow);
-                half waveDiffuse = saturate(dot(normalWS, mainLight.direction) * 0.55h + 0.54h);
-                half3 col = baseCol * (mainLight.color * 0.50h + 0.50h) * shadowTint * shoreWallAo * lerp(0.78h, 1.22h, waveDiffuse);
+                half4 fowVisSample = CncSampleFogVisibility(input.positionWS);
+                half fowSpecGate = lerp(0.28h, 1.0h, fowVisSample.x);
 
-                // 在涌浪迎光面叠加克制的深海青蓝次表面透光，避免刺眼荧光感
-                half sssDir = saturate(dot(-viewDirWS, normalize(mainLight.direction + normalWS * 0.65h)));
-                half waveSss = pow(sssDir, 2.6h) * crestLight * safeShadow;
-                col += half3(0.07h, 0.30h, 0.38h) * mainLight.color * waveSss * 0.22h;
+                half shoreWallAo = lerp(0.74h, 1.0h, (half)smoothstep(0.15, 2.4, waterDepth));
+                half shadowTint = lerp(0.50h, 1.0h, safeShadow);
+                half waveDiffuse = saturate(dot(normalWS, mainLight.direction) * 0.60h + 0.48h);
+                half3 col = baseCol * (mainLight.color * 0.52h + 0.45h) * shadowTint * shoreWallAo * lerp(0.72h, 1.28h, waveDiffuse);
 
-                // 适度混入 128 级天空云带倒影，避免把深海洗白同时保留通透明暗层次
+                // 迎光微浪波峰清透青蓝透光
+                half sssDir = saturate(dot(-viewDirWS, normalize(mainLight.direction + normalWS * 0.60h)));
+                half waveSss = pow(sssDir, 2.5h) * crestLight * safeShadow;
+                col += half3(0.07h, 0.30h, 0.42h) * mainLight.color * waveSss * 0.26h;
+
+                // 清脆的晴空微浪天光倒影，波谷沉稳深蓝、迎光波面微泛清透天光
                 half3 reflDir = reflect(-viewDirWS, normalWS);
                 reflDir.y = abs(reflDir.y) * 0.88h + 0.06h;
-                half3 envRefl = SAMPLE_TEXTURECUBE_LOD(_CncEnvCubemap, sampler_CncEnvCubemap, reflDir, 1.10).rgb * 0.80h;
-                half reflWeight = saturate(lerp(0.08h, 0.42h, fresnel)) * lerp(0.50h, 1.0h, safeShadow) * shoreWallAo;
+                half3 envRefl = SAMPLE_TEXTURECUBE_LOD(_CncEnvCubemap, sampler_CncEnvCubemap, reflDir, 1.55).rgb * 0.82h;
+                half reflWeight = saturate(lerp(0.09h, 0.40h, fresnel)) * lerp(0.58h, 1.0h, safeShadow) * shoreWallAo * lerp(0.50h, 1.0h, fowVisSample.x);
                 col = lerp(col, envRefl, reflWeight);
 
-                // 克制但有颗粒感的波峰银光，配合双尺度波浪让近景与高空皆有生动波光
-                half specDetailWeight = (half)lerp(0.55, 1.0, chopFade);
-                half specNx = (half)((n1 - 0.5) * 0.16 + (nWaveTrain - 0.5) * 0.10 * highAltT) + (bumpA.x + bumpB.x) * 0.28h + (half)((n2 - 0.5) * 0.15 + (n3 - 0.5) * 0.09 + (nCap - 0.5) * 0.04) * specDetailWeight;
-                half specNz = (half)((n1 - 0.5) * 0.14 + (nWaveTrain - 0.5) * 0.08 * highAltT) + (bumpA.y + bumpB.y) * 0.28h + (half)((n2 - 0.5) * 0.14 - (n3 - 0.5) * 0.10 + (nCap - 0.5) * 0.04) * specDetailWeight;
+                // 精准对齐 42° 太阳 + 48° 俯视角的碎金针尖闪点（独立点状星闪，无长条划痕）
+                half specDetailWeight = (half)lerp(0.62, 1.0, chopFade);
+                half specNx = (bumpA.x + bumpB.x) * 0.56h + (half)((n2 - 0.5) * 0.22 + (chopSinA - 0.5) * 0.14) * specDetailWeight;
+                half specNz = (bumpA.y + bumpB.y) * 0.56h + (half)((n2 - 0.5) * 0.22 + (chopSinB - 0.5) * 0.14) * specDetailWeight;
                 half3 specNormal = normalize(half3(-specNx * 1.48h, 1.0h, -specNz * 1.48h));
                 half3 halfDir = normalize(mainLight.direction + viewDirWS);
                 half ndoth = saturate(dot(specNormal, halfDir));
-                half glintBreak = smoothstep(0.28h, 0.78h, (half)(n2 * 0.50 + n3 * 0.34 + nCap * 0.16));
-                half glintDot = pow(smoothstep(0.88h, 0.990h, ndoth), 3.0h);
-                half sunGlint = glintDot * lerp(0.18h, 1.0h, glintBreak) * 0.44h * specDetailWeight;
-                half sunSheen = pow(ndoth, 16.0h) * 0.06h;
-                half3 specContrib = min(half3(0.46h, 0.44h, 0.40h), mainLight.color * (sunGlint + sunSheen));
-                col += specContrib * safeShadow;
+                // 独立双高频圆点相乘，确保闪点呈干净细碎的针尖星芒
+                float spA = CncWaterNoise(wp * 1.35 + float2(t * 0.65, -t * 0.50));
+                float spB = CncWaterNoise(CncRotateUV(wp * 2.05, 0.78h) + float2(-t * 0.58, t * 0.72));
+                half sparkleMask = pow(smoothstep(0.36h, 0.74h, (half)(spA * spB)), 1.9h);
+                half glintDot = pow(smoothstep(0.78h, 0.955h, ndoth), 2.3h);
+                half sunGlint = glintDot * sparkleMask * 1.45h * specDetailWeight;
+                half sunSheen = pow(ndoth, 18.0h) * 0.11h;
+                half3 specContrib = min(half3(0.86h, 0.85h, 0.80h), mainLight.color * (sunGlint + sunSheen));
+                col += specContrib * safeShadow * fowSpecGate;
 
-                // 收窄并打散护岸贴壁白沫为自然拍岸碎浪点，消除平滑等宽双白线描边感
-                float shoreNoise = CncWaterNoise(wp * 0.65 + float2(t * 0.22, -t * 0.18)) * 0.45
-                                 + CncWaterNoise(wp * 2.20 + float2(-t * 0.42, t * 0.34)) * 0.35
-                                 + CncWaterNoise(wp * 5.80 + float2(t * 0.58, -t * 0.50)) * 0.20;
-                float edgeDepth = waterDepth + (shoreNoise - 0.5) * 0.55;
+                // 白沫严格限定在护岸/桥墩交界窄带（Shore-Only Intersection Foam），开阔海面保持干净清澈
+                float shoreNoise = CncWaterNoise(wp * 0.55 + float2(t * 0.20, -t * 0.16)) * 0.50
+                                 + CncWaterNoise(wp * 1.60 + float2(-t * 0.32, t * 0.25)) * 0.32
+                                 + CncWaterNoise(wp * 3.60 + float2(t * 0.42, -t * 0.34)) * 0.18;
+                float contactDepth = waterDepth + (shoreNoise - 0.5) * 0.65;
+                float edgeDepth = waterDepth + (shoreNoise - 0.5) * 1.25;
 
-                half lacyMask = (half)smoothstep(0.42, 0.82, shoreNoise);
-                half foamBreak = (half)lerp(0.20, 1.0, smoothstep(0.40, 0.82, nSwell * 0.45 + shoreNoise * 0.55));
-                // 仅保留紧凑断续的 0..0.38m 拍岸碎沫，让石墙入水潮痕与暗影自然显露
-                half shoreEdge = (half)saturate(1.0 - smoothstep(0.0, 0.38, edgeDepth)) * lerp(0.18h, 0.92h, lacyMask);
-                // 区分浅滩涉水细微波纹泡沫与外海稍深处的破碎涌浪白头
-                half wavePhaseA = (half)(sin(waterDepth * 4.8 - t * 1.9 + shoreNoise * 3.6) * 0.5 + 0.5);
-                half wavePhaseB = (half)(sin(waterDepth * 8.4 - t * 2.7 - shoreNoise * 2.8) * 0.5 + 0.5);
-                half oceanSurfDepthMask = (half)(smoothstep(0.55, 1.10, waterDepth) * (1.0 - smoothstep(1.05, 1.85, waterDepth)));
-                half surfCrests = (pow(wavePhaseA, 3.6h) * 0.42h + pow(wavePhaseB, 4.2h) * 0.28h) * oceanSurfDepthMask;
-                half fordRipple = (half)(smoothstep(0.16, 0.34, waterDepth) * (1.0 - smoothstep(0.32, 0.62, waterDepth)))
-                                * pow(wavePhaseB, 4.2h) * lacyMask * 0.10h;
+                half contactRim = (half)(1.0 - smoothstep(0.0, 1.15, contactDepth)) * lerp(0.55h, 1.0h, (half)shoreNoise);
+                half lacyMask = (half)smoothstep(0.38, 0.78, shoreNoise);
+                half foamBreak = (half)lerp(0.38, 1.0, smoothstep(0.34, 0.78, nSwell * 0.45 + shoreNoise * 0.55));
+                half shoreEdge = (half)saturate(1.0 - smoothstep(0.0, 2.25, edgeDepth)) * lerp(0.18h, 0.82h, lacyMask) * foamBreak;
 
-                half foam = saturate(((shoreEdge * 0.92h + surfCrests * lacyMask) * foamBreak + fordRipple) * (half)_OpticalParams.z);
-                // 使用带边界守卫的安全阴影系数调制泡沫亮度，防止远景泡沫带出现阴影视锥边框线
-                col = lerp(col, _FoamColor.rgb * (0.86h + 0.14h * safeShadow), foam);
+                // 紧贴岸边的外圈微拍岸细浪线
+                half wavePhaseA = (half)(sin(waterDepth * 3.4 - t * 2.0 + shoreNoise * 3.8) * 0.5 + 0.5);
+                half oceanSurfDepthMask = (half)(smoothstep(0.95, 1.75, waterDepth) * (1.0 - smoothstep(1.95, 3.0, waterDepth)));
+                half surfCrests = pow(wavePhaseA, 4.8h) * oceanSurfDepthMask * lacyMask * foamBreak * 0.28h;
+
+                half foam = saturate((max(contactRim * 0.86h, shoreEdge) + surfCrests) * (half)_OpticalParams.z);
+                col = lerp(col, _FoamColor.rgb * (0.88h + 0.12h * safeShadow), foam);
 
                 col *= CncSampleCloudShadow(input.positionWS);
                 col = CncApplyHeightDistanceFog(col, input.positionWS);
-                half alpha = saturate((half)(waterDepth / 0.26) + shoreEdge * 0.75h + 0.24h);
+                half alpha = saturate((half)(waterDepth / 0.14) + max(contactRim, shoreEdge) * 0.90h + 0.42h);
                 return half4(col, alpha);
             }
             ENDHLSL

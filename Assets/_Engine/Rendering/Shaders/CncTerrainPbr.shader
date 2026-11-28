@@ -214,9 +214,10 @@ Shader "CNC/TerrainPbr"
                     normalTSAcc += CncSampleAntiTilingNormal(TEXTURE2D_ARGS(_Layer3Normal, sampler_CncLinearRepeat), uv3, (half)_LayerNormalScales.w, rotRad, antiBlend) * w.a;
                 }
 
-                // Rotated micro-relief normal with XY tangent-space counter-rotation (zero washboard striping)
-                float2 detUv = CncRotateUV(uv0 * 2.63 + float2(0.41, 0.19), 0.92h);
-                half3 detN = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer0Normal, sampler_CncLinearRepeat, detUv), 0.28h);
+                // 大幅降低二次旋转细节法线强度，消除沙地在低角度侧光下干涉产生的密集虫纹沟壑
+                float2 detUv = CncRotateUV(uv0 * 1.85 + float2(0.41, 0.19), 0.92h);
+                // 仅保留极轻微颗粒微表面法线，维持微缩沙盘台面细腻温润质感
+                half3 detN = UnpackNormalScale(SAMPLE_TEXTURE2D(_Layer0Normal, sampler_CncLinearRepeat, detUv), 0.07h);
                 detN.xy = (half2)CncRotateUV(detN.xy, -0.92h);
                 normalTSAcc = normalize(half3(normalTSAcc.xy + detN.xy, max(0.25h, normalTSAcc.z)));
                 half detH = SAMPLE_TEXTURE2D(_Layer0Height, sampler_CncLinearRepeat, detUv).r;
@@ -236,32 +237,33 @@ Shader "CNC/TerrainPbr"
                 albedo *= lerp(half3(1.0h, 1.0h, 1.0h), meadowTint, w.r);
                 roughness = saturate(roughness + (dryGrassMask * 0.05h - coolCloverMask * 0.03h) * w.r * isGrassBase);
 
-                // 2) Channel-neutral zero-mean terrain macro & micro relief variation (preserves exact authored material albedo/hue)
-                half macroVar = (half)lerp(0.95, 1.05, fbmMacro * 0.65 + fbmMid * 0.35);
-                half microVar = lerp(0.92h, 1.08h, detH) * (half)lerp(0.96, 1.04, fbmFine);
-                albedo *= macroVar * microVar;
-                aoAcc *= lerp(0.90h, 1.04h, detH);
-                roughness = saturate(roughness + (0.5h - detH) * 0.12h);
+                // 通用低频宏观变化（Macro Variation：色阶 + 轻微冷暖色相 + 粗糙度双调制，沙漠/雪地/都市所有主题插件通用）
+                half macroBlend = (half)(fbmMacro * 0.68 + fbmMid * 0.32);
+                half macroVar = lerp(0.90h, 1.07h, macroBlend);
+                // 极克制的宏观暖阳脊 vs 压实微凉谷色温差，打破大片单色平铺空旷感而不改主色相
+                half3 macroTempTint = lerp(half3(0.975h, 0.985h, 1.015h), half3(1.025h, 1.005h, 0.965h), macroBlend);
+                // 保持细腻微缩砂砾微差而不再拉出黑褐色沟谷
+                half microVar = lerp(0.96h, 1.04h, detH) * (half)lerp(0.97, 1.03, fbmFine);
+                albedo *= macroVar * microVar * macroTempTint;
+                // 温和叠加微起伏遮蔽与宏观松紧粗糙度变化
+                aoAcc *= lerp(0.94h, 1.03h, detH);
+                roughness = saturate(roughness + (0.5h - detH) * 0.06h + (macroBlend - 0.5h) * 0.14h);
 
-                // 3) Subtle compacted roughness on road/causeway channels without mutating albedo color
+                // 3) 道路/滨水步道压实粗糙度 + 内缘接缝接触压暗（Grounding Edge AO，让硬质步道自然嵌入地面而非生硬贴片）
                 if (splat.b > 0.04h || w.b > 0.04h)
                 {
                     half causewayDeck = smoothstep(0.68h, 0.88h, splat.b);
                     roughness = lerp(roughness, 0.78h, causewayDeck * 0.50h);
+                    half promenadeSeam = splat.b * (1.0h - splat.b) * 4.0h;
+                    aoAcc *= lerp(1.0h, 0.89h, promenadeSeam * (half)lerp(0.75, 1.0, fbmMid));
                 }
 
-                // 4) 在林带树冠下方自然过渡出深绿林下草坪底床（严格排除带道路权重的矿坑与岸坡）
-                float dryAboveWater = input.positionWS.y - _WaterShoreParams.x;
-                half forestTurfMask = smoothstep(0.36h, 0.64h, splat.a)
-                                    * (1.0h - smoothstep(0.03h, 0.12h, splat.b))
-                                    * (half)smoothstep(1.8, 3.0, dryAboveWater)
-                                    * (1.0h - isGrassBase);
-                if (forestTurfMask > 0.01h)
+                // 4) 严格保持地形四通道完全由 Biome 主题插件材质驱动（移除硬编码绿草色，确保沙漠/雪地/都市插件正交纯净）
+                // 仅在树林/生态通道 (splat.a) 内部叠加温和的林下接触微遮蔽，增强植被接地立体感而不篡改固有色相
+                if (splat.a > 0.15h && splat.b < 0.12h)
                 {
-                    half3 turfCol = lerp(half3(0.24h, 0.34h, 0.16h), half3(0.36h, 0.48h, 0.22h), (half)fbmMid);
-                    albedo = lerp(albedo, turfCol * microVar, forestTurfMask * 0.82h);
-                    roughness = lerp(roughness, 0.90h, forestTurfMask * 0.65h);
-                    aoAcc *= lerp(1.0h, 0.84h, forestTurfMask);
+                    half groveCoreAo = smoothstep(0.28h, 0.82h, splat.a) * (1.0h - smoothstep(0.04h, 0.12h, splat.b));
+                    aoAcc *= lerp(1.0h, 0.90h, groveCoreAo);
                 }
 
                 half ao = lerp(1.0h, aoAcc, aoStrength);

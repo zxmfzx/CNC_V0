@@ -33,6 +33,8 @@ namespace Cnc.Rendering
         private readonly Material _contactShadowMat;
         private readonly Mesh _contactShadowQuadMesh;
         private readonly WaterInteractionRenderer _waterInteraction;
+        private readonly ScatterPoolInstancer _scatterInstancer;
+        private readonly BridgeVisualController _bridgeVisuals;
 
         public int ActiveEntityViewCount => _entityViews.Count;
         public int PendingSpawnCount => _pendingSpawns.Count;
@@ -44,7 +46,9 @@ namespace Cnc.Rendering
             DataDrivenFxAndAudioSystem fxAudio,
             Transform parent,
             DisposableScope scope,
-            WaterInteractionRenderer waterInteraction = null)
+            WaterInteractionRenderer waterInteraction = null,
+            ScatterPoolInstancer scatterInstancer = null,
+            BridgeVisualController bridgeVisuals = null)
         {
             _world = world ?? throw new ArgumentNullException(nameof(world));
             _assets = assets ?? throw new ArgumentNullException(nameof(assets));
@@ -52,6 +56,8 @@ namespace Cnc.Rendering
             _fxAudio = fxAudio;
             _scope = scope ?? throw new ArgumentNullException(nameof(scope));
             _waterInteraction = waterInteraction;
+            _scatterInstancer = scatterInstancer;
+            _bridgeVisuals = bridgeVisuals;
 
             var go = new GameObject("CNC_EntityViews");
             if (parent != null) go.transform.SetParent(parent, false);
@@ -74,8 +80,23 @@ namespace Cnc.Rendering
             {
                 var ev = events[i];
                 var pos = new Vector3(ev.Position.X, ev.Position.Y, ev.Position.Z);
-                if (ev.Kind == SimEventKind.ProjectileImpacted)
+                if (ev.Kind == SimEventKind.EntitySpawned)
                 {
+                    if (_scatterInstancer != null && _world.TryGetEntity(ev.SourceEntityId, out var spawnedEnt) && spawnedEnt.IsStructure)
+                    {
+                        SimulationWorld.GetStructureFootprintMeters(spawnedEnt.Spec, out float wm, out float hm);
+                        _scatterInstancer.OnStructurePlaced(pos, wm, hm);
+                    }
+                }
+                else if (ev.Kind == SimEventKind.ProjectileImpacted)
+                {
+                    float blastRadius = 2.6f;
+                    if (_world.Database.Weapons.TryGetById(ev.TagOrAssetId, out var impWpn) && impWpn.SplashRadiusMeters > 0.1f)
+                    {
+                        blastRadius = Mathf.Max(2.2f, impWpn.SplashRadiusMeters);
+                    }
+                    _scatterInstancer?.OnExplosionImpact(pos, blastRadius);
+
                     if (_waterInteraction != null && _waterInteraction.IsWaterAt(pos.x, pos.z, out float waterY))
                     {
                         var splashPos = new Vector3(pos.x, waterY + 0.05f, pos.z);
@@ -91,6 +112,26 @@ namespace Cnc.Rendering
                         }
                         _fxAudio?.TriggerFx(fxId, pos);
                     }
+                }
+                else if (ev.Kind == SimEventKind.EnvObstacleDestroyed)
+                {
+                    var dir = new Vector3(ev.SecondaryPosition.X, ev.SecondaryPosition.Y, ev.SecondaryPosition.Z);
+                    _scatterInstancer?.OnEnvObstacleDestroyed(ev.TargetEntityId, dir);
+                    if (string.Equals(ev.TagOrAssetId, "Blast", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _fxAudio?.TriggerFx("fx_cannon_explosion", pos);
+                    }
+                }
+                else if (ev.Kind == SimEventKind.BridgeDestroyed)
+                {
+                    _bridgeVisuals?.SetBridgeDestroyed(ev.TargetEntityId, destroyed: true);
+                    _fxAudio?.TriggerFx("fx_cannon_explosion", pos);
+                    _fxAudio?.TriggerFx("fx_water_splash", pos);
+                    _waterInteraction?.SpawnImpactRipple(pos, 9.5f, 1.65f);
+                }
+                else if (ev.Kind == SimEventKind.BridgeRepaired)
+                {
+                    _bridgeVisuals?.SetBridgeDestroyed(ev.TargetEntityId, destroyed: false);
                 }
                 else if (ev.Kind == SimEventKind.WeaponFired)
                 {
@@ -374,11 +415,18 @@ namespace Cnc.Rendering
             return mesh;
         }
 
-        // 按建筑实际占格尺寸异步实例化并挂载通用切角混凝土地基垫板
+        // 按建筑实际占格尺寸与当前主题插件(Biome.HardscapeKit)异步实例化并挂载通用切角混凝土地基垫板
         private async System.Threading.Tasks.Task AttachStructureFoundationPadAsync(Transform parent, EntitySpec spec)
         {
+            string padModelId = "model_prop_diorama_building_pad";
+            if (_world?.Map?.Spec != null && !string.IsNullOrEmpty(_world.Map.Spec.BiomeId) &&
+                _world.Database.Biomes.TryGetById(_world.Map.Spec.BiomeId, out var activeBiome) &&
+                !string.IsNullOrWhiteSpace(activeBiome?.HardscapeKit?.BuildingPadModelId))
+            {
+                padModelId = activeBiome.HardscapeKit.BuildingPadModelId;
+            }
             // 若数据包未提供地基垫板模型则静默跳过，保持向后兼容
-            if (parent == null || spec == null || !_world.Database.Models.TryGetById("model_prop_diorama_building_pad", out var padSpec))
+            if (parent == null || spec == null || !_world.Database.Models.TryGetById(padModelId, out var padSpec))
             {
                 return;
             }

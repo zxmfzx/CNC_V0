@@ -250,6 +250,18 @@ namespace Cnc.Core
         [JsonProperty("shoreWetHeightMeters")] public float ShoreWetHeightMeters { get; init; } = 1.2f;
     }
 
+    public sealed class BiomeHardscapeKitSpec
+    {
+        [JsonProperty("seawallStraightModelId")] public string SeawallStraightModelId { get; init; } = "model_prop_diorama_seawall_straight";
+        [JsonProperty("seawallCornerModelId")] public string SeawallCornerModelId { get; init; } = "model_prop_diorama_seawall_corner";
+        [JsonProperty("bridgeDeckModelId")] public string BridgeDeckModelId { get; init; } = "model_prop_diorama_bridge_deck";
+        [JsonProperty("bridgeDestroyedModelId")] public string BridgeDestroyedModelId { get; init; } = "model_prop_diorama_bridge_destroyed";
+        [JsonProperty("bridgeTJunctionModelId")] public string BridgeTJunctionModelId { get; init; } = "model_prop_diorama_bridge_t_junction";
+        [JsonProperty("bridgeCrossModelId")] public string BridgeCrossModelId { get; init; } = "model_prop_diorama_bridge_cross";
+        [JsonProperty("promenadeLampModelId")] public string PromenadeLampModelId { get; init; } = "model_prop_street_lamp";
+        [JsonProperty("buildingPadModelId")] public string BuildingPadModelId { get; init; } = "model_prop_diorama_building_pad";
+    }
+
     public sealed class BiomeScatterPoolSpec
     {
         [JsonProperty("id")] public string Id { get; init; } = string.Empty;
@@ -259,6 +271,12 @@ namespace Cnc.Core
         [JsonProperty("densityPer100Sqm")] public float DensityPer100Sqm { get; init; } = 0.35f;
         [JsonProperty("scaleRange")] public float[] ScaleRange { get; init; } = new[] { 0.85f, 1.35f };
         [JsonProperty("alignToSlope")] public float AlignToSlope { get; init; } = 0.15f;
+        // 环境层级分类：HardBlocker（巨石硬阻挡）| SoftBlocker（大树步兵可穿/轻车绕行/重坦撞倒）| VisualTopple（路灯灌木撞倒）| VisualClutter（小草压扁）
+        [JsonProperty("layerTier")] public string LayerTier { get; init; } = string.Empty;
+        [JsonProperty("maxHp")] public float MaxHp { get; init; } = 0f;
+        [JsonProperty("crushableLevel")] public int CrushableLevel { get; init; } = 0;
+        [JsonProperty("footprintRadiusMeters")] public float FootprintRadiusMeters { get; init; } = 0f;
+        [JsonProperty("stumpModelId")] public string StumpModelId { get; init; } = string.Empty;
     }
 
     public sealed class BiomeSpec : IIdentifiableSpec
@@ -270,6 +288,7 @@ namespace Cnc.Core
         [JsonProperty("terrainLayers")] public List<BiomeTerrainLayerSpec> TerrainLayers { get; init; } = new List<BiomeTerrainLayerSpec>();
         [JsonProperty("cliff")] public BiomeCliffSpec Cliff { get; init; } = new BiomeCliffSpec();
         [JsonProperty("water")] public BiomeWaterSpec Water { get; init; } = new BiomeWaterSpec();
+        [JsonProperty("hardscapeKit")] public BiomeHardscapeKitSpec HardscapeKit { get; init; } = new BiomeHardscapeKitSpec();
         [JsonProperty("scatterPools")] public List<BiomeScatterPoolSpec> ScatterPools { get; init; } = new List<BiomeScatterPoolSpec>();
     }
 

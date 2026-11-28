@@ -5,6 +5,7 @@ using System.Linq;
 using Cnc.AgentBridge;
 using Cnc.Core;
 using Cnc.MapData;
+using Cnc.Rendering;
 using Cnc.Simulation;
 using NUnit.Framework;
 
@@ -264,6 +265,78 @@ namespace Cnc.Tests.EditMode
                 if (Directory.Exists(tempDir))
                 {
                     Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void HarborThemePlugins_AreOrthogonalCompleteAndDeterministicallySolvable()
+        {
+            string packsRoot = ContentPacksPathResolver.ResolveDefaultRoot();
+            var sink = new DiagnosticSink();
+            var fs = new PackFileSystem(packsRoot, sink);
+            var db = ContentDatabase.Load(fs, sink);
+            Assert.IsFalse(sink.HasErrors, string.Join("\n", sink.Snapshot()));
+            Assert.IsFalse(sink.HasWarnings, string.Join("\n", sink.Snapshot()));
+
+            var map = MapPackageLoader.Load(fs, "ra2_island_fortress", sink);
+            Assert.IsNotNull(map);
+
+            string[] harborThemes =
+            {
+                "biome_ra2_archipelago",
+                "biome_ra2_arctic_harbor",
+                "biome_ra2_urban_harbor"
+            };
+
+            foreach (string biomeId in harborThemes)
+            {
+                Assert.IsTrue(db.Biomes.TryGetById(biomeId, out var biome), $"Missing harbor theme plugin '{biomeId}'.");
+                Assert.IsFalse(string.IsNullOrEmpty(biome.DefaultStyleId), $"Theme '{biomeId}' must declare defaultStyleId.");
+                Assert.IsTrue(db.Styles.ContainsId(biome.DefaultStyleId), $"Theme '{biomeId}' defaultStyleId '{biome.DefaultStyleId}' not found.");
+                Assert.IsNotNull(biome.TerrainLayers);
+                Assert.AreEqual(4, biome.TerrainLayers.Count, $"Theme '{biomeId}' must define all 4 R/G/B/A terrain layers.");
+                foreach (var layer in biome.TerrainLayers)
+                {
+                    Assert.IsTrue(db.Materials.ContainsId(layer.MaterialId), $"Theme '{biomeId}' layer '{layer.Channel}' missing material '{layer.MaterialId}'.");
+                }
+                Assert.IsNotNull(biome.Cliff);
+                Assert.IsTrue(db.Materials.ContainsId(biome.Cliff.MaterialId), $"Theme '{biomeId}' missing cliff material '{biome.Cliff.MaterialId}'.");
+
+                Assert.IsNotNull(biome.HardscapeKit, $"Theme '{biomeId}' must define hardscapeKit for seawalls & destructible bridges.");
+                string[] kitModels =
+                {
+                    biome.HardscapeKit.SeawallStraightModelId,
+                    biome.HardscapeKit.SeawallCornerModelId,
+                    biome.HardscapeKit.BridgeDeckModelId,
+                    biome.HardscapeKit.BridgeDestroyedModelId,
+                    biome.HardscapeKit.BridgeTJunctionModelId,
+                    biome.HardscapeKit.BridgeCrossModelId,
+                    biome.HardscapeKit.PromenadeLampModelId,
+                    biome.HardscapeKit.BuildingPadModelId
+                };
+                foreach (string mid in kitModels)
+                {
+                    Assert.IsFalse(string.IsNullOrEmpty(mid), $"Theme '{biomeId}' has an empty hardscapeKit model slot.");
+                    Assert.IsTrue(db.Models.ContainsId(mid), $"Theme '{biomeId}' hardscapeKit model '{mid}' not found.");
+                }
+
+                // Applying any theme plugin onto the same terrain must deterministically solve Tier-2 blockers & Tier-3 clutter
+                var solvedA = EnvironmentLayoutSolver.SolveBiomeScatter(biome, map);
+                var solvedB = EnvironmentLayoutSolver.SolveBiomeScatter(biome, map);
+                Assert.AreEqual(solvedA.Count, solvedB.Count, $"Theme '{biomeId}' scatter placement must be 100% deterministic.");
+                Assert.Greater(solvedA.Count(p => p.Tier == EnvPropLayerTier.SoftBlocker), 10, $"Theme '{biomeId}' must produce SoftBlocker trees.");
+                Assert.Greater(solvedA.Count(p => p.Tier == EnvPropLayerTier.VisualTopple), 10, $"Theme '{biomeId}' must produce VisualTopple bushes/hedges.");
+                foreach (var pool in biome.ScatterPools)
+                {
+                    foreach (string mid in pool.ModelIds)
+                    {
+                        Assert.IsTrue(db.Models.ContainsId(mid), $"Theme '{biomeId}' pool '{pool.Id}' missing model '{mid}'.");
+                    }
+                    if (!string.IsNullOrEmpty(pool.StumpModelId))
+                    {
+                        Assert.IsTrue(db.Models.ContainsId(pool.StumpModelId), $"Theme '{biomeId}' pool '{pool.Id}' missing stump '{pool.StumpModelId}'.");
+                    }
                 }
             }
         }

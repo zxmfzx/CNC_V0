@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "id": "biome_ra2_urban_harbor",
+  "defaultStyleId": "ra2_urban_tactical",
+  "terrainLayers": [
+    {
+      "channel": "R",
+      "materialId": "terrain_ra2_urban_paving"
+    },
+    {
+      "channel": "G",
+      "materialId": "terrain_gravel_coast"
+    },
+    {
+      "channel": "B",
+      "materialId": "terrain_ra2_urban_brick_promenade"
+    },
+    {
+      "channel": "A",
+      "materialId": "terrain_ra2_urban_park_lawn"
+    }
+  ],
+  "cliff": {
+    "materialId": "terrain_cliff_granite",
+    "slopeStartDeg": 19.5,
+    "slopeFullDeg": 29.0,
+    "triplanarTileMeters": 9.5
+  },
+  "water": {
+    "shallowColorHex": "#24869E",
+    "deepColorHex": "#0B355A",
+    "absorptionDepthMeters": 4.2,
+    "refractionStrength": 0.065,
+    "causticsStrength": 0.34,
+    "foamIntensity": 1.05,
+    "waveHeight": 0.09,
+    "waveScale": 0.28,
+    "waveSpeed": 0.65,
+    "shoreWetHeightMeters": 1.35
+  },
+  "hardscapeKit": {
+    "seawallStraightModelId": "model_prop_diorama_seawall_straight",
+    "seawallCornerModelId": "model_prop_diorama_seawall_corner",
+    "bridgeDeckModelId": "model_prop_diorama_bridge_deck",
+    "bridgeDestroyedModelId": "model_prop_diorama_bridge_destroyed",
+    "bridgeTJunctionModelId": "model_prop_diorama_bridge_t_junction",
+    "bridgeCrossModelId": "model_prop_diorama_bridge_cross",
+    "promenadeLampModelId": "model_prop_street_lamp",
+    "buildingPadModelId": "model_prop_diorama_building_pad"
+  },
+  "scatterPools": [
+    {
+      "id": "urban_park_trees",
+      "modelIds": [
+        "model_nature_tree_broadleaf_tall",
+        "model_nature_tree_broadleaf_wide"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.8,
+      "densityPer100Sqm": 0.034,
+      "scaleRange": [
+        0.78,
+        1.06
+      ],
+      "alignToSlope": 0.08,
+      "layerTier": "SoftBlocker",
+      "maxHp": 160.0,
+      "crushableLevel": 2,
+      "footprintRadiusMeters": 1.35,
+      "stumpModelId": "model_nature_prop_tree_stump"
+    },
+    {
+      "id": "urban_trimmed_bushes",
+      "modelIds": [
+        "model_prop_diorama_hedge_cluster",
+        "model_nature_bush_forest_a",
+        "model_nature_bush_forest_b"
+      ],
+      "maxSlopeDeg": 25.0,
+      "minAboveWaterMeters": 1.6,
+      "densityPer100Sqm": 0.16,
+      "scaleRange": [
+        0.85,
+        1.28
+      ],
+      "alignToSlope": 0.15,
+      "layerTier": "VisualTopple"
+    },
+    {
+      "id": "urban_lawn_tufts",
+      "modelIds": [
+        "model_nature_detail_grass_clump",
+        "model_nature_detail_fern_a"
+      ],
+      "maxSlopeDeg": 24.0,
+      "minAboveWaterMeters": 1.6,
+      "densityPer100Sqm": 0.07,
+      "scaleRange": [
+        0.75,
+        1.15
+      ],
+      "alignToSlope": 0.2,
+      "layerTier": "VisualClutter"
+    },
+    {
+      "id": "urban_harbor_rocks",
+      "modelIds": [
+        "model_nature_rock_moss_mid",
+        "model_nature_rock_moss_low",
+        "model_prop_boulder"
+      ],
+      "maxSlopeDeg": 38.0,
+      "minAboveWaterMeters": 0.4,
+      "densityPer100Sqm": 0.14,
+      "scaleRange": [
+        0.9,
+        1.75
+      ],
+      "alignToSlope": 0.3,
+      "layerTier": "HardBlocker",
+      "maxHp": 450.0,
+      "crushableLevel": 99,
+      "footprintRadiusMeters": 1.6
+    }
+  ]
+}

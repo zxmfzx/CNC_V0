@@ -36,6 +36,9 @@
     "water": {
       "$ref": "#/$defs/BiomeWaterSpec"
     },
+    "hardscapeKit": {
+      "$ref": "#/$defs/BiomeHardscapeKitSpec"
+    },
     "scatterPools": {
       "type": "array",
       "items": {
@@ -59,6 +62,36 @@
         },
         "triplanarTileMeters": {
           "type": "number"
+        }
+      }
+    },
+    "BiomeHardscapeKitSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seawallStraightModelId": {
+          "type": "string"
+        },
+        "seawallCornerModelId": {
+          "type": "string"
+        },
+        "bridgeDeckModelId": {
+          "type": "string"
+        },
+        "bridgeDestroyedModelId": {
+          "type": "string"
+        },
+        "bridgeTJunctionModelId": {
+          "type": "string"
+        },
+        "bridgeCrossModelId": {
+          "type": "string"
+        },
+        "promenadeLampModelId": {
+          "type": "string"
+        },
+        "buildingPadModelId": {
+          "type": "string"
         }
       }
     },
@@ -92,6 +125,21 @@
         },
         "alignToSlope": {
           "type": "number"
+        },
+        "layerTier": {
+          "type": "string"
+        },
+        "maxHp": {
+          "type": "number"
+        },
+        "crushableLevel": {
+          "type": "integer"
+        },
+        "footprintRadiusMeters": {
+          "type": "number"
+        },
+        "stumpModelId": {
+          "type": "string"
         }
       }
     },

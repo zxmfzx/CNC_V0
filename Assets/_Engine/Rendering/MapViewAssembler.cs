@@ -17,6 +17,7 @@ namespace Cnc.Rendering
         public Material WaterMaterial { get; }
         public ScatterPoolInstancer ScatterInstancer { get; }
         public ResourceVeinCarpetRenderer VeinCarpet { get; }
+        public BridgeVisualController BridgeVisuals { get; }
 
         public AssembledMapView(
             GameObject root,
@@ -26,7 +27,8 @@ namespace Cnc.Rendering
             Material terrainMat,
             Material waterMat,
             ScatterPoolInstancer scatterInstancer,
-            ResourceVeinCarpetRenderer veinCarpet)
+            ResourceVeinCarpetRenderer veinCarpet,
+            BridgeVisualController bridgeVisuals = null)
         {
             Root = root;
             TerrainChunkCount = chunkCount;
@@ -36,6 +38,7 @@ namespace Cnc.Rendering
             WaterMaterial = waterMat;
             ScatterInstancer = scatterInstancer;
             VeinCarpet = veinCarpet;
+            BridgeVisuals = bridgeVisuals;
         }
     }
 
@@ -193,19 +196,20 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 4.5 沿参数化群岛与跨海堤道自动装配通用砌石护岸与钢混桥梁模块，塑造硬表面微缩沙盘边缘
-            await AssembleDioramaHardEdgesAsync(map, db, assets, materials, root.transform, scope);
-
-            // 5. GPU-instanced biome scatter pools (trees / rocks / boulders)
+            // 5. GPU-instanced biome scatter pools (Tier-2 blocking trees/rocks + Tier-3 reactive visual clutter)
             var scatterInstancer = root.AddComponent<ScatterPoolInstancer>();
             await scatterInstancer.BuildFromBiomeAsync(biome, map, db, assets, materials, scope);
+
+            // 5.5 沿参数化群岛与跨海堤道按主题插件(Biome.HardscapeKit)自动装配护岸、可炸断桥梁与可撞倒滨水路灯
+            var bridgeVisuals = new BridgeVisualController();
+            await AssembleDioramaHardEdgesAsync(map, biome, db, assets, materials, root.transform, scope, bridgeVisuals, scatterInstancer);
 
             // 6. GPU-instanced fine RA2 gold & rich gem ore carpets synchronized with ResourceNodes
             var veinCarpet = root.AddComponent<ResourceVeinCarpetRenderer>();
             await veinCarpet.BuildAsync(map, db, assets, materials);
 
             return new AssembledMapView(
-                root, chunkCount, roadCount, scatterInstancer.TotalInstanceCount, terrainMat, waterMat, scatterInstancer, veinCarpet);
+                root, chunkCount, roadCount, scatterInstancer.TotalInstanceCount, terrainMat, waterMat, scatterInstancer, veinCarpet, bridgeVisuals);
         }
 
         private static int BuildTerrainChunks(LoadedMapPackage map, float[] smoothGrid, Material terrainMat, Transform parent, DisposableScope scope)
@@ -596,14 +600,17 @@ namespace Cnc.Rendering
             return go;
         }
 
-        // 沿参数化群岛岸线与跨海堤道自动装配通用砌石护岸、棱堡转角与钢混桥梁并静态合批
+        // 沿参数化群岛岸线与跨海堤道按 Biome.HardscapeKit 插件槽位自动装配砌石护岸、可炸断/修复桥梁与可撞倒滨水路灯
         private static async Task AssembleDioramaHardEdgesAsync(
             LoadedMapPackage map,
+            BiomeSpec biome,
             ContentDatabase db,
             AssetProvider assets,
             MaterialPool materials,
             Transform parent,
-            DisposableScope scope)
+            DisposableScope scope,
+            BridgeVisualController bridgeVisuals,
+            ScatterPoolInstancer scatterInstancer)
         {
             var gen = map?.Spec?.Generator;
             if (gen == null || !gen.Enabled)
@@ -617,10 +624,20 @@ namespace Cnc.Rendering
                 return;
             }
 
-            // 从内容数据库查询通用护岸与桥梁模型定义，缺失时自动降级不阻塞地图加载
-            db.Models.TryGetById("model_prop_diorama_seawall_straight", out var wallSpec);
-            db.Models.TryGetById("model_prop_diorama_seawall_corner", out var cornerSpec);
-            db.Models.TryGetById("model_prop_diorama_bridge_deck", out var bridgeSpec);
+            // 从当前主题插件 HardscapeKit 解析硬表面模型槽位（缺失时安全回退通用套件，实现 100% 主题插件解耦）
+            var kit = biome?.HardscapeKit ?? new BiomeHardscapeKitSpec();
+            string wallId = !string.IsNullOrWhiteSpace(kit.SeawallStraightModelId) ? kit.SeawallStraightModelId : "model_prop_diorama_seawall_straight";
+            string cornerId = !string.IsNullOrWhiteSpace(kit.SeawallCornerModelId) ? kit.SeawallCornerModelId : "model_prop_diorama_seawall_corner";
+            string bridgeId = !string.IsNullOrWhiteSpace(kit.BridgeDeckModelId) ? kit.BridgeDeckModelId : "model_prop_diorama_bridge_deck";
+            string bridgeDestroyedId = !string.IsNullOrWhiteSpace(kit.BridgeDestroyedModelId) ? kit.BridgeDestroyedModelId : "model_prop_diorama_bridge_destroyed";
+            string bridgeTId = !string.IsNullOrWhiteSpace(kit.BridgeTJunctionModelId) ? kit.BridgeTJunctionModelId : "model_prop_diorama_bridge_t_junction";
+            string bridgeCrossId = !string.IsNullOrWhiteSpace(kit.BridgeCrossModelId) ? kit.BridgeCrossModelId : "model_prop_diorama_bridge_cross";
+            string lampId = !string.IsNullOrWhiteSpace(kit.PromenadeLampModelId) ? kit.PromenadeLampModelId : "model_prop_street_lamp";
+
+            db.Models.TryGetById(wallId, out var wallSpec);
+            db.Models.TryGetById(cornerId, out var cornerSpec);
+            db.Models.TryGetById(bridgeId, out var bridgeSpec);
+            db.Models.TryGetById(bridgeDestroyedId, out var bridgeDestroyedSpec);
             if (wallSpec == null && cornerSpec == null && bridgeSpec == null)
             {
                 return;
@@ -659,11 +676,16 @@ namespace Cnc.Rendering
                     Vector2 axisZ = new Vector2(-sinA, cosA);
                     float deckY = isl.HeightMeters;
 
-                    // 在岛屿四个内缩圆角位置放置齐平紧凑的切角护岸棱堡
+                    // 统一采用固定 4.0m 转角退让模数，使一体式 45 度切角护岸与四面直段断面 100% 精确共面咬合
+                    const float cornerSetback = 4.0f;
+
+                    // 在岛屿四个转角锚点放置共面咬合的一体式切角护岸模块
                     if (cornerSpec != null)
                     {
-                        float cornerInsetX = Mathf.Max(2f, hx - cr * 0.56f);
-                        float cornerInsetZ = Mathf.Max(2f, hz - cr * 0.56f);
+                        // 将转角基准锚点精确定位在距外边界 4.0m 处以匹配切角翼端断面
+                        float cornerInsetX = Mathf.Max(2f, hx - cornerSetback);
+                        // 同步计算 Z 轴方向 4.0m 内缩基准锚点
+                        float cornerInsetZ = Mathf.Max(2f, hz - cornerSetback);
                         Vector2[] cornerSigns =
                         {
                             new Vector2(1f, 1f),
@@ -708,11 +730,13 @@ namespace Cnc.Rendering
                         }
                     }
 
-                    // 沿岛屿四条外缘按 8m 标准模数铺设直段斜坡砌石护岸，并紧贴桥头消除楔形缝隙
+                    // 沿岛屿四条外缘按 8m 标准模数铺设直段斜坡砌石护岸，两端精确止于 4.0m 转角接口
                     if (wallSpec != null)
                     {
-                        float straightSpanX = Mathf.Max(0f, (hx - cr * 0.68f) * 2f);
-                        float straightSpanZ = Mathf.Max(0f, (hz - cr * 0.68f) * 2f);
+                        // 直段总跨度严格截止于左右 4.0m 转角对接面，实现零重叠零凹坑平接
+                        float straightSpanX = Mathf.Max(0f, (hx - cornerSetback) * 2f);
+                        // 同步计算纵向边直段护岸精确跨度
+                        float straightSpanZ = Mathf.Max(0f, (hz - cornerSetback) * 2f);
                         (Vector2 Outward, Vector2 Tangent, float Offset, float Span)[] sides =
                         {
                             (axisZ, axisX, hz + 0.30f, straightSpanX),
@@ -773,75 +797,84 @@ namespace Cnc.Rendering
                 }
             }
 
-            // 2. 沿所有跨海堤道装配标准钢混桥梁段（自动延伸至外裙海域并紧密咬合岛屿岸缘）
+            // 2. 沿所有跨海堤道装配可炸断/可修复钢混桥梁段与路口模块（与 SimulationWorld.BridgeSegments 通过 BridgeId 1:1 绑定）
             if (hasCauseways && bridgeSpec != null)
             {
-                const float bridgeSpanLength = 16.0f;
-                const float baseBridgeWidth = 20.0f;
-                for (int c = 0; c < gen.Causeways.Count; c++)
-                {
-                    var cw = gen.Causeways[c];
-                    if (cw?.StartXZ == null || cw.StartXZ.Length < 2 || cw.EndXZ == null || cw.EndXZ.Length < 2)
-                    {
-                        continue;
-                    }
-                    Vector2 pStart = new Vector2(cw.StartXZ[0], cw.StartXZ[1]);
-                    Vector2 pEnd = new Vector2(cw.EndXZ[0], cw.EndXZ[1]);
-                    Vector2 delta = pEnd - pStart;
-                    float totalLen = delta.magnitude;
-                    if (totalLen < 6f)
-                    {
-                        continue;
-                    }
-                    Vector2 dir = delta / totalLen;
-                    Quaternion rot = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.y), Vector3.up);
-                    float widthScale = Mathf.Clamp(cw.WidthMeters / baseBridgeWidth, 0.45f, 1.8f);
-                    int segCount = Mathf.Max(1, Mathf.RoundToInt(totalLen / bridgeSpanLength));
-                    float step = totalLen / segCount;
-                    float lenScale = step / bridgeSpanLength;
+                db.Models.TryGetById(bridgeTId, out var bridgeTJunctionSpec);
+                db.Models.TryGetById(bridgeCrossId, out var bridgeCrossSpec);
+                EnvironmentLayoutSolver.SolveBridgeLayout(map.Spec, out var solvedSegments, out var solvedJunctions);
 
-                    for (int k = 0; k < segCount; k++)
+                // 2.1 装配 T 字 / 十字路口（静态合批）
+                for (int j = 0; j < solvedJunctions.Count; j++)
+                {
+                    var jn = solvedJunctions[j];
+                    ModelSpec junctionSpec = jn.IsCross
+                        ? (bridgeCrossSpec ?? bridgeTJunctionSpec)
+                        : (bridgeTJunctionSpec ?? bridgeCrossSpec);
+                    if (junctionSpec == null) continue;
+
+                    var jGo = await assets.InstantiateModelAsync(junctionSpec, materials, 0, edgeRoot.transform, $"BridgeJunction_{jn.CausewayA}_{jn.CausewayB}");
+                    if (scope.IsDisposed)
                     {
-                        Vector2 mid = pStart + dir * ((k + 0.5f) * step);
-                        // 允许外围跨海通道顺延覆盖至可视外裙海域，消除边界截断生硬感
-                        if (Mathf.Abs(mid.x) > halfMapW + 130f || Mathf.Abs(mid.y) > halfMapH + 130f)
-                        {
-                            continue;
-                        }
-                        // 允许桥头稍微深入岛屿岸缘 6.5m 以完全封住岸坡衔接缝
-                        if (hasIslands && IsDeepInsideAnyIsland(mid.x, mid.y, gen.Islands, marginMeters: -6.5f))
-                        {
-                            continue;
-                        }
-                        var bridgeGo = await assets.InstantiateModelAsync(bridgeSpec, materials, 0, edgeRoot.transform, $"Bridge_{c}_{k}");
-                        // 若切图作用域在异步加载期间已销毁则立即释放当前节点并中止后续装配
+                        if (jGo != null) UnityObjectReleaser.Release(jGo);
+                        return;
+                    }
+                    if (jGo == null) continue;
+                    jGo.transform.localPosition = new Vector3(jn.Center.X, jn.Center.Y, jn.Center.Z);
+                    jGo.transform.localRotation = Quaternion.LookRotation(new Vector3(jn.ForwardXZ.X, 0f, jn.ForwardXZ.Y), Vector3.up);
+                    jGo.transform.localScale = new Vector3(jn.ScaleX, 1f, jn.ScaleZ);
+                    placedNodes.Add(jGo);
+                }
+
+                // 2.2 装配独立可炸断/可修复桥段（按 BridgeId 注册到 BridgeVisualController，不并入静态合批以便实时切换断桥残骸）
+                var dynamicBridgeRoot = new GameObject("DestructibleBridges");
+                dynamicBridgeRoot.transform.SetParent(edgeRoot.transform, false);
+                for (int s = 0; s < solvedSegments.Count; s++)
+                {
+                    var seg = solvedSegments[s];
+                    Quaternion rot = Quaternion.LookRotation(new Vector3(seg.DirectionXZ.X, 0f, seg.DirectionXZ.Y), Vector3.up);
+                    Vector3 pos = new Vector3(seg.Center.X, seg.Center.Y, seg.Center.Z);
+                    Vector3 scale = new Vector3(seg.WidthScale, 1f, seg.LengthScale);
+
+                    var intactGo = await assets.InstantiateModelAsync(bridgeSpec, materials, 0, dynamicBridgeRoot.transform, $"BridgeSeg_{seg.BridgeId}_Intact");
+                    if (scope.IsDisposed)
+                    {
+                        if (intactGo != null) UnityObjectReleaser.Release(intactGo);
+                        return;
+                    }
+                    if (intactGo != null)
+                    {
+                        intactGo.transform.localPosition = pos;
+                        intactGo.transform.localRotation = rot;
+                        intactGo.transform.localScale = scale;
+                    }
+
+                    GameObject brokenGo = null;
+                    if (bridgeDestroyedSpec != null)
+                    {
+                        brokenGo = await assets.InstantiateModelAsync(bridgeDestroyedSpec, materials, 0, dynamicBridgeRoot.transform, $"BridgeSeg_{seg.BridgeId}_Broken");
                         if (scope.IsDisposed)
                         {
-                            // 销毁尚未随根节点统一回收的挂起实例
-                            if (bridgeGo != null)
-                            {
-                                // 立即释放临时桥面对象防止残留
-                                UnityObjectReleaser.Release(bridgeGo);
-                            }
-                            // 提前结束硬表面装配流程避免无效循环
+                            if (brokenGo != null) UnityObjectReleaser.Release(brokenGo);
                             return;
                         }
-                        // 模型加载为空时跳过当前桥段继续装配后续跨海通道
-                        if (bridgeGo == null)
+                        if (brokenGo != null)
                         {
-                            continue;
+                            brokenGo.transform.localPosition = pos;
+                            brokenGo.transform.localRotation = rot;
+                            brokenGo.transform.localScale = scale;
+                            brokenGo.SetActive(false);
                         }
-                        bridgeGo.transform.localPosition = new Vector3(mid.x, cw.HeightMeters + 0.08f, mid.y);
-                        bridgeGo.transform.localRotation = rot;
-                        bridgeGo.transform.localScale = new Vector3(widthScale, 1f, lenScale);
-                        placedNodes.Add(bridgeGo);
                     }
+
+                    bridgeVisuals?.RegisterSegment(seg.BridgeId, intactGo, brokenGo);
                 }
             }
 
-            // 3. 在群岛滨水步道四角与桥口两侧点缀通用路灯微件，赋予沙盘精致建筑尺度感（统一参与静态合批）
-            if (hasIslands && db.Models.TryGetById("model_prop_street_lamp", out var lampSpec))
+            // 3. 在群岛滨水步道四角与桥口两侧点缀第 3 层纯视觉可撞倒路灯（GPU Instancing 零逻辑开销，支持载具撞倒与炮火震飞）
+            if (hasIslands && db.Models.TryGetById(lampId, out var lampSpec))
             {
+                var lampTransforms = new List<(Vector3 Pos, Quaternion Rot, float Scale)>(128);
                 for (int i = 0; i < gen.Islands.Count; i++)
                 {
                     var isl = gen.Islands[i];
@@ -887,29 +920,15 @@ namespace Cnc.Rendering
                         }
                         float py = map.Terrain.SampleHeight(wPos.x, wPos.y);
                         Vector2 inward = (new Vector2(cx, cz) - wPos).normalized;
-                        var lampGo = await assets.InstantiateModelAsync(lampSpec, materials, 0, edgeRoot.transform, $"PromenadeLamp_{i}_{lIdx}");
-                        // 若切图作用域在异步加载期间已销毁则立即释放当前节点并中止后续装配
-                        if (scope.IsDisposed)
-                        {
-                            // 销毁尚未随根节点统一回收的挂起实例
-                            if (lampGo != null)
-                            {
-                                // 立即释放临时路灯对象防止残留
-                                UnityObjectReleaser.Release(lampGo);
-                            }
-                            // 提前结束硬表面装配流程避免无效循环
-                            return;
-                        }
-                        // 模型加载为空时跳过该点位继续布置其余步道微件
-                        if (lampGo == null)
-                        {
-                            continue;
-                        }
-                        lampGo.transform.localPosition = new Vector3(wPos.x, py, wPos.y);
-                        lampGo.transform.localRotation = Quaternion.LookRotation(new Vector3(inward.x, 0f, inward.y), Vector3.up);
-                        lampGo.transform.localScale = Vector3.one * 0.92f;
-                        placedNodes.Add(lampGo);
+                        Quaternion rot = Quaternion.LookRotation(new Vector3(inward.x, 0f, inward.y), Vector3.up);
+                        lampTransforms.Add((new Vector3(wPos.x, py, wPos.y), rot, 1.08f));
                     }
+                }
+
+                if (scatterInstancer != null && lampTransforms.Count > 0)
+                {
+                    await scatterInstancer.AddReactiveClutterPlacementsAsync(
+                        lampSpec, lampTransforms, EnvPropLayerTier.VisualTopple, 0.55f, assets, materials);
                 }
             }
 
@@ -983,39 +1002,6 @@ namespace Cnc.Rendering
                 float dz = wz - (az + abz * t);
                 float clearR = Mathf.Max(3.5f, cw.WidthMeters * 0.5f) + extraMargin;
                 if (dx * dx + dz * dz < clearR * clearR)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        // 判断指定世界坐标是否位于任意岛屿内部台地深处（用于自动裁切跨海桥梁端点）
-        private static bool IsDeepInsideAnyIsland(float wx, float wz, List<MapGeneratorIslandSpec> islands, float marginMeters)
-        {
-            for (int i = 0; i < islands.Count; i++)
-            {
-                var isl = islands[i];
-                if (isl?.CenterXZ == null || isl.CenterXZ.Length < 2)
-                {
-                    continue;
-                }
-                float hx = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 1 ? Mathf.Max(8f, isl.HalfSizeXZ[0]) : 35f;
-                float hz = isl.HalfSizeXZ != null && isl.HalfSizeXZ.Length >= 2 ? Mathf.Max(8f, isl.HalfSizeXZ[1]) : hx;
-                float cr = Mathf.Max(1f, isl.CornerRadiusMeters);
-                float rad = -isl.RotationDeg * Mathf.Deg2Rad;
-                float c = Mathf.Cos(rad);
-                float s = Mathf.Sin(rad);
-                float dx = wx - isl.CenterXZ[0];
-                float dz = wz - isl.CenterXZ[1];
-                float rx = dx * c - dz * s;
-                float rz = dx * s + dz * c;
-                float qx = Mathf.Abs(rx) - Mathf.Max(1f, hx - cr);
-                float qz = Mathf.Abs(rz) - Mathf.Max(1f, hz - cr);
-                float outside = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qz, 0f) * Mathf.Max(qz, 0f));
-                float inside = Mathf.Min(Mathf.Max(qx, qz), 0f);
-                float signedDist = outside + inside - cr;
-                if (signedDist < marginMeters)
                 {
                     return true;
                 }

@@ -129,6 +129,7 @@ namespace Cnc.Simulation
                 if (!string.Equals(domain, "Air", StringComparison.OrdinalIgnoreCase))
                 {
                     ResolveOreAndDrillCollision(ent, ref nx, ref nz, playable);
+                    ResolveEnvObstacleCollisionAndCrush(ent, ref nx, ref nz, totalVx, totalVz, playable);
                     var nextCell = map.Terrain.WorldToCell(nx, nz);
                     if (!map.Nav.IsPassable(nextCell.X, nextCell.Y, domain))
                     {
@@ -307,12 +308,12 @@ namespace Cnc.Simulation
             }
         }
 
+        // 仅对矿区中央钢铁钻塔保留实体避障；地上矿石晶簇按红警规则绝不阻拦单位通行（仅阻挡放置建筑）
         private void ResolveOreAndDrillCollision(SimEntity ent, ref float nx, ref float nz, RectF playable)
         {
             var nodes = _world.ResourceNodes;
             if (nodes == null || nodes.Count == 0) return;
 
-            bool isHarvester = ent.Spec.Harvester != null;
             float unitRadius = Math.Min(1.25f, Math.Max(0.45f, ent.Spec.FootprintRadiusMeters * 0.50f));
             const float DrillCollisionRadius = 1.45f;
 
@@ -321,43 +322,77 @@ namespace Cnc.Simulation
                 var node = nodes[n];
                 float dxDrill = nx - node.Position.X;
                 float dzDrill = nz - node.Position.Z;
-                float maxRange = node.MaxSpreadRadiusMeters + unitRadius + 2f;
-                if (dxDrill * dxDrill + dzDrill * dzDrill > maxRange * maxRange) continue;
-
-                // All ground units physically avoid the central steel ore drill rig.
+                // 仅在靠近中央采矿钻塔碰撞包络内执行避让，放行所有单位自由碾过矿石晶簇区
                 float drillMin = unitRadius + DrillCollisionRadius;
                 float dDrillSq = dxDrill * dxDrill + dzDrill * dzDrill;
                 if (dDrillSq < drillMin * drillMin)
                 {
-                    float dist = (float)Math.Sqrt(Math.Max(1e-5f, dDrillSq));
+                    // 防止单位坐标与钻塔中心完全重合导致归一化除零
+                    if (dDrillSq < 1e-5f)
+                    {
+                        dxDrill = 0.1f;
+                        dzDrill = 0.0f;
+                        dDrillSq = 0.01f;
+                    }
+                    float dist = (float)Math.Sqrt(dDrillSq);
                     float push = drillMin - dist;
                     nx += (dxDrill / dist) * push;
                     nz += (dzDrill / dist) * push;
                 }
+            }
 
-                // Non-harvester combat units collide and slide around active 3D mineral crystal outcrops.
-                if (isHarvester) continue;
-                for (int p = 0; p < node.Patches.Count; p++)
+            nx = Math.Max(playable.MinX, Math.Min(playable.MaxX, nx));
+            nz = Math.Max(playable.MinZ, Math.Min(playable.MaxZ, nz));
+        }
+
+        // 处理第 2 层战术阻挡装饰：步兵可穿林隐蔽、轻车绕行树干、重坦/基地车直接撞倒开路并永久留桩、巨石对全地面单位硬阻挡
+        private void ResolveEnvObstacleCollisionAndCrush(SimEntity ent, ref float nx, ref float nz, float moveVx, float moveVz, RectF playable)
+        {
+            var obstacles = _world.EnvObstacles;
+            if (obstacles == null || obstacles.Count == 0) return;
+
+            bool isInfantry = string.Equals(ent.Spec.Category, "Infantry", StringComparison.OrdinalIgnoreCase);
+            int myCrush = ent.Spec.Locomotor?.CrushLevel ?? 0;
+            float unitRadius = Math.Min(2.4f, Math.Max(0.45f, ent.Spec.FootprintRadiusMeters * 0.72f));
+
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                var obs = obstacles[i];
+                if (!obs.IsAlive) continue;
+
+                // 步兵可自由穿行林木（SoftBlocker）并获得 ForestCover 隐蔽减伤
+                if (isInfantry && obs.Tier == EnvPropLayerTier.SoftBlocker)
                 {
-                    var patch = node.Patches[p];
-                    if (!patch.IsActive) continue;
-                    float dx = nx - patch.Position.X;
-                    float dz = nz - patch.Position.Z;
-                    float minSep = unitRadius + patch.CollisionRadius;
-                    float distSq = dx * dx + dz * dz;
-                    if (distSq >= minSep * minSep) continue;
-
-                    if (distSq < 1e-4f)
-                    {
-                        dx = 0.1f;
-                        dz = 0.1f;
-                        distSq = 0.02f;
-                    }
-                    float dist = (float)Math.Sqrt(distSq);
-                    float push = (minSep - dist) * 0.85f;
-                    nx += (dx / dist) * push;
-                    nz += (dz / dist) * push;
+                    continue;
                 }
+
+                float dx = nx - obs.Position.X;
+                float dz = nz - obs.Position.Z;
+                float minDist = unitRadius + obs.FootprintRadiusMeters * 0.72f;
+                float dSq = dx * dx + dz * dz;
+                if (dSq >= minDist * minDist) continue;
+
+                // 重型坦克/基地车（CrushLevel >= obs.CrushableLevel）直接推倒撞碎软阻挡大树并永久留桩开路
+                if (obs.Tier == EnvPropLayerTier.SoftBlocker && myCrush >= obs.CrushableLevel)
+                {
+                    Float3 pushDir = (moveVx * moveVx + moveVz * moveVz) > 0.04f
+                        ? new Float3(moveVx, 0f, moveVz).Normalized()
+                        : new Float3(-dx, 0f, -dz).Normalized();
+                    _world.DestroyEnvObstacle(obs, pushDir, ent.EntityId, ent.OwnerSeatId, "Crush");
+                    continue;
+                }
+
+                // 轻型载具绕开树干，或所有单位绕开 2A 硬阻挡巨石
+                if (dSq < 1e-5f)
+                {
+                    dx = 0.1f;
+                    dz = 0.0f;
+                    dSq = 0.01f;
+                }
+                float dist = (float)Math.Sqrt(dSq);
+                float push = minDist - dist;
+                nx += (dx / dist) * push;
+                nz += (dz / dist) * push;
             }
 
             nx = Math.Max(playable.MinX, Math.Min(playable.MaxX, nx));

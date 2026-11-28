@@ -174,6 +174,8 @@ namespace Cnc.MapData
 
             // 2. Build forest-floor humus density mask from ForestGroves (respecting key sites & roads)
             var forestMask = new float[sRes * sRes];
+            // 额外构建外扩 4m 的林缘草坪裙边遮罩，在不改变树木落点范围的前提下让绿茵托出灌木外圈
+            var turfApronMask = new float[sRes * sRes];
             if (gen.ForestGroves != null && gen.ForestGroves.Count > 0)
             {
                 for (int g = 0; g < gen.ForestGroves.Count; g++)
@@ -183,10 +185,14 @@ namespace Cnc.MapData
                     float gx = grove.CenterXZ[0];
                     float gz = grove.CenterXZ[1];
                     float radM = Math.Max(6f, grove.RadiusMeters);
+                    // 将草坪裙边收紧至贴合树丛外缘（1.05 倍林径加 1.4m），避免在林间空隙露出过大平滑圆盘
+                    float turfRadM = radM * 1.05f + 1.4f;
                     float uC = (gx + widthM * 0.5f) / widthM;
                     float vC = (gz + heightM * 0.5f) / heightM;
-                    float uRad = radM / widthM;
-                    float vRad = radM / heightM;
+                    // 按外扩后的草坪半径加上边缘破形余量计算像素包围盒
+                    float uRad = (turfRadM + 4.5f) / widthM;
+                    // 同步外扩纵向包围盒避免不规则草坪边角被裁切
+                    float vRad = (turfRadM + 4.5f) / heightM;
                     int x0 = Math.Max(0, (int)Math.Floor((uC - uRad) * (sRes - 1)));
                     int x1 = Math.Min(sRes - 1, (int)Math.Ceiling((uC + uRad) * (sRes - 1)));
                     int y0 = Math.Max(0, (int)Math.Floor((vC - vRad) * (sRes - 1)));
@@ -205,10 +211,25 @@ namespace Cnc.MapData
                             float warp = (noise.Sample01(pu * 10.5f + 3.7f, pv * 10.5f + 8.3f) - 0.5f) * radM * 0.72f
                                        + (noise.Sample01(pu * 23.0f + 1.1f, pv * 23.0f + 5.9f) - 0.5f) * radM * 0.28f;
                             float effD = d + warp;
+                            // 用双频不规则边缘破形扰动打破规整圆形草斑感，同时控制内缩幅度不缩回树冠下
+                            float turfWarp = (noise.Sample01(pu * 13.5f + 2.1f, pv * 13.5f + 6.7f) - 0.5f) * radM * 0.34f
+                                           + (noise.Sample01(pu * 29.0f + 5.3f, pv * 29.0f + 1.9f) - 0.5f) * 2.4f;
+                            // 计算带自然波浪边界的草坪有效距离
+                            float effTurfD = d + turfWarp;
+                            int idx = py * sRes + px;
+                            // 在外扩草坪裙边半径内写入平滑自然的绿地底座权重
+                            if (effTurfD < turfRadM)
+                            {
+                                // 计算林缘草坪由外向内渐变的自然羽化曲线
+                                float turfT = Clamp01(1f - effTurfD / turfRadM);
+                                // 让最外缘形成柔和渐散而非锐利圆形边界
+                                float turfW = SmoothStep(0.0f, 0.36f, turfT);
+                                // 保留多个相邻树林叠加时的最大草坪覆盖权重
+                                if (turfW > turfApronMask[idx]) turfApronMask[idx] = turfW;
+                            }
                             if (effD >= radM) continue;
                             float t = Clamp01(1f - effD / radM);
                             float w = t * t * Math.Min(1f, Math.Max(0.2f, grove.Density));
-                            int idx = py * sRes + px;
                             if (w > forestMask[idx]) forestMask[idx] = w;
                         }
                     }
@@ -223,13 +244,20 @@ namespace Cnc.MapData
                 for (int px = 0; px < sRes; px++)
                 {
                     int idx = py * sRes + px;
-                    if (forestMask[idx] <= 0.001f) continue;
+                    // 若该像素既无林木密度也无草坪裙边则直接跳过检测
+                    if (forestMask[idx] <= 0.001f && turfApronMask[idx] <= 0.001f) continue;
                     float pu = (px + 0.5f) / sRes;
                     float pwx = (pu - 0.5f) * widthM;
 
                     if (!IsClearForForest(pwx, pwz, spec, gen, sampledRoads))
                     {
                         forestMask[idx] = 0f;
+                    }
+                    // 对草坪裙边仅避让出生点与矿区（道路与步道由着色器 splat.b 精确隔离），防止靠近引道的林缘草坪被整片裁空
+                    if (turfApronMask[idx] > 0.001f && IsInsideTurfExclusionZone(pwx, pwz, spec, gen))
+                    {
+                        // 清除出生点与矿坑范围内的草坪裙边
+                        turfApronMask[idx] = 0f;
                     }
                 }
             }
@@ -410,15 +438,22 @@ namespace Cnc.MapData
                         }
                     }
 
-                    // Mineralized gravel/earth pads beneath ore nodes & desert hardpan variation across large island plateaus
+                    // 强化林带遮罩并合并外扩 4m 草坪裙边，同时收敛裸沙区背景斑驳以防误出零散草点
                     float fMask = forestMask[y * sRes + x];
+                    // 读取当前像素的外扩公园草坪裙边覆盖权重
+                    float turfApron = turfApronMask[y * sRes + x];
+                    // 合并林芯与外扩草坪裙边权重，确保最外圈灌木外侧显露饱满绿茵
+                    float lushGroveWeight = Math.Max(SmoothStep(0.025f, 0.22f, fMask), turfApron) * 0.96f;
+                    // 收敛非树林区的低频地表微变化上限，使其严格低于着色器林下草坪触发阈值
                     float meadowMottle = hasIslands
                         ? (hasDistinctInnerCore
-                            ? Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.44f) * 1.65f) * 0.36f
-                            : Clamp01((nMacro * 0.64f + nMid * 0.36f - 0.43f) * 1.85f) * 0.30f)
-                        : Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.52f) * 1.35f) * 0.22f;
-                    float aboveWater = bounds.HasWater ? SmoothStep(waterLevel + 1.6f, waterLevel + 4.0f, h) : 1f;
-                    float wWoodland = Clamp01(fMask * (0.62f + 0.26f * nDetail) + meadowMottle) * aboveWater;
+                            ? Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.46f) * 1.45f) * 0.14f
+                            : Clamp01((nMacro * 0.64f + nMid * 0.36f - 0.46f) * 1.45f) * 0.12f)
+                        : Clamp01((nMacro * 0.65f + nMid * 0.35f - 0.52f) * 1.35f) * 0.14f;
+                    // 放宽海岛台地水位高度门控，使各高度岛屿树丛外缘草坪均可完整显露
+                    float aboveWater = bounds.HasWater ? SmoothStep(waterLevel + 0.8f, waterLevel + 2.4f, h) : 1f;
+                    // 合成最终林地通道权重供着色器区分外扩公园草坪与普通沙地
+                    float wWoodland = Clamp01(Math.Max(lushGroveWeight * (0.88f + 0.12f * nDetail), meadowMottle)) * aboveWater;
 
                     if (resourceNodes != null)
                     {
@@ -426,15 +461,18 @@ namespace Cnc.MapData
                         {
                             var rn = resourceNodes[rIdx].PositionXZ;
                             if (rn == null || rn.Length < 2) continue;
-                            float od = Distance2D(wx, wz, rn[0], rn[1]) + (nMid - 0.5f) * 3.4f + (nDetail - 0.5f) * 1.8f;
-                            float maxR = hasIslands ? 22.5f : 12.5f;
+                            // 三频噪声破边：彻底打破矿区底色正圆贴纸边界，使矿砂沿地貌自然犬牙交错渗出
+                            float oreEdgeNoise = (nMacro - 0.5f) * 9.5f + (nMid - 0.5f) * 5.8f + (nDetail - 0.5f) * 2.6f;
+                            float od = Distance2D(wx, wz, rn[0], rn[1]) + oreEdgeNoise;
+                            float maxR = hasIslands ? 23.5f : 13.5f;
                             if (od < maxR)
                             {
                                 float orePad = hasIslands
-                                    ? (1f - SmoothStep(11.5f, 22.5f, od))
-                                    : (1f - SmoothStep(5.2f, 12.5f, od));
-                                wWoodland = Math.Max(wWoodland, orePad * 0.78f);
-                                wRoad = Math.Max(wRoad, orePad * 0.22f);
+                                    ? (1f - SmoothStep(7.5f, 23.5f, od))
+                                    : (1f - SmoothStep(3.8f, 13.5f, od));
+                                orePad *= 0.72f + 0.28f * nMid;
+                                wWoodland = Math.Max(wWoodland, orePad * 0.72f);
+                                wRoad = Math.Max(wRoad, orePad * 0.16f);
                             }
                         }
                     }
@@ -472,8 +510,8 @@ namespace Cnc.MapData
                         }
                     }
 
-                    // R: primary biome base layer (attenuated in spawn gravel aprons & engineered stone causeway deck)
-                    float nonPrimary = Clamp01(wShore + wRoad + wWoodland * 0.80f);
+                    // 在林缘草坪区充分压低主沙地通道占比，避免四通道归一化把草坪权重稀释掉
+                    float nonPrimary = Clamp01(wShore + wRoad + wWoodland * 0.96f);
                     float wPrimary = Clamp01(1f - nonPrimary) * (0.86f + 0.24f * nDetail);
                     wPrimary *= (1f - spawnSuppress * 0.72f);
                     if (cwDeck > 0.05f)
@@ -590,8 +628,14 @@ namespace Cnc.MapData
                         float cwFlare = 1f - SmoothStep(halfW * 0.85f, halfW + 8.5f, dCw);
                         if (cwFlare > cwFlareMax) cwFlareMax = cwFlare;
 
-                        float bankWarp = (nMid * 1.1f + nFine * 0.7f) * SmoothStep(halfW * 0.85f, halfW + 3.2f, dCw);
-                        float cwMask = 1f - SmoothStep(halfW, halfW + 4.2f, dCw + bankWarp);
+                        // 将桥底承托地形严格收拢在钢混桥面箱梁投影内（保留充足通行净宽，彻底消除桥侧裸露黄沙土坡）
+                        float cwMask = 1f - SmoothStep(Math.Max(2.0f, halfW - 2.3f), Math.Max(3.0f, halfW - 0.2f), dCw);
+                        // 让伸出地图边界的外围装饰长桥在触及 ±512m 边界前平滑沉入海底，彻底消除边界直角白沙三角
+                        float halfMapX = bounds.WidthMeters * 0.5f;
+                        float halfMapZ = bounds.HeightMeters * 0.5f;
+                        float edgeDist = Math.Max(Math.Abs(wx) - (halfMapX - 18f), Math.Abs(wz) - (halfMapZ - 18f));
+                        float borderSink = 1f - SmoothStep(0f, 14f, edgeDist);
+                        cwMask *= borderSink;
                         cwUnion = 1f - (1f - cwUnion) * (1f - cwMask);
                         if (cwMask > 0.01f) targetCwH = cw.HeightMeters;
                     }
@@ -780,6 +824,49 @@ namespace Cnc.MapData
 
             if (DistToPolylines(wx, wz, sampledRoads) < 11f) return false;
             return true;
+        }
+
+        // 判断指定坐标是否落入出生点或矿坑核心禁草区，允许林缘草坪靠近引道边缘（由 splat.b 精确隔离路面）
+        private static bool IsInsideTurfExclusionZone(float wx, float wz, MapSpec spec, MapGeneratorSpec gen)
+        {
+            // 按出生点安全半径的一定比例保留开阔建造厂落脚沙地
+            float spawnClearR = Math.Max(12f, gen.ClearSiteRadiusMeters * 0.72f);
+            // 读取地图出生点集合用于校验禁草半径
+            var spawns = spec.GameplayAnchors?.SpawnPoints;
+            if (spawns != null)
+            {
+                // 逐一检测是否侵入任一出生点核心建造区
+                for (int i = 0; i < spawns.Count; i++)
+                {
+                    // 读取当前出生点平面坐标
+                    var p = spawns[i].PositionXZ;
+                    // 落入出生点核心半径内时返回禁草标记
+                    if (p != null && p.Length >= 2 && Distance2D(wx, wz, p[0], p[1]) < spawnClearR)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            // 读取地图矿脉锚点集合确保金矿床不被绿草覆盖
+            var ores = spec.GameplayAnchors?.ResourceNodes;
+            if (ores != null)
+            {
+                // 逐一检测是否落入矿坑底床核心范围
+                for (int i = 0; i < ores.Count; i++)
+                {
+                    // 读取当前矿点平面坐标
+                    var p = ores[i].PositionXZ;
+                    // 距矿心不足 16.5m 时禁止绘制草坪
+                    if (p != null && p.Length >= 2 && Distance2D(wx, wz, p[0], p[1]) < 16.5f)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            // 未落入出生点与矿区禁草范围则允许绘制林缘草坪
+            return false;
         }
 
         private static bool IsNearArchipelagoCauseway(

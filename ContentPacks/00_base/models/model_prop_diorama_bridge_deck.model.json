@@ -19,6 +19,8 @@
   "materialSlots": {
     "BridgeAsphalt": "mat_diorama_bridge_asphalt",
     "CopingConcrete": "mat_diorama_concrete_pad",
-    "SeawallStone": "mat_diorama_seawall_stone"
+    "SeawallStone": "mat_diorama_seawall_stone",
+    "RoadMarkYellow": "mat_diorama_road_yellow",
+    "RoadMarkWhite": "mat_diorama_road_white"
   }
 }

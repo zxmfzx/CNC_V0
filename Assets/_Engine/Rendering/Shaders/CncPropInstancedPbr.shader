@@ -138,11 +138,13 @@ Shader "CNC/PropInstancedPbr"
                     half instHash = (half)frac(sin(dot(instPos.xz, float2(12.9898, 78.233))) * 43758.5453);
                     albedo *= lerp(half3(0.92h, 0.97h, 0.82h), half3(1.10h, 1.03h, 0.88h), instHash);
 
-                    // 增强树冠内部底部的自遮蔽深度与球面受光过渡，塑造微缩沙盘植被团簇感
+                    // 增强树冠立体体积与向阳暖亮叶簇层次，消除暗部死黑树洞感
                     float3 sphereLocal = float3(input.positionOS.x, max(0.25, input.positionOS.y - 0.9) * 0.85 + 0.25, input.positionOS.z);
                     half3 canopyNormalWS = normalize((half3)TransformObjectToWorldDir(normalize(sphereLocal)));
                     normalWS = normalize(lerp(normalWS, canopyNormalWS, 0.76h));
-                    foliageAo = lerp(0.54h, 1.08h, saturate((half)(input.positionOS.y * 0.30)));
+                    half crownTop = saturate((half)(input.positionOS.y * 0.32));
+                    foliageAo = lerp(0.68h, 1.10h, crownTop);
+                    albedo *= lerp(half3(0.92h, 1.00h, 0.96h), half3(1.14h, 1.18h, 0.78h), crownTop * 0.55h);
                 #endif
 
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
@@ -167,8 +169,8 @@ Shader "CNC/PropInstancedPbr"
                     half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                     half backLit = pow(saturate(dot(viewDirWS, -mainLight.direction + normalWS * 0.35h)), 2.2h);
                     half wrapLift = saturate(dot(normalWS, mainLight.direction) * 0.5h + 0.5h) * (1.0h - saturate(dot(normalWS, mainLight.direction)));
-                    half3 sssTint = albedo * half3(1.14h, 1.24h, 0.54h) * mainLight.color;
-                    lit.rgb += sssTint * (backLit * 0.48h + wrapLift * 0.24h) * surfaceData.occlusion * lerp(0.55h, 1.0h, safeShadow);
+                    half3 sssTint = albedo * half3(1.18h, 1.28h, 0.56h) * mainLight.color;
+                    lit.rgb += sssTint * (backLit * 0.52h + wrapLift * 0.30h) * surfaceData.occlusion * lerp(0.65h, 1.0h, safeShadow);
                 #endif
                 lit.rgb *= CncSampleCloudShadow(input.positionWS);
                 lit.rgb = CncApplyHeightDistanceFog(lit.rgb, input.positionWS);

@@ -27,6 +27,9 @@ namespace Cnc.MapData
         private readonly byte[] _surfaceIds;
         private readonly bool[] _occupiedByBuilding;
         private readonly ushort[] _oreBlockCounts;
+        private readonly ushort[] _hardObstacleCounts;
+        private readonly ushort[] _softObstacleCounts;
+        private readonly ushort[] _destroyedBridgeCounts;
         private readonly byte[] _clearanceLand;
         private readonly byte[] _clearanceNaval;
         private readonly byte[] _clearanceAmphibious;
@@ -71,6 +74,9 @@ namespace Cnc.MapData
             _surfaceIds = surfaceIds != null && surfaceIds.Length == total ? surfaceIds : new byte[total];
             _occupiedByBuilding = new bool[total];
             _oreBlockCounts = new ushort[total];
+            _hardObstacleCounts = new ushort[total];
+            _softObstacleCounts = new ushort[total];
+            _destroyedBridgeCounts = new ushort[total];
             _clearanceLand = new byte[total];
             _clearanceNaval = new byte[total];
             _clearanceAmphibious = new byte[total];
@@ -147,6 +153,108 @@ namespace Cnc.MapData
         public bool IsOccupiedByBuilding(int x, int z) => InBounds(x, z) && _occupiedByBuilding[z * Width + x];
 
         public bool IsBlockedByOre(int x, int z) => InBounds(x, z) && _oreBlockCounts[z * Width + x] > 0;
+        public bool IsBlockedByHardObstacle(int x, int z) => InBounds(x, z) && _hardObstacleCounts[z * Width + x] > 0;
+        public bool IsBlockedBySoftObstacle(int x, int z) => InBounds(x, z) && _softObstacleCounts[z * Width + x] > 0;
+        public bool IsDestroyedBridgeCell(int x, int z) => InBounds(x, z) && _destroyedBridgeCounts[z * Width + x] > 0;
+
+        public void AddHardObstacleBlock(Int2 centerCell, int footprintW, int footprintH, int delta)
+        {
+            if (delta == 0) return;
+            int startX = centerCell.X - footprintW / 2;
+            int startZ = centerCell.Y - footprintH / 2;
+            bool changed = false;
+            for (int dz = 0; dz < footprintH; dz++)
+            {
+                for (int dx = 0; dx < footprintW; dx++)
+                {
+                    int cx = startX + dx;
+                    int cz = startZ + dz;
+                    if (!InBounds(cx, cz)) continue;
+                    int idx = cz * Width + cx;
+                    bool wasBlocked = _hardObstacleCounts[idx] > 0;
+                    int next = _hardObstacleCounts[idx] + delta;
+                    _hardObstacleCounts[idx] = (ushort)(next < 0 ? 0 : (next > ushort.MaxValue ? ushort.MaxValue : next));
+                    if (wasBlocked != (_hardObstacleCounts[idx] > 0)) changed = true;
+                }
+            }
+            if (changed)
+            {
+                TopologyVersion++;
+                if (!_fullClearanceDirty)
+                {
+                    MarkClearanceRectDirty(startX, startZ, startX + footprintW - 1, startZ + footprintH - 1);
+                }
+            }
+        }
+
+        public void AddSoftObstacleBlock(Int2 centerCell, int footprintW, int footprintH, int delta)
+        {
+            if (delta == 0) return;
+            int startX = centerCell.X - footprintW / 2;
+            int startZ = centerCell.Y - footprintH / 2;
+            for (int dz = 0; dz < footprintH; dz++)
+            {
+                for (int dx = 0; dx < footprintW; dx++)
+                {
+                    int cx = startX + dx;
+                    int cz = startZ + dz;
+                    if (!InBounds(cx, cz)) continue;
+                    int idx = cz * Width + cx;
+                    int next = _softObstacleCounts[idx] + delta;
+                    _softObstacleCounts[idx] = (ushort)(next < 0 ? 0 : (next > ushort.MaxValue ? ushort.MaxValue : next));
+                }
+            }
+        }
+
+        public bool HasObstacleInFootprint(Int2 centerCell, int footprintW, int footprintH)
+        {
+            int startX = centerCell.X - footprintW / 2;
+            int startZ = centerCell.Y - footprintH / 2;
+            for (int dz = 0; dz < footprintH; dz++)
+            {
+                for (int dx = 0; dx < footprintW; dx++)
+                {
+                    int cx = startX + dx;
+                    int cz = startZ + dz;
+                    if (!InBounds(cx, cz)) continue;
+                    int idx = cz * Width + cx;
+                    if (_hardObstacleCounts[idx] > 0 || _softObstacleCounts[idx] > 0) return true;
+                }
+            }
+            return false;
+        }
+
+        public void SetBridgeCellsDestroyed(int minX, int minZ, int maxX, int maxZ, Func<int, int, bool> cellPredicate, bool destroyed)
+        {
+            int x0 = Math.Max(0, minX);
+            int z0 = Math.Max(0, minZ);
+            int x1 = Math.Min(Width - 1, maxX);
+            int z1 = Math.Min(Height - 1, maxZ);
+            bool changed = false;
+            int delta = destroyed ? 1 : -1;
+
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                for (int cx = x0; cx <= x1; cx++)
+                {
+                    if (cellPredicate != null && !cellPredicate(cx, cz)) continue;
+                    int idx = cz * Width + cx;
+                    bool wasDestroyed = _destroyedBridgeCounts[idx] > 0;
+                    int next = _destroyedBridgeCounts[idx] + delta;
+                    _destroyedBridgeCounts[idx] = (ushort)(next < 0 ? 0 : (next > ushort.MaxValue ? ushort.MaxValue : next));
+                    if (wasDestroyed != (_destroyedBridgeCounts[idx] > 0)) changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                TopologyVersion++;
+                if (!_fullClearanceDirty)
+                {
+                    MarkClearanceRectDirty(x0, z0, x1, z1);
+                }
+            }
+        }
 
         public void AddOreFootprintBlock(Int2 centerCell, int footprintW, int footprintH, int delta)
         {
@@ -317,7 +425,9 @@ namespace Cnc.MapData
                 for (int x = minX; x <= maxX; x++)
                 {
                     int idx = row + x;
-                    if (_occupiedByBuilding[idx] || (_flags[idx] & domainMask) == 0)
+                    bool isLandOnlyMask = domainMask == NavCellFlags.PassableLand;
+                    bool blockedByBridge = isLandOnlyMask && _destroyedBridgeCounts[idx] > 0;
+                    if (_occupiedByBuilding[idx] || _hardObstacleCounts[idx] > 0 || blockedByBridge || (_flags[idx] & domainMask) == 0)
                     {
                         dst[idx] = 0;
                         continue;
@@ -371,16 +481,18 @@ namespace Cnc.MapData
                 return true;
             }
 
-            if (_occupiedByBuilding[z * Width + x])
+            int idx = z * Width + x;
+            if (_occupiedByBuilding[idx] || _hardObstacleCounts[idx] > 0)
             {
                 return false;
             }
 
-            var f = _flags[z * Width + x];
+            var f = _flags[idx];
             if (string.Equals(domain, "Naval", StringComparison.OrdinalIgnoreCase))
                 return (f & NavCellFlags.PassableNaval) != 0;
             if (string.Equals(domain, "Amphibious", StringComparison.OrdinalIgnoreCase))
                 return (f & (NavCellFlags.PassableLand | NavCellFlags.PassableNaval | NavCellFlags.PassableAmphibious)) != 0;
+            if (_destroyedBridgeCounts[idx] > 0) return false;
             return (f & NavCellFlags.PassableLand) != 0;
         }
 
@@ -398,7 +510,7 @@ namespace Cnc.MapData
                     int cz = startZ + dz;
                     if (!InBounds(cx, cz)) return false;
                     int idx = cz * Width + cx;
-                    if (_occupiedByBuilding[idx] || _oreBlockCounts[idx] > 0) return false;
+                    if (_occupiedByBuilding[idx] || _oreBlockCounts[idx] > 0 || _hardObstacleCounts[idx] > 0 || _softObstacleCounts[idx] > 0 || _destroyedBridgeCounts[idx] > 0) return false;
                     var f = _flags[idx];
                     if ((f & required) == 0 || (f & NavCellFlags.Cliff) != 0)
                     {

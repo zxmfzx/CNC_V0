@@ -15,31 +15,27 @@
     "orm": {
       "uri": "pack://textures/terrain/sand_orm.png",
       "srgb": false
-    },
-    "height": {
-      "uri": "pack://textures/terrain/beach_wet_hgt.png",
-      "srgb": false
     }
   },
   "pbr": {
     "albedoTintHex": "#FFFFFF",
-    "targetAlbedoHex": "#C4AE88",
-    "normalScale": 1.28,
+    "targetAlbedoHex": "#C9AC7D",
+    "normalScale": 0.62,
     "roughnessRemap": [
-      0.68,
+      0.72,
       0.92
     ],
     "metallicRemap": [
       0.0,
       0.0
     ],
-    "aoStrength": 0.62,
+    "aoStrength": 0.42,
     "wetnessSmoothness": 0.84
   },
   "mapping": {
     "tileMeters": 22.0,
     "antiTilingRotateDeg": 53.0,
-    "antiTilingBlend": 0.55,
-    "heightBlendSharpness": 0.36
+    "antiTilingBlend": 0.44,
+    "heightBlendSharpness": 0.16
   }
 }

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "mat_diorama_road_white",
+  "shaderProfile": "UnitBuilding",
+  "workflow": "StandardOrm",
+  "textures": {
+    "normal": {
+      "uri": "pack://textures/hardscape/hardscape_bridge_asphalt_nrm.png",
+      "srgb": false
+    },
+    "orm": {
+      "uri": "pack://textures/hardscape/hardscape_bridge_asphalt_orm.png",
+      "srgb": false
+    }
+  },
+  "pbr": {
+    "albedoTintHex": "#ECEAE2",
+    "normalScale": 0.45,
+    "roughnessRemap": [
+      0.52,
+      0.78
+    ],
+    "metallicRemap": [
+      0.0,
+      0.0
+    ],
+    "aoStrength": 0.45,
+    "alphaCutoff": 0.0
+  }
+}

@@ -209,7 +209,10 @@ namespace Cnc.Simulation
 
             if (wpn.SplashRadiusMeters > 0.05f || directTarget == null)
             {
+                float envRadius = Math.Max(2.2f, wpn.SplashRadiusMeters);
                 _world.DamageOreAt(impactPos, Math.Max(1.8f, wpn.SplashRadiusMeters), wpn.Damage);
+                _world.DamageEnvObstaclesAt(impactPos, envRadius, wpn.Damage, hitDir, sourceEntityId, ownerSeatId);
+                _world.DamageBridgesAt(impactPos, envRadius, wpn.Damage, sourceEntityId, ownerSeatId);
             }
 
             if (wpn.SplashRadiusMeters > 0.05f)

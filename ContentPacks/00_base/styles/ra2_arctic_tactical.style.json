@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "ra2_arctic_tactical",
+  "extends": "modern_tactical_bright",
+  "displayName": "极地海港 2.5D",
+  "lighting": {
+    "sunAzimuthDeg": 64.0,
+    "sunElevationDeg": 40.0,
+    "normalizeGroundIrradiance": true,
+    "sunColorHex": "#FFF9EE",
+    "sunIntensity": 2.05,
+    "fillLight1": {
+      "azimuthDeg": 244.0,
+      "elevationDeg": 32.0,
+      "colorHex": "#6FA6E2",
+      "intensity": 0.28
+    },
+    "ambientSkyHex": "#72A8E2",
+    "ambientEquatorHex": "#8DA4BE",
+    "ambientGroundHex": "#4A5460",
+    "iblIntensity": 0.94,
+    "shadowStrength": 0.87
+  },
+  "colorGrading": {
+    "tonemapper": "ACES",
+    "postExposure": 0.0,
+    "contrast": 14.0,
+    "saturation": 8.0,
+    "whiteBalanceTemp": -2.0
+  },
+  "readability": {
+    "terrainSaturationMul": 0.96,
+    "terrainLumaClamp": [
+      0.06,
+      0.78
+    ],
+    "propSaturationMul": 1.04,
+    "unitSaturationMul": 1.06,
+    "houseColorSaturationMul": 0.98,
+    "unitRimHighlight": 0.05
+  },
+  "atmosphere": {
+    "fogStartMeters": 660.0,
+    "fogEndMeters": 1560.0,
+    "fogHeightFalloff": 0.035,
+    "fogColorHex": "#D4E4F2",
+    "cloudShadowScaleMeters": 300.0,
+    "cloudShadowStrength": 0.0,
+    "cloudShadowVelocity": [
+      0.011,
+      0.007
+    ]
+  }
+}

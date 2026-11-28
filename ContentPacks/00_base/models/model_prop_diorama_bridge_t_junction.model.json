@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "model_prop_diorama_bridge_t_junction",
+  "category": "Prop",
+  "meshUri": "pack://models/props/prop_diorama_bridge_t_junction.glb",
+  "transform": {
+    "uniformScale": 1.0,
+    "yawOffsetDeg": 0.0,
+    "pivotOffset": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rendering": {
+    "castShadows": true,
+    "receiveShadows": true
+  },
+  "materialSlots": {
+    "BridgeAsphalt": "mat_diorama_bridge_asphalt",
+    "CopingConcrete": "mat_diorama_concrete_pad",
+    "SeawallStone": "mat_diorama_seawall_stone",
+    "RoadMarkYellow": "mat_diorama_road_yellow",
+    "RoadMarkWhite": "mat_diorama_road_white"
+  }
+}
